@@ -56,10 +56,10 @@ class Case(Base):
         default=CaseStatus.NEW,
         index=True,
     )
-    channel: Mapped[CaseChannel] = mapped_column(
+    channel: Mapped[CaseChannel | None] = mapped_column(
         Enum(CaseChannel, name="case_channel", native_enum=False, validate_strings=True),
-        nullable=False,
-        default=CaseChannel.DIGITAL,
+        nullable=True,
+        default=None,
     )
     risk_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
     is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
