@@ -115,6 +115,9 @@ class CaseDetailResponse(BaseModel):
     assigned_agent_id: int | None = None
     borrower: BorrowerMasked
     account: LoanAccountSummary
+    amount_paid: Decimal = Decimal("0.00")
+    amount_due: Decimal = Decimal("0.00")
+    payment_summary: str = "UNPAID"
     score_history: list[RiskScoreHistoryItem]
     created_at: datetime
     updated_at: datetime

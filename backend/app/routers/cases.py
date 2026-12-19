@@ -22,6 +22,7 @@ from app.schemas.cases import (
 )
 from app.services.allocation import run_routing_and_allocation
 from app.services.intake import IntakeFileError, process_case_intake_csv
+from app.services.payments import get_case_payment_totals
 from app.services.scoring import get_score_band
 from app.utils.masking import mask_address, mask_email, mask_phone
 
@@ -190,6 +191,7 @@ def get_case_detail(
     is_agent = current_user.role == UserRole.AGENT
     masked_email = mask_email(borrower.email) if is_agent else borrower.email
     masked_address = mask_address(borrower.city, borrower.pin_code) if is_agent else borrower.address
+    payment_totals = get_case_payment_totals(db, case)
 
     return CaseDetailResponse(
         id=case.id,
@@ -212,6 +214,9 @@ def get_case_detail(
             preferred_language=borrower.preferred_language,
         ),
         account=LoanAccountSummary.model_validate(case.account),
+        amount_paid=payment_totals["amount_paid"],
+        amount_due=payment_totals["amount_due"],
+        payment_summary=payment_totals["payment_summary"],
         score_history=[
             RiskScoreHistoryItem(
                 id=entry.id,
