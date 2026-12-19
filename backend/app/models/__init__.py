@@ -23,7 +23,7 @@ from app.models.enums import (
     PromiseStatus,
     UserRole,
 )
-from app.models.governance import DEFAULT_CONFIG_SETTINGS, AuditLog, ConfigSetting
+from app.models.governance import DEFAULT_CONFIG_SETTINGS, AuditLog, ConfigSetting, RevokedToken
 from app.models.users import Borrower, LoanAccount, User
 
 __all__ = [
@@ -50,6 +50,7 @@ __all__ = [
     "PaymentStatus",
     "Promise",
     "PromiseStatus",
+    "RevokedToken",
     "RiskScore",
     "User",
     "UserRole",

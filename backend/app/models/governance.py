@@ -1,4 +1,4 @@
-"""ORM models for hash-chained audit logs and runtime configuration settings."""
+"""ORM models for hash-chained audit logs, revoked tokens, and config settings."""
 
 from __future__ import annotations
 
@@ -33,6 +33,17 @@ class AuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
     prev_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+
+
+class RevokedToken(Base):
+    """Revoked JWT token IDs (jti) so logout invalidates active tokens immediately."""
+
+    __tablename__ = "revoked_tokens"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    jti: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    revoked_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
 
 
 class ConfigSetting(Base):
