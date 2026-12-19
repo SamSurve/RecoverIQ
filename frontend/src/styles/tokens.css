@@ -86,15 +86,22 @@
   /* Layout measurements */
   --shell-max: 480px;
   --login-max: 420px;
+  --manager-max: 1280px;
+  --sidebar-width: 232px;
+  --sidebar-width-compact: 196px;
+  --drawer-width: 520px;
   --nav-top-height: 60px;
   --nav-bottom-height: 68px;
   --tap-min: 44px;
-  --control-height: 48px;
+  --control-height: 44px;
+  --control-height-lg: 48px;
 
   /* Z-index layers */
   --z-base: 1;
   --z-sticky: 200;
   --z-sticky-nav: 300;
+  --z-drawer: 400;
+  --z-modal: 500;
 
   /* Motion */
   --dur-micro: 120ms;

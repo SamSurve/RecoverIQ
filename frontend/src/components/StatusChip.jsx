@@ -1,8 +1,10 @@
 import {
   formatAttemptStatus,
+  formatCaseChannel,
   formatDisputeStatus,
   formatPromiseStatus,
   formatStatus,
+  formatUnassignedReason,
 } from '../utils/format';
 import {
   AlertIcon,
@@ -11,6 +13,8 @@ import {
   CheckCircleIcon,
   ClockIcon,
   FlagIcon,
+  GlobeIcon,
+  MapPinIcon,
   XCircleIcon,
 } from './Icons';
 
@@ -158,4 +162,54 @@ export function AttemptStatusChip({ status }) {
     );
   }
   return <span className="status-chip">{formatAttemptStatus(status)}</span>;
+}
+
+export function ChannelChip({ channel }) {
+  if (channel === 'FIELD') {
+    return (
+      <span className="status-chip status-chip--accent">
+        <MapPinIcon size={12} />
+        <span>{formatCaseChannel(channel)}</span>
+      </span>
+    );
+  }
+  if (channel === 'DIGITAL') {
+    return (
+      <span className="status-chip">
+        <GlobeIcon size={12} />
+        <span>{formatCaseChannel(channel)}</span>
+      </span>
+    );
+  }
+  return (
+    <span className="status-chip">
+      <ClockIcon size={12} />
+      <span>{formatCaseChannel(channel)}</span>
+    </span>
+  );
+}
+
+export function UnassignedReasonChip({ reason }) {
+  if (reason === 'NO_AGENT_FOR_PIN') {
+    return (
+      <span className="status-chip status-chip--error">
+        <AlertIcon size={12} />
+        <span>{formatUnassignedReason(reason)}</span>
+      </span>
+    );
+  }
+  if (reason === 'AGENTS_AT_CAPACITY') {
+    return (
+      <span className="status-chip status-chip--warning">
+        <ClockIcon size={12} />
+        <span>{formatUnassignedReason(reason)}</span>
+      </span>
+    );
+  }
+  return (
+    <span className="status-chip status-chip--accent">
+      <CheckCircleIcon size={12} />
+      <span>{formatUnassignedReason(reason)}</span>
+    </span>
+  );
 }
