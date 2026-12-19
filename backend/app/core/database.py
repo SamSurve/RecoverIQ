@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 from collections.abc import Generator
 from datetime import datetime, timezone
-from pathlib import Path
 
 from dotenv import load_dotenv
 from sqlalchemy import DateTime, Engine, create_engine, event
@@ -13,8 +12,9 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.types import TypeDecorator
 
-DEFAULT_DATABASE_URL = "sqlite:///./recoveriq.db"
-load_dotenv(Path(__file__).resolve().parents[3] / ".env", override=False)
+from app.core.config import DEFAULT_DATABASE_URL, ENV_FILE
+
+load_dotenv(ENV_FILE, override=False)
 
 
 def utc_now() -> datetime:
@@ -73,8 +73,8 @@ def create_engine_for_url(database_url: str) -> Engine:
 
 
 def get_database_url() -> str:
-    """Read DATABASE_URL from the environment or fall back to the local SQLite demo DB."""
-    return os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
+    """Read DATABASE_URL from the environment or fall back to backend/recoveriq.db."""
+    return os.getenv("DATABASE_URL", "").strip() or DEFAULT_DATABASE_URL
 
 
 DATABASE_URL = get_database_url()

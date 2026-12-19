@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import inspect
+from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError, StatementError
 from sqlalchemy.orm import Session, configure_mappers
 
@@ -18,7 +19,8 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 import app.main as app_main  # noqa: E402
-from app.core.database import create_engine_for_url, init_db  # noqa: E402
+from app.core.config import Settings  # noqa: E402
+from app.core.database import create_engine_for_url, get_database_url, init_db  # noqa: E402
 from app.models import (  # noqa: E402
     DEFAULT_CONFIG_SETTINGS,
     Allocation,
@@ -436,3 +438,25 @@ def test_app_startup_initializes_db(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     custom_routes = list(app_main.app.openapi()["paths"].keys())
     assert custom_routes
     assert all(path.startswith(("/auth", "/cases")) for path in custom_routes)
+
+
+def test_default_database_url_is_absolute_and_cwd_independent(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Default SQLite DATABASE_URL resolves to backend/recoveriq.db from any working directory."""
+    expected_db = (BACKEND_DIR / "recoveriq.db").resolve()
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+
+    urls: list[str] = []
+    settings_urls: list[str] = []
+    for folder in (tmp_path, BACKEND_DIR, BACKEND_DIR.parent):
+        monkeypatch.chdir(folder)
+        urls.append(get_database_url())
+        settings_urls.append(Settings(_env_file=None, secret_key="x" * 24).database_url)
+
+    assert len(set(urls)) == 1
+    assert set(settings_urls) == set(urls)
+    db_file = Path(make_url(urls[0]).database or "")
+    assert db_file.is_absolute()
+    assert db_file.resolve() == expected_db

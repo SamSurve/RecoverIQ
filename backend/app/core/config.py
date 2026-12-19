@@ -8,8 +8,11 @@ from pathlib import Path
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = BACKEND_DIR.parent
 ENV_FILE = PROJECT_ROOT / ".env"
+DEFAULT_DB_PATH = (BACKEND_DIR / "recoveriq.db").resolve()
+DEFAULT_DATABASE_URL = f"sqlite:///{DEFAULT_DB_PATH.as_posix()}"
 
 
 class Settings(BaseSettings):
@@ -24,7 +27,7 @@ class Settings(BaseSettings):
 
     app_name: str = "RecoverIQ"
     app_env: str = "development"
-    database_url: str = "sqlite:///./recoveriq.db"
+    database_url: str = DEFAULT_DATABASE_URL
 
     secret_key: str = Field(..., min_length=16)
     jwt_algorithm: str = "HS256"
@@ -32,6 +35,14 @@ class Settings(BaseSettings):
     idle_timeout_minutes: int = Field(default=15, ge=1)
     max_failed_logins: int = Field(default=5, ge=1)
     lockout_minutes: int = Field(default=15, ge=1)
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _default_blank_database_url(cls, value: str | None) -> str:
+        if value is None:
+            return DEFAULT_DATABASE_URL
+        stripped = str(value).strip()
+        return stripped or DEFAULT_DATABASE_URL
 
     @field_validator("secret_key")
     @classmethod
