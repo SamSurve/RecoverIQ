@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     idle_timeout_minutes: int = Field(default=15, ge=1)
     max_failed_logins: int = Field(default=5, ge=1)
     lockout_minutes: int = Field(default=15, ge=1)
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     @field_validator("database_url", mode="before")
     @classmethod
@@ -43,6 +44,15 @@ class Settings(BaseSettings):
             return DEFAULT_DATABASE_URL
         stripped = str(value).strip()
         return stripped or DEFAULT_DATABASE_URL
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        """Parse comma-separated CORS_ORIGINS into clean origin strings."""
+        return [
+            origin.strip().rstrip("/")
+            for origin in self.cors_origins.split(",")
+            if origin.strip()
+        ]
 
     @field_validator("secret_key")
     @classmethod
