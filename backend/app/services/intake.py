@@ -322,6 +322,7 @@ def process_case_intake_csv(
                 overdue_amount=validated.overdue_amount,
                 missed_emis=validated.missed_emis,
                 dpd=validated.dpd,
+                broken_promises=validated.broken_promises,
                 last_payment_date=validated.last_payment_date,
             )
             session.add(account)
@@ -334,8 +335,15 @@ def process_case_intake_csv(
             account.missed_emis = validated.missed_emis
             account.dpd = validated.dpd
             account.last_payment_date = validated.last_payment_date
-            session.flush()
             existing_case = session.query(Case).filter(Case.account_id == account.id).first()
+            db_broken = count_db_broken_promises(session, existing_case.id) if existing_case else 0
+            # Never overwrite an already-higher stored or DB-broken promise count downward.
+            account.broken_promises = max(
+                int(account.broken_promises or 0),
+                validated.broken_promises,
+                db_broken,
+            )
+            session.flush()
 
         if existing_case is None:
             case = Case(
@@ -349,7 +357,7 @@ def process_case_intake_csv(
             session.flush()
             created += 1
             case_action = "CASE_CREATED"
-            effective_broken = validated.broken_promises
+            effective_broken = account.broken_promises
         else:
             case = existing_case
             case.is_default = is_default
@@ -357,10 +365,7 @@ def process_case_intake_csv(
             updated += 1
             duplicates_blocked += 1
             case_action = "CASE_UPDATED"
-            effective_broken = max(
-                validated.broken_promises,
-                count_db_broken_promises(session, case.id),
-            )
+            effective_broken = account.broken_promises
 
         score_result = calculate_risk_score(
             dpd=validated.dpd,
