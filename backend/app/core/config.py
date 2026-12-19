@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -26,7 +26,10 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "RecoverIQ"
-    app_env: str = "development"
+    environment: str = Field(
+        default="development",
+        validation_alias=AliasChoices("ENVIRONMENT", "APP_ENV"),
+    )
     database_url: str = DEFAULT_DATABASE_URL
 
     secret_key: str = Field(..., min_length=16)
@@ -36,6 +39,32 @@ class Settings(BaseSettings):
     max_failed_logins: int = Field(default=5, ge=1)
     lockout_minutes: int = Field(default=15, ge=1)
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    gateway_webhook_secret: str = ""
+    public_app_url: str = "http://localhost:5173"
+
+    @property
+    def app_env(self) -> str:
+        """Backwards-compatible alias for the active runtime environment name."""
+        return self.environment
+
+    @property
+    def is_production(self) -> bool:
+        """Return True when running in production (disables demo overrides and mock gateway)."""
+        return self.environment.strip().lower() in ("production", "prod")
+
+    @field_validator("public_app_url", mode="before")
+    @classmethod
+    def _strip_public_app_url(cls, value: str | None) -> str:
+        cleaned = str(value or "").strip().rstrip("/")
+        return cleaned or "http://localhost:5173"
+
+    @model_validator(mode="after")
+    def _require_webhook_secret_in_production(self) -> Settings:
+        if self.is_production and len(self.gateway_webhook_secret.strip()) < 16:
+            raise ValueError(
+                "GATEWAY_WEBHOOK_SECRET must be set to at least 16 characters in production."
+            )
+        return self
 
     @field_validator("database_url", mode="before")
     @classmethod
