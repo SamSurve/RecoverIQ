@@ -80,3 +80,13 @@ Agents record one `OPEN` promise-to-pay per assigned case (`POST /cases/{id}/pro
 - An in-process `asyncio` task runs `check_promises` every `promise_check_minutes` (default `15`) outside `ENVIRONMENT=test`; managers can also run `POST /promises/check` (with optional `at` timestamp outside production).
 - If a promise stays uncovered past the end of `promised_date` plus `promise_grace_hours` (default `24`), it transitions idempotently to `BROKEN`, increments `loan_accounts.broken_promises`, appends a new `risk_scores` entry, escalates to the agent's L2 manager (or active L1 fallback), sets `next_action=ESCALATED_TO_MANAGER`, and writes hash-chained audit logs.
 - Agents can also raise disputes (`POST /cases/{id}/disputes`) which pause digital nudges until resolved by the owning manager or a higher manager (`POST /disputes/{id}/resolve`). See `Case A: Ramesh, the broken promise` in [docs/demo-script.md](docs/demo-script.md).
+
+## Manager app
+
+L2 Managers, L1 Managers, and Executives have a laptop-first operations console (1280px default, tablet-safe at 1024px) at `http://localhost:5173/cases` so every manager workflow runs without Swagger (`/docs`). Agents are blocked by role guards on both the API (`403`) and UI routes.
+
+- **Cases** (`/cases`): ranked table with search (`q` by borrower name or masked case reference), filters, sortable headers, pagination, and a slide-over drawer showing masked borrower data, risk reasons, score history, promises, contact history, and merged timeline.
+- **Intake** (`/intake`): drag-and-drop CSV upload (`.csv`, max 5 MB), optional `auto_route` toggle, result summary, sample column guide, and downloadable skipped-rows CSV.
+- **Allocation** (`/allocation`): confirmed **Run allocation** and **Send nudges now** actions (double-submit guarded; dev-only `at` override excluded from production builds), workload bars against capacity, unassigned queue, reassign dialog (`GET /agents`), and allocation history.
+- **Escalations** (`/escalations`) and **Disputes** (`/disputes`): acknowledge broken-promise escalations with next action/note (persists who and when) and resolve disputes with an explicit reminder that resolving never marks a case `PAID` or `CLOSED`.
+- **Settings** (`/settings`): grouped configuration forms with inline validation and **Reclassify defaults** confirmation (read-only for `L2_MANAGER`; writable by `L1_MANAGER` and `EXECUTIVE`). See [docs/qa-manager.md](docs/qa-manager.md) and the **Manager flow without Swagger** section of [docs/demo-script.md](docs/demo-script.md).

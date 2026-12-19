@@ -157,3 +157,23 @@ Configuration defaults in `config_settings`: `promise_max_days=14`, `promise_gra
 ### Audit Events Logged (Module 7, Hash-Chained, No PII)
 - `PROMISE_CREATED`, `PROMISE_CANCELLED`, `PROMISE_KEPT`, `PROMISE_BROKEN`, `PROMISE_ESCALATED`, `ESCALATION_ACKNOWLEDGED`
 - `DISPUTE_RAISED`, `DISPUTE_RESOLVED`
+
+---
+
+## Module 8A: Manager Console API Additions
+
+| Method | Path | Auth / Roles | Description |
+|--------|------|--------------|-------------|
+| `GET` | `/agents` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` (`AGENT` -> `403`) | Returns agents in caller's visible team for reassign dropdowns (`id`, `username`, `full_name`, `pin_codes`, `is_active`, `open_cases`, `capacity`). No contact details. |
+| `GET` | `/config/settings` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` (`AGENT` -> `403`) | Returns whitelisted editable settings (`field_score_threshold`, `max_cases_per_agent`, `default_missed_emis`, `quiet_hours_start`, `quiet_hours_end`, `max_contacts_per_week`, `promise_max_days`, `promise_grace_hours`, `payment_link_ttl_hours`) plus `is_production`. |
+| `PUT` | `/config/settings` | `L1_MANAGER`, `EXECUTIVE` only (`L2_MANAGER`/`AGENT` -> `403`) | Updates any subset of the 9 whitelisted keys with strict type/range checks (`StrictInt`, `HH:MM`, `extra="forbid"` rejects unknown keys with `422`, empty body returns `400`). Writes PII-free `CONFIG_CHANGED` audit rows (`key`, `old_value`, `new_value`). |
+| `POST` | `/config/reclassify` | `L1_MANAGER`, `EXECUTIVE` only (`L2_MANAGER`/`AGENT` -> `403`) | Re-evaluates `cases.is_default` across all cases against active `default_missed_emis` and returns `{threshold, evaluated, changed, marked_default, cleared_default}`. Audited as `DEFAULTS_RECLASSIFIED`. |
+
+### Existing Endpoint Extensions (Module 8A)
+- `GET /cases`: added role-scoped search `q` (borrower name, `CASE-xxxx` ref, or masked account last-4), filters `channel` (`FIELD`/`DIGITAL`) and `risk_band` (`HIGH`/`MEDIUM`/`LOW`), whitelisted `sort_by` (`risk_score`, `dpd`, `overdue_amount`, `status`, `updated_at`) and `sort_dir` (`asc`/`desc`), and list fields `case_reference`, `masked_account`, `assigned_agent_name`, `assigned_agent_username`, `last_activity_at`.
+- `GET /escalations`: added `case_reference`, `masked_account`, and audit-derived `score_before`, `score_after`, `acknowledged_by`, `acknowledged_by_name`, `acknowledged_at`.
+- `GET /disputes`: added `case_reference`, `masked_account`.
+
+### Audit Events Logged (Module 8A, Hash-Chained, No PII)
+- `CONFIG_CHANGED` (`key`, `old_value`, `new_value`)
+- `DEFAULTS_RECLASSIFIED` (`threshold`, `evaluated`, `changed`, `marked_default`, `cleared_default`)

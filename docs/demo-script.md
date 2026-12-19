@@ -123,3 +123,33 @@
    - Confirm the status chip updates to **Paid** (or stays open with reduced balance if partial), the **Payment receipt** displays masked account `XXXX-0001` with the `MOCK RECEIPT` label, and the **Contact history** section refreshes to show the mock receipt SMS entry.
 5. **(Optional) Verify in `/docs`**:
    - Calling `GET /payments/{payment_id}/receipt` as `agent1` or `l2manager` succeeds; calling it as `agent2` returns `403`.
+
+---
+
+## Manager flow without Swagger
+
+Use this walkthrough to run the entire manager workflow in the browser at `http://localhost:5173`:
+
+1. **Login as `l2manager`**:
+   - Open `http://localhost:5173/login`, sign in as `l2manager` (or click the dev-only `l2manager` button).
+   - You land directly on **Cases** (`/cases`) inside the laptop operations console. Notice the top bar displays `L2 Manager Demo`, `L2 manager`, and `Log out`, and **Settings** shows `Read only` in the sidebar.
+2. **Upload the CSV on Intake**:
+   - Open **Intake** (`/intake`).
+   - Drag and drop `backend/seed/sample_cases.csv` (or click **Choose CSV file**).
+   - Leave **Allocate automatically after upload** off (so you can trigger allocation manually next) and click **Upload CSV**.
+   - Review the summary (`created`, `updated`, `duplicates blocked`, `skipped rows`) and the masked skipped-rows table (with **Download skipped CSV**).
+3. **Run allocation**:
+   - Open **Allocation** (`/allocation`).
+   - Click **Run allocation**, review the confirmation modal, and click **Confirm run allocation**.
+   - Check the result summary (`Routed to field`, `Routed to digital`, `Allocated`, `Unassigned`) and verify the **Agent workload** table shows open counts against capacity with bar indicators and DPD bucket counts.
+   - *(Optional)* Click **Send nudges now** (with dev-only **Demo time override** set to `2026-12-19T21:00:00+05:30`) to demonstrate quiet-hours blocking without Swagger.
+4. **Open Ramesh in the masked case drawer**:
+   - Open **Cases** (`/cases`).
+   - Type `Ramesh` in the search box and click **Apply**.
+   - Click Ramesh's `CASE-0001` row (or focus and press Enter).
+   - Confirm the slide-over drawer displays masked data only (`CASE-0001`, `XXXX-0001`, `Ramesh`, `98XXXXX210`, `r*****@demo.invalid`, city/state/pin only — no street address or full account number), plus risk score reasons, score history, promises, contact history, and the merged timeline.
+5. **Acknowledge Ramesh's escalation**:
+   - After breaking Ramesh's promise (see **Case A: Ramesh, the broken promise** above), open **Escalations** (`/escalations`).
+   - Confirm Ramesh's row shows the broken promise date, reason, score change (for example, `92 to 99`), escalated owner, and age.
+   - Click **Acknowledge**, choose `RE-VISIT`, enter a short note (for example, `Senior agent follow-up within 48 hours`), and click **Confirm acknowledgement**.
+   - Verify the row immediately updates to show who acknowledged and when, and that the case status is NOT marked `Paid` or `Closed`.
