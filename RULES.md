@@ -21,10 +21,9 @@ Motto: One case. One trail. Full visibility.
 - Do not install new packages without telling me why.
 
 ## Skills to follow (files are in /reference/skills)
-- mattpocock-skills: planning and clean engineering workflow
-- gstack: review and QA after every module
-- hallmark: UI must look designed, not generic AI (clear hierarchy, consistent spacing, no default purple gradients, no random card grids)
-- elephant-goldfish-model: design note before coding, review after
+- reference/skills/mattpocock-skills: planning and clean engineering workflow
+- reference/skills/gstack/gstack-main: review and QA after every module
+- reference/skills/hallmark/hallmark-main: UI must look designed, not generic AI (clear hierarchy, consistent spacing, no default purple gradients, no random card grids)
 Take patterns and structure. Do not copy code blindly. Credit them in CREDITS.md.
 
 ## Tech stack (do not change without asking)
