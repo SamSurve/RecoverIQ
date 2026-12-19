@@ -24,7 +24,7 @@ from app.models.enums import (
 from app.models.users import LoanAccount, User
 from app.services.audit import log_action
 from app.services.promises import resolve_escalation_manager
-from app.utils.masking import mask_phone
+from app.utils.masking import mask_account, mask_phone
 
 
 class DisputeError(ValueError):
@@ -48,6 +48,8 @@ def _serialize_dispute(dispute: Dispute, *, case: Case | None = None) -> dict[st
     return {
         "id": dispute.id,
         "case_id": dispute.case_id,
+        "case_reference": f"CASE-{dispute.case_id:04d}",
+        "masked_account": mask_account(account.account_number) if account else None,
         "reason_code": dispute.reason_code,
         "description": dispute.reason,
         "status": dispute.status,

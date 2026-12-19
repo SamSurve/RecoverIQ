@@ -125,6 +125,8 @@ class EscalationItem(BaseModel):
     """Broken-promise escalated case returned by GET /escalations."""
 
     case_id: int
+    case_reference: str | None = None
+    masked_account: str | None = None
     promise_id: int
     borrower_name: str
     account_number: str
@@ -137,12 +139,17 @@ class EscalationItem(BaseModel):
     promised_amount: Decimal
     broken_promises: int
     risk_score: int | None = None
+    score_before: int | None = None
+    score_after: int | None = None
     score_band: str | None = None
     case_status: CaseStatus
     reason: str
     next_action: str
     next_action_note: str | None = None
     escalated_at: datetime | None = None
+    acknowledged_by: str | None = None
+    acknowledged_by_name: str | None = None
+    acknowledged_at: datetime | None = None
 
 
 class EscalationListResponse(BaseModel):

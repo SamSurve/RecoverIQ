@@ -49,6 +49,8 @@ class DisputeItem(BaseModel):
 
     id: int
     case_id: int
+    case_reference: str | None = None
+    masked_account: str | None = None
     reason_code: str | None = None
     description: str
     status: DisputeStatus

@@ -27,7 +27,7 @@ from app.models.enums import (
     PromiseStatus,
     UserRole,
 )
-from app.models.governance import ConfigSetting
+from app.models.governance import AuditLog, ConfigSetting
 from app.models.users import LoanAccount, User
 from app.services.audit import log_action
 from app.services.payments import get_case_payment_totals
@@ -37,7 +37,7 @@ from app.services.scoring import (
     get_score_band,
     record_risk_score,
 )
-from app.utils.masking import mask_phone
+from app.utils.masking import mask_account, mask_phone
 
 logger = logging.getLogger("recoveriq.promises")
 
@@ -768,6 +768,48 @@ def list_escalations(
     start = (page - 1) * page_size
     page_rows = unique_rows[start : start + page_size]
 
+    case_ids = [row.case_id for row in page_rows]
+    promise_ids = [str(row.id) for row in page_rows]
+    score_audit_by_promise: dict[str, dict[str, Any]] = {}
+    ack_audit_by_case: dict[str, AuditLog] = {}
+    actor_ids: set[int] = set()
+
+    if promise_ids:
+        broken_logs = (
+            session.query(AuditLog)
+            .filter(
+                AuditLog.action == "PROMISE_BROKEN",
+                AuditLog.entity_id.in_(promise_ids),
+            )
+            .order_by(AuditLog.id.asc())
+            .all()
+        )
+        for entry in broken_logs:
+            if entry.entity_id and isinstance(entry.details, dict):
+                score_audit_by_promise[entry.entity_id] = entry.details
+
+    if case_ids:
+        ack_logs = (
+            session.query(AuditLog)
+            .filter(
+                AuditLog.action == "ESCALATION_ACKNOWLEDGED",
+                AuditLog.entity_id.in_([str(cid) for cid in case_ids]),
+            )
+            .order_by(AuditLog.id.desc())
+            .all()
+        )
+        for entry in ack_logs:
+            if entry.entity_id and entry.entity_id not in ack_audit_by_case:
+                ack_audit_by_case[entry.entity_id] = entry
+                if entry.actor_id is not None:
+                    actor_ids.add(int(entry.actor_id))
+
+    actors_by_id: dict[int, User] = {}
+    if actor_ids:
+        actors_by_id = {
+            u.id: u for u in session.query(User).filter(User.id.in_(actor_ids)).all()
+        }
+
     items: list[dict[str, Any]] = []
     for row in page_rows:
         case = row.case
@@ -778,9 +820,23 @@ def list_escalations(
             f"Broken promise: Rs {amt:,.2f} due {row.promised_date.isoformat()} "
             "not covered within the grace period."
         )
+        score_details = score_audit_by_promise.get(str(row.id), {})
+        ack_entry = ack_audit_by_case.get(str(case.id))
+        ack_actor = actors_by_id.get(ack_entry.actor_id) if ack_entry and ack_entry.actor_id else None
+        ack_promise_id = (
+            ack_entry.details.get("promise_id")
+            if ack_entry and isinstance(ack_entry.details, dict)
+            else None
+        )
+        if ack_entry is not None and ack_promise_id not in (None, row.id):
+            ack_entry = None
+            ack_actor = None
+
         items.append(
             {
                 "case_id": case.id,
+                "case_reference": f"CASE-{case.id:04d}",
+                "masked_account": mask_account(account.account_number),
                 "promise_id": row.id,
                 "borrower_name": borrower.full_name,
                 "account_number": account.account_number,
@@ -797,12 +853,17 @@ def list_escalations(
                 "promised_amount": amt,
                 "broken_promises": int(account.broken_promises or 0),
                 "risk_score": case.risk_score,
+                "score_before": score_details.get("score_before"),
+                "score_after": score_details.get("score_after", case.risk_score),
                 "score_band": get_score_band(case.risk_score) if case.risk_score is not None else None,
                 "case_status": case.status,
                 "reason": reason,
                 "next_action": case.next_action or ESCALATED_NEXT_ACTION,
                 "next_action_note": case.next_action_note,
                 "escalated_at": row.resolved_at,
+                "acknowledged_by": ack_actor.username if ack_actor else None,
+                "acknowledged_by_name": ack_actor.full_name if ack_actor else None,
+                "acknowledged_at": ack_entry.created_at if ack_entry else None,
             }
         )
     return {
