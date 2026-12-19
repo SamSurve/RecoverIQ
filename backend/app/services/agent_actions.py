@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import utc_now
 from app.models.cases import Allocation, Case, RiskScore
-from app.models.engagement import ContactAttempt, Visit
-from app.models.enums import CaseStatus, ContactChannel, ContactStatus
+from app.models.engagement import ContactAttempt, Dispute, Promise, Visit
+from app.models.enums import CaseStatus, ContactChannel, ContactStatus, PromiseStatus
 from app.models.users import User
 from app.services.allocation import OPEN_CASE_STATUSES
 from app.services.audit import log_action
@@ -270,6 +270,136 @@ def get_case_timeline(session: Session, *, case_id: int) -> list[dict[str, Any]]
                 },
             )
         )
+
+    promises = (
+        session.query(Promise)
+        .options(joinedload(Promise.creator), joinedload(Promise.escalation_owner))
+        .filter(Promise.case_id == case_id)
+        .all()
+    )
+    for row in promises:
+        created_ts = row.created_at or utc_now()
+        amt_text = f"Rs {float(row.promised_amount):,.2f}"
+        detail = f"Promised {amt_text} by {row.promised_date.isoformat()}"
+        if row.note:
+            detail = f"{detail} - {row.note}"
+        events.append(
+            (
+                created_ts,
+                "PROMISE",
+                row.id * 10,
+                {
+                    "id": f"promise-{row.id}-created",
+                    "event_type": "PROMISE",
+                    "timestamp": created_ts,
+                    "title": "Promise recorded",
+                    "detail": detail,
+                    "actor": row.creator.username if row.creator else None,
+                    "latitude": None,
+                    "longitude": None,
+                    "meta": {
+                        "promise_id": row.id,
+                        "status": row.status.value,
+                        "promised_date": row.promised_date.isoformat(),
+                    },
+                },
+            )
+        )
+        if row.resolved_at is not None:
+            if row.status == PromiseStatus.KEPT:
+                title = "Promise kept"
+                res_detail = f"Confirmed payments covered {amt_text} within the grace period."
+            elif row.status == PromiseStatus.BROKEN:
+                owner_name = row.escalation_owner.username if row.escalation_owner else "manager"
+                title = "Promise broken & escalated"
+                res_detail = (
+                    f"Promised {amt_text} due {row.promised_date.isoformat()} missed grace period. "
+                    f"Escalated to {owner_name}."
+                )
+            elif row.status == PromiseStatus.CANCELLED:
+                title = "Promise cancelled"
+                res_detail = f"Reason: {row.cancel_reason}" if row.cancel_reason else "Promise cancelled."
+            else:
+                continue
+            events.append(
+                (
+                    row.resolved_at,
+                    "PROMISE",
+                    row.id * 10 + 1,
+                    {
+                        "id": f"promise-{row.id}-{row.status.value.lower()}",
+                        "event_type": "PROMISE",
+                        "timestamp": row.resolved_at,
+                        "title": title,
+                        "detail": res_detail,
+                        "actor": row.escalation_owner.username if row.escalation_owner else None,
+                        "latitude": None,
+                        "longitude": None,
+                        "meta": {"promise_id": row.id, "status": row.status.value},
+                    },
+                )
+            )
+
+    disputes = (
+        session.query(Dispute)
+        .options(
+            joinedload(Dispute.creator),
+            joinedload(Dispute.owner),
+            joinedload(Dispute.resolver),
+        )
+        .filter(Dispute.case_id == case_id)
+        .all()
+    )
+    for row in disputes:
+        created_ts = row.created_at or utc_now()
+        code_label = row.reason_code or "OTHER"
+        events.append(
+            (
+                created_ts,
+                "DISPUTE",
+                row.id * 10,
+                {
+                    "id": f"dispute-{row.id}-raised",
+                    "event_type": "DISPUTE",
+                    "timestamp": created_ts,
+                    "title": f"Dispute raised ({code_label})",
+                    "detail": row.reason,
+                    "actor": row.creator.username if row.creator else None,
+                    "latitude": None,
+                    "longitude": None,
+                    "meta": {
+                        "dispute_id": row.id,
+                        "reason_code": code_label,
+                        "status": row.status.value,
+                    },
+                },
+            )
+        )
+        if row.resolved_at is not None:
+            outcome_label = row.resolution_outcome or row.status.value
+            res_detail = row.resolution_note or "Resolved by manager."
+            events.append(
+                (
+                    row.resolved_at,
+                    "DISPUTE",
+                    row.id * 10 + 1,
+                    {
+                        "id": f"dispute-{row.id}-resolved",
+                        "event_type": "DISPUTE",
+                        "timestamp": row.resolved_at,
+                        "title": f"Dispute resolved ({outcome_label})",
+                        "detail": res_detail,
+                        "actor": row.resolver.username if row.resolver else None,
+                        "latitude": None,
+                        "longitude": None,
+                        "meta": {
+                            "dispute_id": row.id,
+                            "outcome": outcome_label,
+                            "status": row.status.value,
+                        },
+                    },
+                )
+            )
 
     events.sort(key=lambda item: (item[0], item[1], item[2]))
     return [item[3] for item in events]

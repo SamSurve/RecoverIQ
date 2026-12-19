@@ -89,7 +89,7 @@ class TimelineEvent(BaseModel):
     """Single chronological entry in GET /cases/{id}/timeline."""
 
     id: str
-    event_type: Literal["SCORE", "ALLOCATION", "VISIT", "CALL"]
+    event_type: Literal["SCORE", "ALLOCATION", "VISIT", "CALL", "PROMISE", "DISPUTE"]
     timestamp: datetime
     title: str
     detail: str

@@ -55,6 +55,7 @@ class LoanAccountSummary(BaseModel):
     overdue_amount: Decimal
     missed_emis: int
     dpd: int
+    broken_promises: int = 0
     last_payment_date: date | None = None
 
 
@@ -81,6 +82,7 @@ class CaseListItem(BaseModel):
     score_band: str | None = None
     is_default: bool
     assigned_agent_id: int | None = None
+    next_action: str | None = None
     borrower_name: str
     phone: str
     city: str
@@ -113,6 +115,8 @@ class CaseDetailResponse(BaseModel):
     reasons: list[str]
     is_default: bool
     assigned_agent_id: int | None = None
+    next_action: str | None = None
+    next_action_note: str | None = None
     borrower: BorrowerMasked
     account: LoanAccountSummary
     amount_paid: Decimal = Decimal("0.00")

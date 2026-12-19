@@ -140,6 +140,7 @@ def list_cases(
             score_band=get_score_band(case.risk_score) if case.risk_score is not None else None,
             is_default=case.is_default,
             assigned_agent_id=case.assigned_agent_id,
+            next_action=case.next_action,
             borrower_name=case.account.borrower.full_name,
             phone=mask_phone(case.account.borrower.phone),
             city=case.account.borrower.city,
@@ -202,6 +203,8 @@ def get_case_detail(
         reasons=latest_reasons,
         is_default=case.is_default,
         assigned_agent_id=case.assigned_agent_id,
+        next_action=case.next_action,
+        next_action_note=case.next_action_note,
         borrower=BorrowerMasked(
             id=borrower.id,
             full_name=borrower.full_name,
