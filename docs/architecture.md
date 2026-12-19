@@ -10,11 +10,18 @@ SQLAlchemy 2.x declarative models configured for **SQLite** (demo, with `PRAGMA 
 - `backend/app/models/users.py`: `User`, `Borrower`, `LoanAccount`.
 - `backend/app/models/cases.py`: `Case`, `RiskScore`, `Allocation`, and `mark_case_paid_or_closed()`.
 - `backend/app/models/engagement.py`: `Visit`, `ContactAttempt`, `Payment`, `PaymentLink`, `Promise`, `Dispute`, `BorrowerNote`.
-- `backend/app/models/governance.py`: `AuditLog`, `ConfigSetting`, and `DEFAULT_CONFIG_SETTINGS`.
+- `backend/app/models/governance.py`: `AuditLog`, `RevokedToken`, `ConfigSetting`, and `DEFAULT_CONFIG_SETTINGS`.
+
+### Module 2: Auth, RBAC & Hash-Chained Audit
+- `backend/app/core/config.py`: `pydantic-settings` loader reading `.env` (requires `SECRET_KEY >= 16` chars, `ACCESS_TOKEN_EXPIRE_MINUTES=15`, `IDLE_TIMEOUT_MINUTES=15`, `MAX_FAILED_LOGINS=5`, `LOCKOUT_MINUTES=15`).
+- `backend/app/core/security.py`: Stdlib `hashlib.pbkdf2_hmac` (`pbkdf2_sha256`, 600k iterations, random salt, constant-time compare), `PyJWT` HS256 tokens (`sub`, `role`, `jti`, `iat`, `exp`), DB-backed revocation check (`revoked_tokens`), `ROLE_HIERARCHY` (`EXECUTIVE > L1_MANAGER > L2_MANAGER > AGENT`), cycle-safe `get_visible_user_ids()`, `get_current_user`, and `require_roles(...)`.
+- `backend/app/services/audit.py`: `log_action()` appends SHA-256 hash-chained `audit_logs` rows with recursive redaction of sensitive keys; `verify_audit_chain()` checks chain links and digests.
+- `backend/app/routers/auth.py` & `backend/app/schemas/auth.py`: `/auth/login`, `/auth/logout`, `/auth/refresh`, `/auth/me`, and `/auth/test/{agent,manager,executive}`.
+- `backend/seed/seed_users.py`: Idempotent DEMO-ONLY seed for `exec`, `l1manager`, `l2manager`, `agent1`, and `agent2`.
 - `backend/app/main.py`: Runs `init_db()` on FastAPI startup via lifespan (no API routes yet).
 - `backend/init_db.py`: Standalone CLI script to initialize tables and default config rows.
 
-### Tables (15)
+### Tables (16)
 
 | # | Table | Key Columns & Constraints |
 |---|-------|---------------------------|
@@ -33,6 +40,7 @@ SQLAlchemy 2.x declarative models configured for **SQLite** (demo, with `PRAGMA 
 | 13 | `borrower_notes` | `id`, `case_id` (FK), `agent_id` (FK), `text`, `language`, `source` (`TYPED`, `VOICE`), `sentiment` (`POSITIVE`, `NEUTRAL`, `NEGATIVE`), `created_at` |
 | 14 | `audit_logs` | `id`, `actor_id` (FK), `actor_role`, `action`, `entity_type`, `entity_id`, `details` (JSON), `created_at`, `prev_hash`, `hash` (UNIQUE) |
 | 15 | `config_settings` | `id`, `key` (UNIQUE), `value` (defaults: `quiet_hours_start=20:00`, `quiet_hours_end=08:00`, `max_contacts_per_week=3`, `default_missed_emis=3`) |
+| 16 | `revoked_tokens` | `id`, `jti` (UNIQUE), `expires_at` (UTC), `revoked_at` (UTC) (added in Module 2 for logout revocation) |
 
 ### Enforced Schema & Domain Rules
 - **Uniqueness:** `cases.account_id`, `payments.idempotency_key`, `payment_links.token`, `loan_accounts.account_number`, `users.username`, `audit_logs.hash`, `config_settings.key`.

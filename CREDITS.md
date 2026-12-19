@@ -9,5 +9,7 @@
 ## Third-Party Frameworks & Libraries
 - **FastAPI** & **Uvicorn**: High-performance Python web API framework and ASGI server.
 - **SQLAlchemy** & **Pydantic**: ORM/database layer and data validation.
-- **python-jose**, **passlib**, **python-multipart**: JWT authentication, password hashing, and form/file upload support.
-- **pytest**: Automated backend test runner.
+- **python-jose**, **passlib**, **python-multipart**: Originally planned auth/upload libraries (`python-multipart` used for file uploads).
+- **PyJWT**: Actively maintained HS256 JWT encoding/decoding library (replaced `python-jose` in Module 2).
+- **Python stdlib `hashlib.pbkdf2_hmac` + `hmac`**: Used for salted `pbkdf2_sha256` password hashing (avoids `passlib`/`bcrypt` version conflicts).
+- **pytest** & **httpx**: Automated backend test runner and FastAPI `TestClient` transport.

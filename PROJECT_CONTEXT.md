@@ -48,7 +48,7 @@ FastAPI + SQLAlchemy + SQLite (PostgreSQL-ready), mobile-first PWA website, JWT 
 ## Module plan and status
 - [x] Module 0: project structure
 - [x] Module 1: database schema
-- [ ] Module 2: auth + roles + login/logout
+- [x] Module 2: auth + roles + login/logout
 - [ ] Module 3: case intake + risk scoring
 - [ ] Module 4: allocation + routing
 - [ ] Module 5: agent screens
@@ -67,11 +67,17 @@ FastAPI + SQLAlchemy + SQLite (PostgreSQL-ready), mobile-first PWA website, JWT 
 - Module 1 DB schema: SQLAlchemy 2.x with `native_enum=False` (`validate_strings=True`) and `UTCDateTime` decorator for SQLite/PostgreSQL portability; SQLite enables `PRAGMA foreign_keys=ON` per connection.
 - Settlement invariant: `mark_case_paid_or_closed()` enforces that a `Case` can transition to `PAID` or `CLOSED` only if a `CONFIRMED` payment exists for that case.
 - `config_settings` defaults (`quiet_hours_start=20:00`, `quiet_hours_end=08:00`, `max_contacts_per_week=3`, `default_missed_emis=3`) are inserted idempotently by `init_db()`.
+- Module 2 auth & security: installed `PyJWT` (replaced `python-jose` in `backend/requirements.txt`); password hashing uses stdlib `hashlib.pbkdf2_hmac` (`pbkdf2_sha256`, 600k iterations, random salt, constant-time `hmac.compare_digest`) to avoid `passlib`/`bcrypt` conflicts.
+- JWT revocation uses a persistent `revoked_tokens` table (`jti` UNIQUE, `expires_at`, `revoked_at`) so logout survives restarts.
+- Idle timeout (15 min) is enforced via short JWT TTL capped at `min(ACCESS_TOKEN_EXPIRE_MINUTES, IDLE_TIMEOUT_MINUTES)` and extended via `POST /auth/refresh`.
+- `SECRET_KEY` and auth settings load from `.env` via `pydantic-settings` (never hardcoded); local gitignored `.env` generated with a random 64-hex `SECRET_KEY`.
 
 ## Known issues / TODO
-- No API routes, UI, auth logic, or demo seed rows yet (scheduled for Modules 2-11).
+- No UI, cases, scoring, allocation, nudges, or payments routes yet (scheduled for Modules 3-11).
+- Starlette emits a deprecation warning for `httpx` in `TestClient` (`httpx2` suggested); harmless for demo.
 
 ## Last session summary
-- Module 1 complete: added SQLAlchemy database setup (`backend/app/core/database.py`), 15 ORM tables + enums + `mark_case_paid_or_closed()` (`backend/app/models/`), startup `init_db()` hook (`backend/app/main.py`), CLI init script (`backend/init_db.py`), schema tests (`backend/tests/test_schema.py`), and ER diagram + table docs (`docs/architecture.md`).
-- How to run: `python backend/init_db.py` (uses `DATABASE_URL` or defaults to `sqlite:///./recoveriq.db`) and `python -m pytest backend/tests -v`.
-- Test result: 9/9 schema tests passed; `init_db.py` verified against a temporary SQLite database. Next: Module 2 (auth + roles + login/logout).
+- Module 2 complete: added `config.py`, `security.py`, `audit.py`, `RevokedToken` model, `schemas/auth.py`, `routers/auth.py` (login, logout, refresh, me, `/auth/test/{agent,manager,executive}`), idempotent demo user seeder (`backend/seed/seed_users.py`), updated `.env.example`, `backend/requirements.txt`, `docs/api-endpoints.md`, `docs/architecture.md`, `CREDITS.md`, and added `backend/tests/test_auth.py`.
+- Installed package: `PyJWT 2.15.1` (user approved).
+- How to run: `python backend/seed/seed_users.py` then `uvicorn app.main:app --reload` from `backend/`.
+- Test results: `test_auth.py` 7/7 passed; `test_schema.py` 9/9 passed (updated route-introspection assertion for FastAPI 0.141 `_IncludedRouter` + Module 2 `/auth/*` routes); `seed_users.py` verified idempotent on a temp SQLite DB. Next: Module 3 (case intake + risk scoring).
