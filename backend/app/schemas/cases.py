@@ -76,13 +76,18 @@ class CaseListItem(BaseModel):
     """Row returned in GET /cases ranked queue."""
 
     id: int
+    case_reference: str
+    masked_account: str
     status: CaseStatus
     channel: CaseChannel | None = None
     risk_score: int | None = None
     score_band: str | None = None
     is_default: bool
     assigned_agent_id: int | None = None
+    assigned_agent_name: str | None = None
+    assigned_agent_username: str | None = None
     next_action: str | None = None
+    last_activity_at: datetime
     borrower_name: str
     phone: str
     city: str

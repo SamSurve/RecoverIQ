@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import re
+from datetime import datetime, timezone
+from typing import Literal
+
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db
 from app.core.security import get_current_user, get_visible_user_ids, require_roles
-from app.models.cases import Case, RiskScore
-from app.models.enums import CaseStatus, UserRole
+from app.models.cases import Allocation, Case, RiskScore
+from app.models.engagement import ContactAttempt, Dispute, Promise, Visit
+from app.models.enums import CaseChannel, CaseStatus, UserRole
 from app.models.users import Borrower, LoanAccount, User
 from app.schemas.cases import (
     BorrowerMasked,
@@ -24,9 +29,91 @@ from app.services.allocation import run_routing_and_allocation
 from app.services.intake import IntakeFileError, process_case_intake_csv
 from app.services.payments import get_case_payment_totals
 from app.services.scoring import get_score_band
-from app.utils.masking import mask_address, mask_email, mask_phone
+from app.utils.masking import mask_account, mask_address, mask_email, mask_phone
 
 router = APIRouter(prefix="/cases", tags=["cases"])
+
+_CASE_REF_RE = re.compile(r"^(?:case[-\s#]*)?(\d+)$", re.IGNORECASE)
+_MASKED_ACCOUNT_RE = re.compile(r"^x+[-_]?([a-z0-9]{1,8})$", re.IGNORECASE)
+
+
+def format_case_reference(case_id: int) -> str:
+    """Return a deterministic non-PII masked case reference (e.g. CASE-0001)."""
+    return f"CASE-{case_id:04d}"
+
+
+def _as_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _get_last_activity_map(db: Session, case_ids: list[int]) -> dict[int, datetime]:
+    """Compute latest activity timestamp per case in batched queries (avoids N+1)."""
+    latest: dict[int, datetime] = {}
+    if not case_ids:
+        return latest
+
+    def _record(rows: list[tuple[int, datetime | None]]) -> None:
+        for cid, ts in rows:
+            utc_ts = _as_utc(ts)
+            if utc_ts is None:
+                continue
+            prev = latest.get(int(cid))
+            if prev is None or utc_ts > prev:
+                latest[int(cid)] = utc_ts
+
+    _record(
+        db.query(RiskScore.case_id, func.max(RiskScore.created_at))
+        .filter(RiskScore.case_id.in_(case_ids))
+        .group_by(RiskScore.case_id)
+        .all()
+    )
+    _record(
+        db.query(Allocation.case_id, func.max(Allocation.created_at))
+        .filter(Allocation.case_id.in_(case_ids))
+        .group_by(Allocation.case_id)
+        .all()
+    )
+    _record(
+        db.query(Visit.case_id, func.max(Visit.checkin_time))
+        .filter(Visit.case_id.in_(case_ids))
+        .group_by(Visit.case_id)
+        .all()
+    )
+    _record(
+        db.query(ContactAttempt.case_id, func.max(ContactAttempt.sent_at))
+        .filter(ContactAttempt.case_id.in_(case_ids))
+        .group_by(ContactAttempt.case_id)
+        .all()
+    )
+    _record(
+        db.query(Promise.case_id, func.max(Promise.created_at))
+        .filter(Promise.case_id.in_(case_ids))
+        .group_by(Promise.case_id)
+        .all()
+    )
+    _record(
+        db.query(Promise.case_id, func.max(Promise.resolved_at))
+        .filter(Promise.case_id.in_(case_ids))
+        .group_by(Promise.case_id)
+        .all()
+    )
+    _record(
+        db.query(Dispute.case_id, func.max(Dispute.created_at))
+        .filter(Dispute.case_id.in_(case_ids))
+        .group_by(Dispute.case_id)
+        .all()
+    )
+    _record(
+        db.query(Dispute.case_id, func.max(Dispute.resolved_at))
+        .filter(Dispute.case_id.in_(case_ids))
+        .group_by(Dispute.case_id)
+        .all()
+    )
+    return latest
 
 
 def _apply_visibility_filter(query, db: Session, current_user: User):
@@ -92,68 +179,127 @@ async def intake_cases_csv(
 @router.get("", response_model=CaseListResponse)
 def list_cases(
     status_filter: CaseStatus | None = Query(default=None, alias="status"),
+    channel: CaseChannel | None = Query(default=None),
+    risk_band: Literal["HIGH", "MEDIUM", "LOW"] | None = Query(default=None),
     min_score: int | None = Query(default=None, ge=0, le=100),
     pin_code: str | None = Query(default=None, min_length=1, max_length=16),
     is_default: bool | None = Query(default=None),
+    q: str | None = Query(default=None, max_length=120),
+    sort_by: Literal["risk_score", "dpd", "overdue_amount", "status", "updated_at"] = Query(
+        default="risk_score"
+    ),
+    sort_dir: Literal["asc", "desc"] = Query(default="desc"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> CaseListResponse:
-    """Return the role-scoped case queue sorted by risk_score, dpd, overdue_amount, and id."""
+    """Return the role-scoped case queue with filters, search, sorting, and activity metadata."""
     query = (
         db.query(Case)
         .join(LoanAccount, Case.account_id == LoanAccount.id)
         .join(Borrower, LoanAccount.borrower_id == Borrower.id)
-        .options(joinedload(Case.account).joinedload(LoanAccount.borrower))
+        .options(
+            joinedload(Case.account).joinedload(LoanAccount.borrower),
+            joinedload(Case.assigned_agent),
+        )
     )
     query = _apply_visibility_filter(query, db, current_user)
 
     if status_filter is not None:
         query = query.filter(Case.status == status_filter)
+    if channel is not None:
+        query = query.filter(Case.channel == channel)
+    if risk_band == "HIGH":
+        query = query.filter(Case.risk_score >= 60)
+    elif risk_band == "MEDIUM":
+        query = query.filter(Case.risk_score >= 35, Case.risk_score < 60)
+    elif risk_band == "LOW":
+        query = query.filter(Case.risk_score < 35)
     if min_score is not None:
         query = query.filter(Case.risk_score >= min_score)
     if pin_code is not None:
         query = query.filter(Borrower.pin_code == pin_code.strip())
     if is_default is not None:
         query = query.filter(Case.is_default == is_default)
+    if q is not None and q.strip():
+        term = q.strip()
+        clauses = [Borrower.full_name.ilike(f"%{term}%")]
+        ref_match = _CASE_REF_RE.match(term)
+        if ref_match:
+            digits = ref_match.group(1)
+            clauses.append(Case.id == int(digits))
+            if len(digits) >= 4:
+                clauses.append(LoanAccount.account_number.ilike(f"%{digits[-4:]}"))
+        masked_match = _MASKED_ACCOUNT_RE.match(term)
+        if masked_match:
+            clauses.append(LoanAccount.account_number.ilike(f"%{masked_match.group(1)}"))
+        query = query.filter(or_(*clauses))
 
     total = query.count()
-    rows = (
-        query.order_by(
-            Case.risk_score.desc().nulls_last(),
-            LoanAccount.dpd.desc(),
-            LoanAccount.overdue_amount.desc(),
-            Case.id.asc(),
+    is_asc = sort_dir == "asc"
+    if sort_by == "risk_score":
+        primary = (
+            Case.risk_score.asc().nulls_last()
+            if is_asc
+            else Case.risk_score.desc().nulls_last()
         )
+        order_cols = (primary, LoanAccount.dpd.desc(), LoanAccount.overdue_amount.desc(), Case.id.asc())
+    elif sort_by == "dpd":
+        primary = LoanAccount.dpd.asc() if is_asc else LoanAccount.dpd.desc()
+        order_cols = (primary, Case.risk_score.desc().nulls_last(), LoanAccount.overdue_amount.desc(), Case.id.asc())
+    elif sort_by == "overdue_amount":
+        primary = LoanAccount.overdue_amount.asc() if is_asc else LoanAccount.overdue_amount.desc()
+        order_cols = (primary, Case.risk_score.desc().nulls_last(), LoanAccount.dpd.desc(), Case.id.asc())
+    elif sort_by == "status":
+        primary = Case.status.asc() if is_asc else Case.status.desc()
+        order_cols = (primary, Case.risk_score.desc().nulls_last(), Case.id.asc())
+    else:
+        primary = Case.updated_at.asc() if is_asc else Case.updated_at.desc()
+        order_cols = (primary, Case.id.asc())
+
+    rows = (
+        query.order_by(*order_cols)
         .offset((page - 1) * page_size)
         .limit(page_size)
         .all()
     )
 
-    items = [
-        CaseListItem(
-            id=case.id,
-            status=case.status,
-            channel=case.channel,
-            risk_score=case.risk_score,
-            score_band=get_score_band(case.risk_score) if case.risk_score is not None else None,
-            is_default=case.is_default,
-            assigned_agent_id=case.assigned_agent_id,
-            next_action=case.next_action,
-            borrower_name=case.account.borrower.full_name,
-            phone=mask_phone(case.account.borrower.phone),
-            city=case.account.borrower.city,
-            pin_code=case.account.borrower.pin_code,
-            account_number=case.account.account_number,
-            overdue_amount=case.account.overdue_amount,
-            dpd=case.account.dpd,
-            missed_emis=case.account.missed_emis,
-            created_at=case.created_at,
-            updated_at=case.updated_at,
+    last_activity_map = _get_last_activity_map(db, [case.id for case in rows])
+    items: list[CaseListItem] = []
+    for case in rows:
+        updated_utc = _as_utc(case.updated_at) or _as_utc(case.created_at)
+        activity_ts = last_activity_map.get(case.id)
+        if activity_ts is None or (updated_utc is not None and updated_utc > activity_ts):
+            activity_ts = updated_utc
+        agent = case.assigned_agent
+        items.append(
+            CaseListItem(
+                id=case.id,
+                case_reference=format_case_reference(case.id),
+                masked_account=mask_account(case.account.account_number),
+                status=case.status,
+                channel=case.channel,
+                risk_score=case.risk_score,
+                score_band=get_score_band(case.risk_score) if case.risk_score is not None else None,
+                is_default=case.is_default,
+                assigned_agent_id=case.assigned_agent_id,
+                assigned_agent_name=agent.full_name if agent else None,
+                assigned_agent_username=agent.username if agent else None,
+                next_action=case.next_action,
+                last_activity_at=activity_ts,
+                borrower_name=case.account.borrower.full_name,
+                phone=mask_phone(case.account.borrower.phone),
+                city=case.account.borrower.city,
+                pin_code=case.account.borrower.pin_code,
+                account_number=case.account.account_number,
+                overdue_amount=case.account.overdue_amount,
+                dpd=case.account.dpd,
+                missed_emis=case.account.missed_emis,
+                created_at=case.created_at,
+                updated_at=case.updated_at,
+            )
         )
-        for case in rows
-    ]
     return CaseListResponse(items=items, total=total, page=page, page_size=page_size)
 
 
