@@ -37,3 +37,13 @@ def mask_address(city: str | None, pin_code: str | None) -> str | None:
     if not parts:
         return None
     return ", ".join(parts)
+
+
+def mask_account(account_number: str | None) -> str:
+    """Mask an account number to reveal only the last 4 characters (e.g. XXXX-1234)."""
+    cleaned = (account_number or "").strip()
+    if not cleaned:
+        return "XXXX"
+    if len(cleaned) <= 4:
+        return f"XXXX-{cleaned}"
+    return f"XXXX-{cleaned[-4:]}"
