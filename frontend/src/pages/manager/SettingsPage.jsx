@@ -4,6 +4,7 @@ import { ApiErrorState } from '../../components/ApiErrorState';
 import { AlertIcon, CheckCircleIcon, LockIcon, RefreshIcon } from '../../components/Icons';
 import { ModalDialog } from '../../components/ModalDialog';
 import { useAuth } from '../../context/AuthContext';
+import { pluralize } from '../../utils/format';
 
 const HH_MM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -310,7 +311,7 @@ export function SettingsPage() {
       const res = await managerApi.reclassifyDefaults(token);
       setReclassifyResult({
         type: 'success',
-        text: `Reclassified ${res.evaluated} cases at threshold ${res.threshold} missed EMIs: ${res.changed} changed (${res.marked_default} marked default, ${res.cleared_default} cleared).`,
+        text: `Reclassified ${pluralize(res.evaluated, 'case')} at threshold ${res.threshold} missed EMIs: ${res.changed} changed (${res.marked_default} marked default, ${res.cleared_default} cleared).`,
       });
       setConfirmReclassify(false);
     } catch (err) {

@@ -10,6 +10,7 @@ import {
   formatDate,
   formatDateTime,
   formatNextAction,
+  pluralize,
 } from '../../utils/format';
 import {
   formatAge,
@@ -172,7 +173,7 @@ export function EscalationsPage() {
         <section className="mgr-panel" aria-label="Broken-promise escalations table">
           <div className="mgr-panel__head">
             <h2 className="mgr-panel__title">Escalated cases</h2>
-            <span className="mgr-panel__meta num">{items.length} cases</span>
+            <span className="mgr-panel__meta num">{pluralize(items.length, 'case')}</span>
           </div>
           <div className="table-scroll">
             <table className="data-table">

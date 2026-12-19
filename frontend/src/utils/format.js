@@ -235,3 +235,9 @@ export function generateIdempotencyKey(prefix = 'pay') {
   }
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 }
+
+export function pluralize(count, singular, plural = `${singular}s`) {
+  const numeric = Number(count);
+  const safeCount = Number.isFinite(numeric) ? numeric : 0;
+  return `${safeCount} ${safeCount === 1 ? singular : plural}`;
+}

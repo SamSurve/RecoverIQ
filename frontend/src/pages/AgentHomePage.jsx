@@ -6,7 +6,7 @@ import { RiskBadge } from '../components/RiskBadge';
 import { EscalationChip, StatusChip } from '../components/StatusChip';
 import { useAuth } from '../context/AuthContext';
 import { useShiftLocation } from '../hooks/useShiftLocation';
-import { formatDateTime, formatInr } from '../utils/format';
+import { formatDateTime, formatInr, pluralize } from '../utils/format';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All statuses' },
@@ -280,7 +280,7 @@ export function AgentHomePage() {
                     {formatInr(item.overdue_amount)}
                   </span>
                   <span className="case-card__dpd num">
-                    {item.dpd} days past due
+                    {pluralize(item.dpd, 'day')} past due
                   </span>
                 </div>
 

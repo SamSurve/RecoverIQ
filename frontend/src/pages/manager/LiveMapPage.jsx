@@ -13,6 +13,7 @@ import {
 } from '../../components/Icons';
 import { LeafletMap } from '../../components/LeafletMap';
 import { useAuth } from '../../context/AuthContext';
+import { pluralize } from '../../utils/format';
 
 const AUTO_REFRESH_MS = 15 * 1000;
 
@@ -91,7 +92,7 @@ export function LiveMapPage() {
         </div>
         <div className="mgr-page-actions">
           <span className="mgr-panel__meta num" role="status">
-            {lastUpdatedAt ? `Updated ${secondsAgo} seconds ago` : 'Loading…'}
+            {lastUpdatedAt ? `Updated ${pluralize(secondsAgo, 'second')} ago` : 'Loading…'}
           </span>
           <button
             type="button"
@@ -214,7 +215,7 @@ export function LiveMapPage() {
                           </span>
                         </div>
                         <span className="data-table__secondary num">
-                          {agent.last_seen_label}, {agent.open_cases} open cases
+                          {agent.last_seen_label}, {pluralize(agent.open_cases, 'open case')}
                         </span>
                       </button>
                     </li>

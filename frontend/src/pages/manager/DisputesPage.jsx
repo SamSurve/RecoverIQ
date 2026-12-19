@@ -10,6 +10,7 @@ import {
   formatDateTime,
   formatDisputeOutcome,
   formatDisputeReason,
+  pluralize,
 } from '../../utils/format';
 import {
   formatCaseReference,
@@ -187,7 +188,7 @@ export function DisputesPage() {
         <section className="mgr-panel" aria-label="Disputes queue table">
           <div className="mgr-panel__head">
             <h2 className="mgr-panel__title">Dispute queue</h2>
-            <span className="mgr-panel__meta num">{items.length} disputes</span>
+            <span className="mgr-panel__meta num">{pluralize(items.length, 'dispute')}</span>
           </div>
           <div className="table-scroll">
             <table className="data-table">

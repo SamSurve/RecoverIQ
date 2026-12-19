@@ -1,4 +1,4 @@
-import { formatInr } from '../utils/format';
+import { formatInr, pluralize } from '../utils/format';
 
 export function AgeingBarChart({ buckets = [] }) {
   const safeBuckets = buckets.length > 0 ? buckets : [];
@@ -68,7 +68,7 @@ export function AgeingBarChart({ buckets = [] }) {
                 className="chart-bar"
               >
                 <title>
-                  DPD {item.bucket}: {item.count} cases, {formatInr(value)}
+                  DPD {item.bucket}: {pluralize(item.count, 'case')}, {formatInr(value)}
                 </title>
               </rect>
               <text

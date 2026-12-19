@@ -10,6 +10,7 @@ import {
   formatInr,
   formatPercent,
   formatStatus,
+  pluralize,
 } from '../../utils/format';
 
 const ACTIVITY_LABELS = {
@@ -191,7 +192,7 @@ export function OverviewPage() {
             <div className="mgr-stat">
               <span className="mgr-stat__value">{formatInr(summary.total_overdue_amount)}</span>
               <span className="mgr-stat__label">Total overdue</span>
-              <span className="mgr-stat__note num">{summary.total_cases} total cases</span>
+              <span className="mgr-stat__note num">{pluralize(summary.total_cases, 'total case')}</span>
             </div>
             <div className="mgr-stat">
               <span className="mgr-stat__value">{formatInr(summary.confirmed_collected_amount)}</span>
@@ -202,7 +203,7 @@ export function OverviewPage() {
               <span className="mgr-stat__value">{summary.open_cases}</span>
               <span className="mgr-stat__label">Open cases</span>
               <span className="mgr-stat__note num">
-                {summary.open_promises} open promises, {summary.broken_promises} broken, {summary.open_disputes} disputes
+                {pluralize(summary.open_promises, 'open promise')}, {summary.broken_promises} broken, {pluralize(summary.open_disputes, 'dispute')}
               </span>
             </div>
             <div className="mgr-stat">

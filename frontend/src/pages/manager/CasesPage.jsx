@@ -7,7 +7,7 @@ import { ArrowUpDownIcon, RefreshIcon, SearchIcon } from '../../components/Icons
 import { RiskBadge } from '../../components/RiskBadge';
 import { ChannelChip, EscalationChip, StatusChip } from '../../components/StatusChip';
 import { useAuth } from '../../context/AuthContext';
-import { formatInr, formatNextAction } from '../../utils/format';
+import { formatInr, formatNextAction, pluralize } from '../../utils/format';
 import {
   formatAge,
   formatCaseReference,
@@ -310,7 +310,7 @@ export function CasesPage() {
         <section className="mgr-panel" aria-label="Ranked cases table">
           <div className="mgr-panel__head">
             <h2 className="mgr-panel__title">Ranked queue</h2>
-            <span className="mgr-panel__meta num">{total} total cases</span>
+            <span className="mgr-panel__meta num">{pluralize(total, 'total case')}</span>
           </div>
 
           <div className="table-scroll">

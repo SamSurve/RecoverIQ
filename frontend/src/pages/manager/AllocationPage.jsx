@@ -14,7 +14,7 @@ import { ModalDialog } from '../../components/ModalDialog';
 import { ReassignDialog } from '../../components/ReassignDialog';
 import { UnassignedReasonChip } from '../../components/StatusChip';
 import { useAuth } from '../../context/AuthContext';
-import { formatInr, formatUnassignedReason } from '../../utils/format';
+import { formatInr, formatUnassignedReason, pluralize } from '../../utils/format';
 import { formatCaseReference } from '../../utils/masking';
 
 export function AllocationPage() {
@@ -249,7 +249,7 @@ export function AllocationPage() {
           <div className="notice notice--success" role="status">
             <span className="notice__icon"><CheckCircleIcon size={16} /></span>
             <span>
-              Mock digital nudges evaluated ({nudgeResult.evaluated} cases). Quiet hours and frequency caps were enforced.
+              Mock digital nudges evaluated ({pluralize(nudgeResult.evaluated, 'case')}). Quiet hours and frequency caps were enforced.
             </span>
           </div>
           <div className="mgr-stat-strip">
