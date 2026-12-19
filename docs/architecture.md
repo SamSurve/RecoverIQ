@@ -1,0 +1,68 @@
+# RecoverIQ Architecture
+
+## Module 1: Database Schema
+
+SQLAlchemy 2.x declarative models configured for **SQLite** (demo, with `PRAGMA foreign_keys=ON`) and **PostgreSQL** (`DATABASE_URL`). All timestamps are stored and returned as timezone-aware **UTC** (`UTCDateTime`). All enums use `native_enum=False` with `validate_strings=True` for SQLite/PostgreSQL portability.
+
+### Implementation Files
+- `backend/app/core/database.py`: Engine factory, `SessionLocal`, `Base`, `UTCDateTime`, `get_db()`, `ensure_default_config()`, and `init_db()`.
+- `backend/app/models/enums.py`: Shared string enums (`UserRole`, `CaseStatus`, `CaseChannel`, `ContactChannel`, `ContactStatus`, `PaymentMode`, `PaymentStatus`, `PromiseStatus`, `DisputeStatus`, `NoteSource`, `NoteSentiment`).
+- `backend/app/models/users.py`: `User`, `Borrower`, `LoanAccount`.
+- `backend/app/models/cases.py`: `Case`, `RiskScore`, `Allocation`, and `mark_case_paid_or_closed()`.
+- `backend/app/models/engagement.py`: `Visit`, `ContactAttempt`, `Payment`, `PaymentLink`, `Promise`, `Dispute`, `BorrowerNote`.
+- `backend/app/models/governance.py`: `AuditLog`, `ConfigSetting`, and `DEFAULT_CONFIG_SETTINGS`.
+- `backend/app/main.py`: Runs `init_db()` on FastAPI startup via lifespan (no API routes yet).
+- `backend/init_db.py`: Standalone CLI script to initialize tables and default config rows.
+
+### Tables (15)
+
+| # | Table | Key Columns & Constraints |
+|---|-------|---------------------------|
+| 1 | `users` | `id`, `username` (UNIQUE), `password_hash`, `full_name`, `role` (`AGENT`, `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE`), `manager_id` (self FK), `pin_codes` (JSON), `is_active`, `failed_login_count`, `locked_until`, `last_login_at` |
+| 2 | `borrowers` | `id`, `full_name`, `phone`, `email`, `address`, `city`, `state`, `pin_code` (INDEX), `preferred_language` |
+| 3 | `loan_accounts` | `id`, `account_number` (UNIQUE), `borrower_id` (FK), `loan_amount`, `emi_amount`, `overdue_amount`, `missed_emis`, `dpd` (INDEX), `last_payment_date` |
+| 4 | `cases` | `id`, `account_id` (FK, UNIQUE), `status` (`CaseStatus`, INDEX), `channel` (`FIELD`, `DIGITAL`), `risk_score` (0-100 check), `is_default`, `assigned_agent_id` (FK, INDEX), `created_at`, `updated_at` |
+| 5 | `risk_scores` | `id`, `case_id` (FK), `score` (0-100 check), `reasons` (JSON list), `model_version`, `created_at` (append-only history) |
+| 6 | `allocations` | `id`, `case_id` (FK), `agent_id` (FK), `allocated_by` (FK), `reason`, `created_at` |
+| 7 | `visits` | `id`, `case_id` (FK), `agent_id` (FK), `checkin_time`, `latitude`, `longitude`, `outcome`, `notes` |
+| 8 | `contact_attempts` | `id`, `case_id` (FK), `channel` (`SMS`, `WHATSAPP`, `EMAIL`, `CALL`, `VISIT`), `status` (`SENT`, `BLOCKED_QUIET_HOURS`, `BLOCKED_FREQUENCY_CAP`, `FAILED`), `message`, `sent_at` |
+| 9 | `payments` | `id`, `case_id` (FK), `amount` (> 0 check), `mode` (`LINK`, `ON_SPOT`), `idempotency_key` (UNIQUE), `gateway_reference`, `status` (`INITIATED`, `CONFIRMED`, `FAILED`), `confirmed_at` |
+| 10 | `payment_links` | `id`, `case_id` (FK), `token` (UNIQUE), `expires_at`, `used_at` |
+| 11 | `promises` | `id`, `case_id` (FK), `promised_date`, `promised_amount` (> 0 check), `status` (`OPEN`, `KEPT`, `BROKEN`), `escalated_to` (FK), `created_by` (FK) |
+| 12 | `disputes` | `id`, `case_id` (FK), `reason`, `status` (`OPEN`, `IN_REVIEW`, `RESOLVED`, `REJECTED`), `owner_id` (FK) |
+| 13 | `borrower_notes` | `id`, `case_id` (FK), `agent_id` (FK), `text`, `language`, `source` (`TYPED`, `VOICE`), `sentiment` (`POSITIVE`, `NEUTRAL`, `NEGATIVE`), `created_at` |
+| 14 | `audit_logs` | `id`, `actor_id` (FK), `actor_role`, `action`, `entity_type`, `entity_id`, `details` (JSON), `created_at`, `prev_hash`, `hash` (UNIQUE) |
+| 15 | `config_settings` | `id`, `key` (UNIQUE), `value` (defaults: `quiet_hours_start=20:00`, `quiet_hours_end=08:00`, `max_contacts_per_week=3`, `default_missed_emis=3`) |
+
+### Enforced Schema & Domain Rules
+- **Uniqueness:** `cases.account_id`, `payments.idempotency_key`, `payment_links.token`, `loan_accounts.account_number`, `users.username`, `audit_logs.hash`, `config_settings.key`.
+- **Indexes:** `cases.status`, `cases.assigned_agent_id`, `borrowers.pin_code`, `loan_accounts.dpd` (plus FK/lookup indexes on child tables).
+- **Settlement Guard:** A case may become `PAID` or `CLOSED` only via `mark_case_paid_or_closed(session, case, target_status, payment_id=None)`, which verifies a `CONFIRMED` payment exists for that case.
+- **No Borrower Login:** `borrowers` is separate from `users`; borrowers pay via one-time `payment_links.token`.
+
+### Entity-Relationship Diagram
+
+```mermaid
+erDiagram
+    users ||--o{ users : manages
+    users ||--o{ cases : assigned_to
+    users ||--o{ allocations : agent_or_allocator
+    users ||--o{ visits : conducts
+    users ||--o{ promises : creates_or_escalates
+    users ||--o{ disputes : owns
+    users ||--o{ borrower_notes : authors
+    users ||--o{ audit_logs : acts
+
+    borrowers ||--o{ loan_accounts : holds
+    loan_accounts ||--o| cases : has_one
+
+    cases ||--o{ risk_scores : scores_history
+    cases ||--o{ allocations : allocation_history
+    cases ||--o{ visits : visits
+    cases ||--o{ contact_attempts : contacts
+    cases ||--o{ payments : payments
+    cases ||--o{ payment_links : links
+    cases ||--o{ promises : promises
+    cases ||--o{ disputes : disputes
+    cases ||--o{ borrower_notes : notes
+```
