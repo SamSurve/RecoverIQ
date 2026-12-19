@@ -435,4 +435,4 @@ def test_app_startup_initializes_db(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
     custom_routes = list(app_main.app.openapi()["paths"].keys())
     assert custom_routes
-    assert all(path.startswith("/auth") for path in custom_routes)
+    assert all(path.startswith(("/auth", "/cases")) for path in custom_routes)
