@@ -122,7 +122,7 @@ export function CaseDrawer({ caseId, caseSummary, onClose }) {
   if (!caseId) return null;
 
   const caseRef = formatCaseReference(caseId, caseSummary?.case_reference);
-  const maskedAcc = maskAccount(detail?.account?.account_number || caseSummary?.masked_account);
+  const maskedAcc = maskAccount(detail?.account?.masked_account || detail?.account?.account_number || caseSummary?.masked_account);
   const borrower = detail?.borrower;
   const account = detail?.account;
   const borrowerFirst = getFirstName(borrower?.full_name || caseSummary?.borrower_name);

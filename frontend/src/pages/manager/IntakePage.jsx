@@ -128,7 +128,7 @@ export function IntakePage() {
       ...result.skipped.map((row) =>
         [
           csvEscape(row.row),
-          csvEscape(row.account_number ? maskAccount(row.account_number) : ''),
+          csvEscape(row.masked_account || (row.account_number ? maskAccount(row.account_number) : '')),
           csvEscape(row.reason),
         ].join(','),
       ),
@@ -310,7 +310,7 @@ export function IntakePage() {
                     {result.skipped.map((row, idx) => (
                       <tr key={`${row.row}-${idx}`}>
                         <td className="data-table__num">{row.row}</td>
-                        <td className="num">{row.account_number ? maskAccount(row.account_number) : 'None'}</td>
+                        <td className="num">{row.masked_account || (row.account_number ? maskAccount(row.account_number) : 'None')}</td>
                         <td>{row.reason}</td>
                       </tr>
                     ))}

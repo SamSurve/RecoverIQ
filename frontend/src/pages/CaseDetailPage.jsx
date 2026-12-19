@@ -472,7 +472,7 @@ export function CaseDetailPage() {
         <dl className="kv-list">
           <div className="kv-item kv-item--wide">
             <dt>Account number</dt>
-            <dd className="num">{maskAccount(account.account_number)}</dd>
+            <dd className="num">{maskAccount(account.masked_account || account.account_number)}</dd>
           </div>
           <div className="kv-item">
             <dt>Overdue amount</dt>

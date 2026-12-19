@@ -15,7 +15,7 @@ class SkippedRow(BaseModel):
     """Validation failure details for a single skipped CSV row."""
 
     row: int
-    account_number: str | None = None
+    masked_account: str | None = None
     reason: str
 
 
@@ -49,7 +49,7 @@ class LoanAccountSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    account_number: str
+    masked_account: str
     loan_amount: Decimal
     emi_amount: Decimal
     overdue_amount: Decimal
@@ -92,7 +92,6 @@ class CaseListItem(BaseModel):
     phone: str
     city: str
     pin_code: str
-    account_number: str
     overdue_amount: Decimal
     dpd: int
     missed_emis: int

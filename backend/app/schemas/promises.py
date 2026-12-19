@@ -76,7 +76,6 @@ class PromiseItem(BaseModel):
     next_action: str | None = None
     risk_score: int | None = None
     borrower_name: str | None = None
-    account_number: str | None = None
     phone: str | None = None
 
 
@@ -129,7 +128,6 @@ class EscalationItem(BaseModel):
     masked_account: str | None = None
     promise_id: int
     borrower_name: str
-    account_number: str
     phone: str
     assigned_agent_id: int | None = None
     assigned_agent_username: str | None = None

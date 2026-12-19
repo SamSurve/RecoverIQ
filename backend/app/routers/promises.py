@@ -38,6 +38,7 @@ from app.services.promises import (
     list_promises,
     resolve_check_time,
 )
+from app.utils.masking import apply_masking
 
 router = APIRouter()
 
@@ -63,7 +64,7 @@ def create_case_promise(
         )
     except PromiseError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
-    return PromiseItem(**result)
+    return PromiseItem.model_validate(apply_masking(current_user.role, result))
 
 
 @router.get("/cases/{case_id}/promises", response_model=CasePromisesResponse, tags=["promises"])
@@ -83,9 +84,8 @@ def read_case_promises(
         )
 
     items = list_case_promises(db, case_id=case_id)
-    return CasePromisesResponse(
-        case_id=case_id,
-        items=[PromiseItem(**item) for item in items],
+    return CasePromisesResponse.model_validate(
+        apply_masking(current_user.role, {"case_id": case_id, "items": items})
     )
 
 
@@ -109,7 +109,7 @@ def read_promises(
         page=page,
         page_size=page_size,
     )
-    return PromiseListResponse(**result)
+    return PromiseListResponse.model_validate(apply_masking(current_user.role, result))
 
 
 @router.post("/promises/{promise_id}/cancel", response_model=PromiseItem, tags=["promises"])
@@ -129,7 +129,7 @@ def cancel_existing_promise(
         )
     except PromiseError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
-    return PromiseItem(**result)
+    return PromiseItem.model_validate(apply_masking(current_user.role, result))
 
 
 @router.post("/promises/check", response_model=PromiseCheckResponse, tags=["promises"])
@@ -165,7 +165,7 @@ def read_escalations(
 ) -> EscalationListResponse:
     """List broken-promise cases escalated to the caller or their team, newest first."""
     result = list_escalations(db, current_user=current_user, page=page, page_size=page_size)
-    return EscalationListResponse(**result)
+    return EscalationListResponse.model_validate(apply_masking(current_user.role, result))
 
 
 @router.post(

@@ -209,11 +209,12 @@ def test_sample_csv_routing_allocation_visibility_and_idempotency(
     a2_cases = client.get("/cases", headers=agent2_headers).json()
     a3_cases = client.get("/cases", headers=agent3_headers).json()
     assert a1_cases["total"] == 2
-    assert {item["account_number"] for item in a1_cases["items"]} == {"DEMO-ACC-0001", "DEMO-ACC-0003"}
+    assert {item["masked_account"] for item in a1_cases["items"]} == {"XXXX-0001", "XXXX-0003"}
     assert a2_cases["total"] == 2
-    assert {item["account_number"] for item in a2_cases["items"]} == {"DEMO-ACC-0004", "DEMO-ACC-0011"}
+    assert {item["masked_account"] for item in a2_cases["items"]} == {"XXXX-0004", "XXXX-0011"}
     assert a3_cases["total"] == 3
-    assert {item["account_number"] for item in a3_cases["items"]} == {"DEMO-ACC-0005", "DEMO-ACC-0007", "DEMO-ACC-0010"}
+    assert {item["masked_account"] for item in a3_cases["items"]} == {"XXXX-0005", "XXXX-0007", "XXXX-0010"}
+    assert all("account_number" not in item for item in a1_cases["items"])
 
     # Allocation history visibility matches case visibility.
     assert client.get(f"/cases/{ramesh_id}/allocations", headers=agent1_headers).status_code == 200

@@ -189,7 +189,6 @@ def _serialize_promise(
         "next_action": target_case.next_action if target_case else None,
         "risk_score": target_case.risk_score if target_case else None,
         "borrower_name": borrower.full_name if borrower else None,
-        "account_number": account.account_number if account else None,
         "phone": phone,
     }
 
@@ -839,7 +838,6 @@ def list_escalations(
                 "masked_account": mask_account(account.account_number),
                 "promise_id": row.id,
                 "borrower_name": borrower.full_name,
-                "account_number": account.account_number,
                 "phone": mask_phone(borrower.phone),
                 "assigned_agent_id": case.assigned_agent_id,
                 "assigned_agent_username": (

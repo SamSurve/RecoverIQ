@@ -414,13 +414,14 @@ def test_ranked_queue_tie_break_order(
 
     resp = client.get("/cases?page=1&page_size=20", headers=exec_headers)
     assert resp.status_code == 200
-    ordered_accounts = [item["account_number"] for item in resp.json()["items"]]
-    assert ordered_accounts == [
-        "TIE-HIGH-DPD-HIGH-AMT-FIRST",
-        "TIE-HIGH-DPD-HIGH-AMT-SECOND",
-        "TIE-HIGH-DPD-LOW-AMT",
-        "TIE-LOW-DPD",
+    ordered_ids = [item["id"] for item in resp.json()["items"]]
+    assert ordered_ids == [
+        created_ids["TIE-HIGH-DPD-HIGH-AMT-FIRST"],
+        created_ids["TIE-HIGH-DPD-HIGH-AMT-SECOND"],
+        created_ids["TIE-HIGH-DPD-LOW-AMT"],
+        created_ids["TIE-LOW-DPD"],
     ]
+    assert all("account_number" not in item for item in resp.json()["items"])
     assert created_ids["TIE-HIGH-DPD-HIGH-AMT-FIRST"] < created_ids["TIE-HIGH-DPD-HIGH-AMT-SECOND"]
 
 
@@ -475,7 +476,8 @@ def test_agent_role_masks_email_and_street_address_while_manager_keeps_full_view
     assert "ramesh.patil" not in agent_borrower["email"]
     assert agent_borrower["address"] == "Pune, 411030"
     assert "Sadashiv Peth" not in agent_borrower["address"]
-    assert agent_detail.json()["account"]["account_number"] == "XXXX-0001"
+    assert agent_detail.json()["account"]["masked_account"] == "XXXX-0001"
+    assert "account_number" not in agent_detail.json()["account"]
     assert "DEMO-ACC-0001" not in json.dumps(agent_detail.json())
 
     agent_list = client.get("/cases", headers=agent1_headers)
@@ -487,5 +489,7 @@ def test_agent_role_masks_email_and_street_address_while_manager_keeps_full_view
     l2_detail = client.get(f"/cases/{ramesh_id}", headers=l2_headers)
     assert l2_detail.status_code == 200
     l2_borrower = l2_detail.json()["borrower"]
-    assert l2_borrower["email"] == "ramesh.patil@demo.invalid"
-    assert l2_borrower["address"] == "12 Sadashiv Peth"
+    assert l2_borrower["email"] == "r*****@demo.invalid"
+    assert l2_borrower["address"] == "Pune, 411030"
+    assert l2_detail.json()["account"]["masked_account"] == "XXXX-0001"
+    assert "DEMO-ACC-0001" not in json.dumps(l2_detail.json())

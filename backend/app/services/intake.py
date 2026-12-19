@@ -26,6 +26,7 @@ from app.services.scoring import (
     get_score_band,
     record_risk_score,
 )
+from app.utils.masking import mask_account
 
 REQUIRED_COLUMNS: tuple[str, ...] = (
     "account_number",
@@ -298,7 +299,7 @@ def process_case_intake_csv(
             skipped.append(
                 {
                     "row": row_number,
-                    "account_number": raw_acc,
+                    "masked_account": mask_account(raw_acc) if raw_acc else None,
                     "reason": "; ".join(errors),
                 }
             )

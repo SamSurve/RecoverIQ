@@ -25,6 +25,7 @@ from app.services.disputes import (
     raise_dispute,
     resolve_dispute,
 )
+from app.utils.masking import apply_masking
 
 router = APIRouter()
 
@@ -49,7 +50,7 @@ def create_case_dispute(
         )
     except DisputeError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
-    return DisputeItem(**result)
+    return DisputeItem.model_validate(apply_masking(current_user.role, result))
 
 
 @router.get("/cases/{case_id}/disputes", response_model=CaseDisputesResponse, tags=["disputes"])
@@ -69,9 +70,11 @@ def read_case_disputes(
         )
 
     items = list_case_disputes(db, case_id=case_id)
-    return CaseDisputesResponse(
-        case_id=case_id,
-        items=[DisputeItem(**item) for item in items],
+    return CaseDisputesResponse.model_validate(
+        apply_masking(
+            current_user.role,
+            {"case_id": case_id, "items": items},
+        )
     )
 
 
@@ -93,7 +96,7 @@ def read_disputes(
         page=page,
         page_size=page_size,
     )
-    return DisputeListResponse(**result)
+    return DisputeListResponse.model_validate(apply_masking(current_user.role, result))
 
 
 @router.post("/disputes/{dispute_id}/resolve", response_model=DisputeItem, tags=["disputes"])
@@ -114,4 +117,4 @@ def resolve_case_dispute(
         )
     except DisputeError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
-    return DisputeItem(**result)
+    return DisputeItem.model_validate(apply_masking(current_user.role, result))

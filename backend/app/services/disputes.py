@@ -65,7 +65,6 @@ def _serialize_dispute(dispute: Dispute, *, case: Case | None = None) -> dict[st
         "resolved_at": dispute.resolved_at,
         "case_status": target_case.status if target_case else None,
         "borrower_name": borrower.full_name if borrower else None,
-        "account_number": account.account_number if account else None,
         "phone": mask_phone(borrower.phone) if borrower else None,
     }
 

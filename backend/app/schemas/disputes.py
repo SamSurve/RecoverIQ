@@ -66,7 +66,6 @@ class DisputeItem(BaseModel):
     resolved_at: datetime | None = None
     case_status: CaseStatus | None = None
     borrower_name: str | None = None
-    account_number: str | None = None
     phone: str | None = None
 
 

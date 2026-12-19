@@ -29,7 +29,7 @@ from app.services.allocation import run_routing_and_allocation
 from app.services.intake import IntakeFileError, process_case_intake_csv
 from app.services.payments import get_case_payment_totals
 from app.services.scoring import get_score_band
-from app.utils.masking import mask_account, mask_address, mask_email, mask_phone
+from app.utils.masking import apply_masking, mask_account, mask_address, mask_email, mask_phone
 
 router = APIRouter(prefix="/cases", tags=["cases"])
 
@@ -292,7 +292,6 @@ def list_cases(
                 phone=mask_phone(case.account.borrower.phone),
                 city=case.account.borrower.city,
                 pin_code=case.account.borrower.pin_code,
-                account_number=case.account.account_number,
                 overdue_amount=case.account.overdue_amount,
                 dpd=case.account.dpd,
                 missed_emis=case.account.missed_emis,
@@ -300,7 +299,8 @@ def list_cases(
                 updated_at=case.updated_at,
             )
         )
-    return CaseListResponse(items=items, total=total, page=page, page_size=page_size)
+    response = CaseListResponse(items=items, total=total, page=page, page_size=page_size)
+    return CaseListResponse.model_validate(apply_masking(current_user.role, response))
 
 
 @router.get("/{case_id}", response_model=CaseDetailResponse)
@@ -335,17 +335,22 @@ def get_case_detail(
     latest_reasons = list(history_rows[0].reasons) if history_rows else []
     borrower = case.account.borrower
 
-    is_agent = current_user.role == UserRole.AGENT
-    masked_email = mask_email(borrower.email) if is_agent else borrower.email
-    masked_address = mask_address(borrower.city, borrower.pin_code) if is_agent else borrower.address
-    account_summary = LoanAccountSummary.model_validate(case.account)
-    if is_agent:
-        account_summary = account_summary.model_copy(
-            update={"account_number": mask_account(case.account.account_number)}
-        )
+    masked_email = mask_email(borrower.email)
+    masked_address = mask_address(borrower.city, borrower.pin_code)
+    account_summary = LoanAccountSummary(
+        id=case.account.id,
+        masked_account=mask_account(case.account.account_number),
+        loan_amount=case.account.loan_amount,
+        emi_amount=case.account.emi_amount,
+        overdue_amount=case.account.overdue_amount,
+        missed_emis=case.account.missed_emis,
+        dpd=case.account.dpd,
+        broken_promises=case.account.broken_promises,
+        last_payment_date=case.account.last_payment_date,
+    )
     payment_totals = get_case_payment_totals(db, case)
 
-    return CaseDetailResponse(
+    response = CaseDetailResponse(
         id=case.id,
         status=case.status,
         channel=case.channel,
@@ -385,3 +390,4 @@ def get_case_detail(
         created_at=case.created_at,
         updated_at=case.updated_at,
     )
+    return CaseDetailResponse.model_validate(apply_masking(current_user.role, response))
