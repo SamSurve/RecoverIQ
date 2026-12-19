@@ -6,6 +6,7 @@
 
 html,
 body {
+  color-scheme: light only;
   margin: var(--space-0);
   padding: var(--space-0);
   width: 100%;

@@ -1,8 +1,9 @@
 /* Hallmark · shape: app screen · genre: modern-minimal · theme: Cobalt (daylight field adaptation) · posture: restrained · v2.0.0 */
 /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V4 · weakest: R, stripped decorative cards and icons down to one border layer, tabular figures, and crisp text-first status cues */
+/* Hallmark · dismissed 70 · CaseDetailPage and PayPage render confirmation only after server CONFIRMED polling; OverviewPage labels historical PAYMENT_CONFIRMED events; SettingsPage helper text describes SENT cap counting */
 
 :root {
-  color-scheme: light;
+  color-scheme: light only;
 
   /* Cool near-white paper and blue-slate ink (Cobalt daylight palette, OKLCH) */
   --color-paper: oklch(98.6% 0.005 250);
