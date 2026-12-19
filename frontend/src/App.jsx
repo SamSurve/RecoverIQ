@@ -1,14 +1,30 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AgentLayout } from './components/AgentLayout';
+import { ManagerLayout } from './components/ManagerLayout';
 import { RouteGuard } from './components/RouteGuard';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AgentHomePage } from './pages/AgentHomePage';
 import { CaseDetailPage } from './pages/CaseDetailPage';
-import { ComingSoonPage } from './pages/ComingSoonPage';
 import { LoginPage } from './pages/LoginPage';
+import { AllocationPage } from './pages/manager/AllocationPage';
+import { CasesPage } from './pages/manager/CasesPage';
+import { DisputesPage } from './pages/manager/DisputesPage';
+import { EscalationsPage } from './pages/manager/EscalationsPage';
+import { IntakePage } from './pages/manager/IntakePage';
+import { SettingsPage } from './pages/manager/SettingsPage';
 import { PayPage } from './pages/PayPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { getHomePathForRole } from './utils/format';
+
+const MANAGER_ROLES = ['L2_MANAGER', 'L1_MANAGER', 'EXECUTIVE'];
+
+function ManagerPage({ children }) {
+  return (
+    <RouteGuard allowedRoles={MANAGER_ROLES}>
+      <ManagerLayout>{children}</ManagerLayout>
+    </RouteGuard>
+  );
+}
 
 function RootRedirect() {
   const { isAuthenticated, initializing, user } = useAuth();
@@ -65,11 +81,18 @@ export function App() {
             }
           />
 
+          <Route path="/cases" element={<ManagerPage><CasesPage /></ManagerPage>} />
+          <Route path="/intake" element={<ManagerPage><IntakePage /></ManagerPage>} />
+          <Route path="/allocation" element={<ManagerPage><AllocationPage /></ManagerPage>} />
+          <Route path="/escalations" element={<ManagerPage><EscalationsPage /></ManagerPage>} />
+          <Route path="/disputes" element={<ManagerPage><DisputesPage /></ManagerPage>} />
+          <Route path="/settings" element={<ManagerPage><SettingsPage /></ManagerPage>} />
+
           <Route
             path="/dashboard"
             element={
-              <RouteGuard allowedRoles={['L2_MANAGER', 'L1_MANAGER', 'EXECUTIVE']}>
-                <ComingSoonPage />
+              <RouteGuard allowedRoles={MANAGER_ROLES}>
+                <Navigate to="/cases" replace />
               </RouteGuard>
             }
           />
