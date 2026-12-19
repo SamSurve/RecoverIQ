@@ -17,16 +17,24 @@ SQLAlchemy 2.x declarative models configured for **SQLite** (demo, with `PRAGMA 
 - `backend/app/core/security.py`: Stdlib `hashlib.pbkdf2_hmac` (`pbkdf2_sha256`, 600k iterations, random salt, constant-time compare), `PyJWT` HS256 tokens (`sub`, `role`, `jti`, `iat`, `exp`), DB-backed revocation check (`revoked_tokens`), `ROLE_HIERARCHY` (`EXECUTIVE > L1_MANAGER > L2_MANAGER > AGENT`), cycle-safe `get_visible_user_ids()`, `get_current_user`, and `require_roles(...)`.
 - `backend/app/services/audit.py`: `log_action()` appends SHA-256 hash-chained `audit_logs` rows with recursive redaction of sensitive keys; `verify_audit_chain()` checks chain links and digests.
 - `backend/app/routers/auth.py` & `backend/app/schemas/auth.py`: `/auth/login`, `/auth/logout`, `/auth/refresh`, `/auth/me`, and `/auth/test/{agent,manager,executive}`.
-- `backend/seed/seed_users.py`: Idempotent DEMO-ONLY seed for `exec`, `l1manager`, `l2manager`, `agent1`, and `agent2`.
+- `backend/seed/seed_users.py`: Idempotent DEMO-ONLY seed for `exec`, `l1manager`, `l2manager`, `agent1`, `agent2`, and `agent3`.
 
 ### Module 3: Case Intake, Risk Scoring & Ranked Queue
 - `backend/app/models/cases.py`: `cases.channel` updated to nullable (`default=None`) so new cases stay unrouted until Module 4.
 - `backend/app/utils/masking.py`: `mask_phone()` keeps only first 2 and last 3 digits (`98XXXXX210`).
 - `backend/app/services/scoring.py`: `SCORING_WEIGHTS` dict (DPD 35, missed EMIs 20, overdue amount 15, broken promises 15, days since last payment 15), `calculate_risk_score()`, `get_score_band()` (`HIGH` 60+, `MEDIUM` 35-59, `LOW` <35), and append-only `record_risk_score()` (`rules-v1`).
 - `backend/app/services/intake.py`: CSV validation, borrower/account upsert, single-case-per-account dedup/update/re-score, configurable `default_missed_emis` check, and hash-chained audit events with no PII.
-- `backend/app/routers/cases.py` & `backend/app/schemas/cases.py`: `POST /cases/intake`, `GET /cases` (ranked queue + filters + pagination + role visibility via `get_visible_user_ids`), and `GET /cases/{id}`.
+- `backend/app/routers/cases.py` & `backend/app/schemas/cases.py`: `POST /cases/intake` (with optional `auto_route=true`), `GET /cases` (ranked queue + filters + pagination + role visibility via `get_visible_user_ids`), and `GET /cases/{id}`.
 - `backend/seed/sample_cases.csv`: Demo-only CSV with 12 valid fictional rows (including Ramesh Patil & Sneha Kulkarni) plus 2 intentionally invalid rows for validation testing.
-- `backend/app/main.py`: Runs `init_db()` on FastAPI startup via lifespan (no API routes yet).
+
+### Module 4: Channel Routing, Allocation, Reassignment & Workload Balancing
+- `backend/app/core/config.py` & `backend/app/core/database.py`: `DEFAULT_DATABASE_URL` resolves to the absolute `<project>/backend/recoveriq.db` path independent of current working directory.
+- `backend/app/models/governance.py`: Added idempotent defaults `field_score_threshold=50`, `max_cases_per_agent=25`, `dpd_buckets=1-30,31-60,61-90,90+`.
+- `backend/app/services/routing.py`: Config-backed threshold/capacity/bucket readers, `get_dpd_bucket()`, `decide_channel()`, and `route_case()` (`FIELD` vs `DIGITAL`, leaving digital cases unassigned and `NEW`).
+- `backend/app/services/allocation.py`: `run_routing_and_allocation()` (processes `risk_score DESC`, selects active visible pin-matching agent by `(open_workload, -performance_score, agent.id)`, neutral `0.5` performance when no history, logs `NO_AGENT_FOR_PIN`/`AGENTS_AT_CAPACITY`), `reassign_case()` (append-only `allocations` trail + RBAC/team/capacity checks), `get_workload_summary()`, `get_unassigned_field_cases()` (live reason computation, no schema change), `get_case_allocations()`, and `get_routing_config()`/`update_routing_config()`.
+- `backend/app/routers/allocation.py` & `backend/app/schemas/allocation.py`: `/allocation/run`, `/allocation/workload`, `/allocation/unassigned`, `/cases/{id}/reassign`, `/cases/{id}/allocations`, and `/config/routing`.
+- `backend/seed/seed_users.py`: Added `agent3` under `l2manager` covering Mumbai (`400001`, `400050`, `400068`) and Nagpur (`440001`, `440010`) pin codes.
+- `backend/app/main.py`: Runs `init_db()` on FastAPI startup via lifespan and mounts `auth`, `cases`, and `allocation` routers.
 - `backend/init_db.py`: Standalone CLI script to initialize tables and default config rows.
 
 ### Tables (16)
@@ -47,7 +55,7 @@ SQLAlchemy 2.x declarative models configured for **SQLite** (demo, with `PRAGMA 
 | 12 | `disputes` | `id`, `case_id` (FK), `reason`, `status` (`OPEN`, `IN_REVIEW`, `RESOLVED`, `REJECTED`), `owner_id` (FK) |
 | 13 | `borrower_notes` | `id`, `case_id` (FK), `agent_id` (FK), `text`, `language`, `source` (`TYPED`, `VOICE`), `sentiment` (`POSITIVE`, `NEUTRAL`, `NEGATIVE`), `created_at` |
 | 14 | `audit_logs` | `id`, `actor_id` (FK), `actor_role`, `action`, `entity_type`, `entity_id`, `details` (JSON), `created_at`, `prev_hash`, `hash` (UNIQUE) |
-| 15 | `config_settings` | `id`, `key` (UNIQUE), `value` (defaults: `quiet_hours_start=20:00`, `quiet_hours_end=08:00`, `max_contacts_per_week=3`, `default_missed_emis=3`) |
+| 15 | `config_settings` | `id`, `key` (UNIQUE), `value` (defaults: `quiet_hours_start=20:00`, `quiet_hours_end=08:00`, `max_contacts_per_week=3`, `default_missed_emis=3`, `field_score_threshold=50`, `max_cases_per_agent=25`, `dpd_buckets=1-30,31-60,61-90,90+`) |
 | 16 | `revoked_tokens` | `id`, `jti` (UNIQUE), `expires_at` (UTC), `revoked_at` (UTC) (added in Module 2 for logout revocation) |
 
 ### Enforced Schema & Domain Rules

@@ -50,7 +50,7 @@ FastAPI + SQLAlchemy + SQLite (PostgreSQL-ready), mobile-first PWA website, JWT 
 - [x] Module 1: database schema
 - [x] Module 2: auth + roles + login/logout
 - [x] Module 3: case intake + risk scoring
-- [ ] Module 4: allocation + routing
+- [x] Module 4: allocation + routing
 - [ ] Module 5: agent screens
 - [ ] Module 6: nudges + payments
 - [ ] Module 7: promise-to-pay + escalation
@@ -74,13 +74,17 @@ FastAPI + SQLAlchemy + SQLite (PostgreSQL-ready), mobile-first PWA website, JWT 
 - Module 3 schema update: `cases.channel` changed to nullable (`default=None`) so new cases stay unrouted until Module 4.
 - Module 3 scoring: rule-based `SCORING_WEIGHTS` (`rules-v1`) totaling 100 pts (DPD 35, missed EMIs 20, overdue 15, broken promises 15, days since last payment 15); scores clamp to 0-100 and append to `risk_scores` without overwriting history. Bands: `HIGH` (60+), `MEDIUM` (35-59), `LOW` (<35).
 - Module 3 intake dedup: duplicate `account_number` rows never create a second `Case`; they update the loan account, re-score the case, and increment both `updated` and `duplicates_blocked`. Audit logs record counts/IDs/scores only with no PII.
+- Module 4 DB path fix: `DEFAULT_DATABASE_URL` in `app/core/config.py` (reused by `app/core/database.py`) resolves to the absolute path `backend/recoveriq.db` independent of cwd; `.env.example` and local `.env` leave `DATABASE_URL` commented out by default.
+- Module 4 routing & config: added idempotent `config_settings` defaults (`field_score_threshold=50`, `max_cases_per_agent=25`, `dpd_buckets=1-30,31-60,61-90,90+`). `risk_score >= field_score_threshold` routes to `FIELD`, else `DIGITAL` (unassigned, status `NEW`). `get_dpd_bucket()` supports configurable `lo-hi` and `lo+` bands.
+- Module 4 allocation & reassignment: `POST /allocation/run` processes `NEW` unrouted cases in `risk_score DESC` order and selects active visible pin-matching agents by `(open_workload, -performance_score, agent.id)` with neutral `0.5` performance when no history exists. Unassigned reasons (`NO_AGENT_FOR_PIN`, `AGENTS_AT_CAPACITY`, `READY_FOR_ALLOCATION`) are computed live with no schema change. `POST /cases/{id}/reassign` enforces RBAC, team visibility, and capacity (`409` if full) and appends immutable `allocations` rows.
+- Module 4 seed: added `agent3` under `l2manager` covering Mumbai (`400001`, `400050`, `400068`) and Nagpur (`440001`, `440010`) so all pin codes in `sample_cases.csv` have field coverage.
 
 ## Known issues / TODO
-- No UI, channel routing/allocation, nudges, or payments routes yet (scheduled for Modules 4-11).
+- No UI, agent visit/call logging, nudges, or payments routes yet (scheduled for Modules 5-11).
 - Starlette emits a deprecation warning for `httpx` in `TestClient` (`httpx2` suggested); harmless for demo.
 - Note: `sample_cases.csv` uses fixed demo dates relative to 2026-12-19 (`2026-08-21` = 120d ago for Ramesh, `2026-11-04` = 45d ago for Sneha); Module 11 will generate the 50-case dataset dynamically.
 
 ## Last session summary
-- Module 3 complete: updated `cases.channel` to nullable, added `utils/masking.py`, `services/scoring.py`, `services/intake.py`, `schemas/cases.py`, `routers/cases.py` (`POST /cases/intake`, `GET /cases`, `GET /cases/{id}`), `backend/seed/sample_cases.csv` (12 valid demo rows + 2 invalid test rows), `backend/tests/test_intake_scoring.py`, and updated `docs/api-endpoints.md`, `docs/architecture.md`, `CREDITS.md`, and `test_schema.py` route allowlist.
-- Test results (`python -m pytest backend/tests -v`): **22 passed, 1 warning in 53.30s** across Modules 1-3 (`test_schema.py` 9/9, `test_auth.py` 7/7, `test_intake_scoring.py` 6/6).
-- Next: Module 4 (allocation + routing).
+- Module 4 complete: fixed default SQLite path to absolute `backend/recoveriq.db` (cwd-independent), added routing config defaults (`field_score_threshold`, `max_cases_per_agent`, `dpd_buckets`), added `services/routing.py`, `services/allocation.py`, `schemas/allocation.py`, `routers/allocation.py` (`POST /allocation/run`, `POST /cases/{id}/reassign`, `GET /allocation/workload`, `GET /allocation/unassigned`, `GET /cases/{id}/allocations`, `GET/PUT /config/routing`), added optional `?auto_route=true` on `POST /cases/intake`, added `agent3` to `seed_users.py`, added `tests/test_routing_allocation.py`, and updated docs/tests.
+- Test results (`python -m pytest backend/tests -v`): **29 passed, 1 warning in 81.72s** across Modules 1-4 (`test_schema.py` 10/10, `test_auth.py` 7/7, `test_intake_scoring.py` 6/6, `test_routing_allocation.py` 6/6).
+- Next: Module 5 (agent screens).

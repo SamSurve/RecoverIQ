@@ -33,7 +33,7 @@ All `/cases` endpoints require a valid Bearer JWT. Phones are masked (`98XXXXX21
 
 | Method | Path | Auth / Roles | Description |
 |--------|------|--------------|-------------|
-| `POST` | `/cases/intake` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` | Upload a `.csv` file (`multipart/form-data`, field `file`). Validates each row (skips bad rows with row number and reason), upserts borrower (`phone + full_name`) and loan account (`account_number`), enforces one case per account (updates + re-scores existing accounts, counting `duplicates_blocked`), sets `is_default` from `config_settings.default_missed_emis`, and appends a `risk_scores` history row (`model_version="rules-v1"`). Returns `{created, updated, skipped, duplicates_blocked}`. |
+| `POST` | `/cases/intake` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` | Upload a `.csv` file (`multipart/form-data`, field `file`). Optional query flag `auto_route=true` runs routing and allocation immediately after intake. Validates each row (skips bad rows with row number and reason), upserts borrower (`phone + full_name`) and loan account (`account_number`), enforces one case per account (updates + re-scores existing accounts, counting `duplicates_blocked`), sets `is_default` from `config_settings.default_missed_emis`, and appends a `risk_scores` history row (`model_version="rules-v1"`). Returns `{created, updated, skipped, duplicates_blocked, allocation}`. |
 | `GET` | `/cases` | Any authenticated | Ranked case queue sorted by `risk_score DESC` (`NULLS LAST`). Query filters: `status`, `min_score` (`0-100`), `pin_code`, `is_default`, `page` (`>=1`), `page_size` (`1-100`). Visibility: `AGENT` sees own assigned cases only; `L2_MANAGER`/`L1_MANAGER` see team tree + unassigned cases; `EXECUTIVE` sees all. |
 | `GET` | `/cases/{id}` | Any authenticated (same visibility guard) | Case detail including masked borrower profile, loan account metrics, latest risk score + reasons, and append-only `score_history`. Returns `404` if missing, `403` if outside caller visibility. |
 
@@ -45,3 +45,26 @@ All `/cases` endpoints require a valid Bearer JWT. Phones are masked (`98XXXXX21
 - `CASE_CREATED`
 - `CASE_UPDATED`
 - `SCORE_CALCULATED` (`score`, `band`, `model_version`)
+
+---
+
+## Module 4: Channel Routing, Allocation, Reassignment & Workload Balancing
+
+Routing thresholds and capacity limits are stored in `config_settings` (`field_score_threshold=50`, `max_cases_per_agent=25`, `dpd_buckets=1-30,31-60,61-90,90+`).
+
+| Method | Path | Auth / Roles | Description |
+|--------|------|--------------|-------------|
+| `POST` | `/allocation/run` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` | Routes all `NEW` unrouted cases (`risk_score >= field_score_threshold` → `FIELD`, else `DIGITAL` with no agent and status `NEW`). Allocates `FIELD` cases in `risk_score DESC` order to active visible agents covering the case pin code, choosing lowest open workload (`ASSIGNED`, `IN_PROGRESS`, `PROMISE_MADE`, `DISPUTED`), tie-broken by higher performance score (neutral `0.5` with no history) then lowest user ID. Returns `{routed_field, routed_digital, allocated, unassigned}`. |
+| `POST` | `/cases/{id}/reassign` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` | Body `{agent_id, reason}`. Validates target is an active `AGENT` inside caller's visible team and under `max_cases_per_agent` (`409` if full, `403` if outside team). Also checks caller can manage the case's current owner. Appends a new `allocations` row without editing history. |
+| `GET` | `/allocation/workload` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` | Per visible active agent: `open_cases`, `capacity`, `available`, `utilization_pct`, `performance_score`, `pin_codes`, and `dpd_buckets` counts. |
+| `GET` | `/allocation/unassigned` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` | Lists `FIELD` cases with no assigned agent plus live reason (`NO_AGENT_FOR_PIN`, `AGENTS_AT_CAPACITY`, or `READY_FOR_ALLOCATION`). |
+| `GET` | `/cases/{id}/allocations` | Any authenticated (case visibility guard) | Chronological immutable allocation history for one case (`404` if missing, `403` if outside caller visibility). |
+| `GET` | `/config/routing` | `L1_MANAGER`, `EXECUTIVE` | Returns `{field_score_threshold, max_cases_per_agent, dpd_buckets}`. |
+| `PUT` | `/config/routing` | `L1_MANAGER`, `EXECUTIVE` | Updates `field_score_threshold` (`0-100`) and/or `max_cases_per_agent` (`1-500`), audited via `CONFIG_CHANGED`. Returns `400` if empty body. |
+
+### Audit Events Logged (Module 4, No PII)
+- `CASE_ROUTED` (`channel`, `score`, `threshold`, readable `reason`)
+- `CASE_ALLOCATED` (`agent_id`, `agent_username`, `pin_code`, `dpd_bucket`, `workload_before`, `performance_score`, `reason`)
+- `CASE_REASSIGNED` (`previous_agent_id`, `new_agent_id`, `new_agent_username`, `reason`)
+- `ALLOCATION_FAILED` (`reason`, `pin_code`, `dpd_bucket`, `max_cases_per_agent`)
+- `CONFIG_CHANGED` (`key`, `old_value`, `new_value`)

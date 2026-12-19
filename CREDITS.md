@@ -14,3 +14,4 @@
 - **Python stdlib `hashlib.pbkdf2_hmac` + `hmac`**: Used for salted `pbkdf2_sha256` password hashing (avoids `passlib`/`bcrypt` version conflicts).
 - **pytest** & **httpx**: Automated backend test runner and FastAPI `TestClient` transport.
 - **Python stdlib `csv`, `decimal`, `re`, `io`**: Used for strict CSV intake validation and currency parsing (zero extra dependencies).
+- **Module 4 routing & workload balancing**: Implemented directly with SQLAlchemy aggregations, FastAPI, Pydantic v2, and Python stdlib (no extra packages installed).
