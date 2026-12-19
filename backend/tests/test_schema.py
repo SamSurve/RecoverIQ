@@ -419,8 +419,8 @@ def test_case_paid_or_closed_requires_confirmed_payment(session: Session) -> Non
     assert case_a.status == CaseStatus.CLOSED
 
 
-def test_app_startup_initializes_db_without_api_routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """FastAPI lifespan calls init_db on startup and defines zero custom API routes."""
+def test_app_startup_initializes_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """FastAPI lifespan calls init_db on startup and exposes only Module 2 auth routes."""
     db_path = tmp_path / "startup.db"
     startup_engine = create_engine_for_url(f"sqlite:///{db_path.as_posix()}")
     monkeypatch.setattr(app_main, "init_db", lambda: init_db(startup_engine))
@@ -433,6 +433,6 @@ def test_app_startup_initializes_db_without_api_routes(tmp_path: Path, monkeypat
     assert EXPECTED_TABLES.issubset(set(inspect(startup_engine).get_table_names()))
     startup_engine.dispose()
 
-    builtin_paths = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
-    custom_routes = [route.path for route in app_main.app.routes if getattr(route, "path", None) not in builtin_paths]
-    assert custom_routes == []
+    custom_routes = list(app_main.app.openapi()["paths"].keys())
+    assert custom_routes
+    assert all(path.startswith("/auth") for path in custom_routes)
