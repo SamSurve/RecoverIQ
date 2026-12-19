@@ -55,7 +55,20 @@ export function formatCoords(lat, lon) {
 }
 
 export function getHomePathForRole(role) {
-  return role === 'AGENT' ? '/agent' : '/cases';
+  return role === 'AGENT' ? '/agent' : '/overview';
+}
+
+export function formatPercent(value) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) {
+    return 'No data';
+  }
+  return `${Number(value).toFixed(1)}%`;
+}
+
+export function formatRatioPercent(ratio) {
+  const num = Number(ratio);
+  if (!Number.isFinite(num) || num <= 0) return '0.0%';
+  return `${(num * 100).toFixed(1)}%`;
 }
 
 const CASE_CHANNEL_LABELS = {

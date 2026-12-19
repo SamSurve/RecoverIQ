@@ -55,6 +55,9 @@ export function AuthProvider({ children }) {
     setIdleWarning(false);
     setIdleSecondsLeft(60);
     setAuthNotice(notice);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('recoveriq:session-ended'));
+    }
   }, []);
 
   const logout = useCallback(

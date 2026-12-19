@@ -1,0 +1,233 @@
+import { useEffect, useRef, useState } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { AlertIcon } from './Icons';
+
+const DEFAULT_CENTER = [19.4, 74.8];
+const DEFAULT_ZOOM = 7;
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function createAgentIcon(agent) {
+  const isLive = agent.state === 'LIVE';
+  const cls = isLive ? 'map-pin map-pin--agent-live' : 'map-pin map-pin--agent-stale';
+  const badge = isLive ? 'LIVE' : 'STALE';
+  return L.divIcon({
+    className: 'map-div-icon',
+    html: `<span class="${cls}"><strong>${escapeHtml(agent.agent_name)}</strong><em>${badge}</em></span>`,
+    iconSize: [120, 32],
+    iconAnchor: [60, 16],
+  });
+}
+
+function createCaseIcon(riskBand) {
+  const band = (riskBand || 'LOW').toUpperCase();
+  const shape = band === 'HIGH' ? 'H' : band === 'MEDIUM' ? 'M' : 'L';
+  const cls =
+    band === 'HIGH'
+      ? 'map-case-pin map-case-pin--high'
+      : band === 'MEDIUM'
+        ? 'map-case-pin map-case-pin--med'
+        : 'map-case-pin map-case-pin--low';
+  return L.divIcon({
+    className: 'map-div-icon',
+    html: `<span class="${cls}" aria-label="${escapeHtml(band)} risk">${shape}</span>`,
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
+  });
+}
+
+function createTrailIcon(kind, label) {
+  const cls = kind === 'VISIT' ? 'map-trail-pin map-trail-pin--visit' : 'map-trail-pin map-trail-pin--ping';
+  return L.divIcon({
+    className: 'map-div-icon',
+    html: `<span class="${cls}">${escapeHtml(label)}</span>`,
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
+  });
+}
+
+export function LeafletMap({
+  agents = [],
+  cases = [],
+  showAgents = true,
+  showCases = true,
+  trailPings = [],
+  trailVisits = [],
+  focusTarget = null,
+  autoFitKey = 'default',
+  ariaLabel = 'Field operations map',
+}) {
+  const containerRef = useRef(null);
+  const mapRef = useRef(null);
+  const layerGroupRef = useRef(null);
+  const fittedKeyRef = useRef('');
+  const [tileError, setTileError] = useState(false);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || mapRef.current) return undefined;
+
+    try {
+      const map = L.map(el, {
+        center: DEFAULT_CENTER,
+        zoom: DEFAULT_ZOOM,
+        scrollWheelZoom: true,
+      });
+
+      const tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
+        maxZoom: 18,
+      });
+      tileLayer.on('tileerror', () => {
+        setTileError(true);
+      });
+      tileLayer.addTo(map);
+
+      const group = L.layerGroup().addTo(map);
+      mapRef.current = map;
+      layerGroupRef.current = group;
+
+      return () => {
+        map.remove();
+        mapRef.current = null;
+        layerGroupRef.current = null;
+        fittedKeyRef.current = '';
+      };
+    } catch {
+      setTileError(true);
+      return undefined;
+    }
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const group = layerGroupRef.current;
+    if (!map || !group) return;
+
+    group.clearLayers();
+    const bounds = [];
+
+    if (showCases && cases.length > 0) {
+      cases.forEach((item) => {
+        if (typeof item.lat !== 'number' || typeof item.lng !== 'number') return;
+        const marker = L.marker([item.lat, item.lng], {
+          icon: createCaseIcon(item.risk_band),
+          title: `${item.case_reference} (${item.risk_band || 'UNSCORED'})`,
+        });
+        marker.bindPopup(
+          `<div><strong>${escapeHtml(item.case_reference)}</strong><br/>` +
+            `${escapeHtml(item.borrower_first_name)} (${escapeHtml(item.city)} ${escapeHtml(item.pin_code)})<br/>` +
+            `Risk: ${escapeHtml(item.risk_band || 'Unscored')} ${escapeHtml(item.risk_score ?? '')}<br/>` +
+            `Status: ${escapeHtml(item.status)}<br/>` +
+            `<em>Approximate pin-code centre</em></div>`,
+        );
+        marker.addTo(group);
+        bounds.push([item.lat, item.lng]);
+      });
+    }
+
+    if (showAgents && agents.length > 0) {
+      agents.forEach((agent) => {
+        if (typeof agent.latitude !== 'number' || typeof agent.longitude !== 'number') return;
+        const marker = L.marker([agent.latitude, agent.longitude], {
+          icon: createAgentIcon(agent),
+          title: `${agent.agent_name} - ${agent.state}`,
+        });
+        const statusText =
+          agent.state === 'LIVE'
+            ? `Live (${agent.last_seen_label})`
+            : `Stale (${agent.last_seen_label})`;
+        marker.bindPopup(
+          `<div><strong>${escapeHtml(agent.agent_name)}</strong><br/>` +
+            `${escapeHtml(statusText)}<br/>` +
+            `Open cases: ${escapeHtml(agent.open_cases)}</div>`,
+        );
+        marker.addTo(group);
+        bounds.push([agent.latitude, agent.longitude]);
+      });
+    }
+
+    if (trailPings.length > 0) {
+      const coords = trailPings
+        .filter((p) => typeof p.latitude === 'number' && typeof p.longitude === 'number')
+        .map((p) => [p.latitude, p.longitude]);
+      if (coords.length > 1) {
+        L.polyline(coords, { weight: 3, opacity: 0.75 }).addTo(group);
+      }
+      trailPings.forEach((p, idx) => {
+        const marker = L.marker([p.latitude, p.longitude], {
+          icon: createTrailIcon('PING', String(idx + 1)),
+          title: `Ping ${idx + 1}`,
+        });
+        marker.bindPopup(
+          `<div><strong>Ping #${idx + 1}</strong><br/>${escapeHtml(p.recorded_at)}</div>`,
+        );
+        marker.addTo(group);
+        bounds.push([p.latitude, p.longitude]);
+      });
+    }
+
+    if (trailVisits.length > 0) {
+      trailVisits.forEach((v) => {
+        const marker = L.marker([v.latitude, v.longitude], {
+          icon: createTrailIcon('VISIT', 'V'),
+          title: `Visit ${v.case_reference}`,
+        });
+        marker.bindPopup(
+          `<div><strong>Visit: ${escapeHtml(v.case_reference)}</strong><br/>` +
+            `Outcome: ${escapeHtml(v.outcome)}<br/>${escapeHtml(v.checkin_time)}</div>`,
+        );
+        marker.addTo(group);
+        bounds.push([v.latitude, v.longitude]);
+      });
+    }
+
+    if (bounds.length > 0 && fittedKeyRef.current !== autoFitKey) {
+      try {
+        map.fitBounds(bounds, { padding: [36, 36], maxZoom: 13 });
+        fittedKeyRef.current = autoFitKey;
+      } catch {
+        // Ignore fitBounds errors in minimal test viewports.
+      }
+    }
+  }, [agents, cases, showAgents, showCases, trailPings, trailVisits, autoFitKey]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focusTarget) return;
+    if (typeof focusTarget.lat === 'number' && typeof focusTarget.lng === 'number') {
+      try {
+        map.setView([focusTarget.lat, focusTarget.lng], focusTarget.zoom || 13, { animate: true });
+      } catch {
+        // Ignore in headless environments.
+      }
+    }
+  }, [focusTarget]);
+
+  return (
+    <div className="map-wrapper">
+      {tileError && (
+        <div className="notice notice--warning" role="status">
+          <span className="notice__icon"><AlertIcon size={16} /></span>
+          <span>
+            Map tiles could not load (check internet connectivity). Marker coordinates and the side list remain available.
+          </span>
+        </div>
+      )}
+      <div
+        ref={containerRef}
+        className="leaflet-canvas"
+        role="region"
+        aria-label={ariaLabel}
+      />
+    </div>
+  );
+}

@@ -136,6 +136,12 @@ export const agentApi = {
     apiRequest(`/cases/${caseId}/disputes`, { token }),
   createDispute: (token, caseId, payload) =>
     apiRequest(`/cases/${caseId}/disputes`, { method: 'POST', token, body: payload }),
+  getActiveShift: (token) => apiRequest('/agent/shift/active', { token }),
+  startShift: (token) => apiRequest('/agent/shift/start', { method: 'POST', token }),
+  endShift: (token) => apiRequest('/agent/shift/end', { method: 'POST', token }),
+  sendLocation: (token, payload) =>
+    apiRequest('/agent/location', { method: 'POST', token, body: payload }),
+  getProgress: (token) => apiRequest('/agent/progress', { token }),
 };
 
 export const managerApi = {
@@ -236,6 +242,26 @@ export const managerApi = {
     }),
   reclassifyDefaults: (token) =>
     apiRequest('/config/reclassify', { method: 'POST', token }),
+  getDashboardSummary: (token, { from, to } = {}) => {
+    const params = new URLSearchParams();
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    const qs = params.toString();
+    return apiRequest(`/dashboard/summary${qs ? `?${qs}` : ''}`, { token });
+  },
+  getDashboardAgeing: (token) => apiRequest('/dashboard/ageing', { token }),
+  getCostPerRecovery: (token) => apiRequest('/dashboard/cost-per-recovery', { token }),
+  getDashboardAgents: (token, { sortBy = 'confirmed_collected', sortDir = 'desc' } = {}) =>
+    apiRequest(`/dashboard/agents?sort_by=${encodeURIComponent(sortBy)}&sort_dir=${encodeURIComponent(sortDir)}`, { token }),
+  getDashboardActivity: (token, limit = 25) =>
+    apiRequest(`/dashboard/activity?limit=${limit}`, { token }),
+  getMapCases: (token) => apiRequest('/dashboard/map-cases', { token }),
+  getPortfolio: (token) => apiRequest('/dashboard/portfolio', { token }),
+  getLiveLocations: (token) => apiRequest('/manager/live-locations', { token }),
+  getAgentTrail: (token, agentId, date) => {
+    const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+    return apiRequest(`/manager/agents/${agentId}/trail${qs}`, { token });
+  },
 };
 
 export const publicPayApi = {
