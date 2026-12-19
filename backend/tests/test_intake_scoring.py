@@ -356,3 +356,69 @@ def test_ranked_queue_filters_visibility_masking_and_audit_chain(
             assert "9876543210" not in blob
             assert "DEMO-ACC-0001" not in blob
             assert "ramesh.patil@demo.invalid" not in blob
+
+
+def test_ranked_queue_tie_break_order(
+    client: TestClient,
+    db_session_factory,
+    test_settings: Settings,
+) -> None:
+    """Equal risk_score orders by dpd DESC, then overdue_amount DESC, then id ASC."""
+    from app.models.users import Borrower, LoanAccount
+
+    exec_headers = _headers_for(db_session_factory, test_settings, "exec")
+
+    with db_session_factory() as session:
+        borrower = Borrower(
+            full_name="Tie Break Demo",
+            phone="9800001122",
+            email="tie@demo.invalid",
+            address="1 Demo Lane",
+            city="Pune",
+            state="Maharashtra",
+            pin_code="411030",
+            preferred_language="en",
+        )
+        session.add(borrower)
+        session.flush()
+
+        specs = [
+            ("TIE-LOW-DPD", 30, Decimal("50000.00")),
+            ("TIE-HIGH-DPD-LOW-AMT", 60, Decimal("10000.00")),
+            ("TIE-HIGH-DPD-HIGH-AMT-FIRST", 60, Decimal("25000.00")),
+            ("TIE-HIGH-DPD-HIGH-AMT-SECOND", 60, Decimal("25000.00")),
+        ]
+        created_ids: dict[str, int] = {}
+        for acc_no, dpd, overdue in specs:
+            acc = LoanAccount(
+                account_number=acc_no,
+                borrower_id=borrower.id,
+                loan_amount=Decimal("100000.00"),
+                emi_amount=Decimal("5000.00"),
+                overdue_amount=overdue,
+                missed_emis=2,
+                dpd=dpd,
+            )
+            session.add(acc)
+            session.flush()
+            case = Case(
+                account_id=acc.id,
+                status=CaseStatus.NEW,
+                risk_score=50,
+                is_default=False,
+            )
+            session.add(case)
+            session.flush()
+            created_ids[acc_no] = case.id
+        session.commit()
+
+    resp = client.get("/cases?page=1&page_size=20", headers=exec_headers)
+    assert resp.status_code == 200
+    ordered_accounts = [item["account_number"] for item in resp.json()["items"]]
+    assert ordered_accounts == [
+        "TIE-HIGH-DPD-HIGH-AMT-FIRST",
+        "TIE-HIGH-DPD-HIGH-AMT-SECOND",
+        "TIE-HIGH-DPD-LOW-AMT",
+        "TIE-LOW-DPD",
+    ]
+    assert created_ids["TIE-HIGH-DPD-HIGH-AMT-FIRST"] < created_ids["TIE-HIGH-DPD-HIGH-AMT-SECOND"]

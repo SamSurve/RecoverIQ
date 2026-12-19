@@ -99,7 +99,7 @@ def list_cases(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> CaseListResponse:
-    """Return the role-scoped case queue sorted by risk_score DESC with optional filters."""
+    """Return the role-scoped case queue sorted by risk_score, dpd, overdue_amount, and id."""
     query = (
         db.query(Case)
         .join(LoanAccount, Case.account_id == LoanAccount.id)
@@ -119,7 +119,12 @@ def list_cases(
 
     total = query.count()
     rows = (
-        query.order_by(Case.risk_score.desc().nulls_last(), Case.id.asc())
+        query.order_by(
+            Case.risk_score.desc().nulls_last(),
+            LoanAccount.dpd.desc(),
+            LoanAccount.overdue_amount.desc(),
+            Case.id.asc(),
+        )
         .offset((page - 1) * page_size)
         .limit(page_size)
         .all()
