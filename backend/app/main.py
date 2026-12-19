@@ -17,6 +17,7 @@ from app.routers import (
     allocation,
     auth,
     cases,
+    config,
     disputes,
     nudges,
     payments,
@@ -111,6 +112,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(cases.router)
 app.include_router(allocation.router)
+app.include_router(config.router)
 app.include_router(agent_actions.router)
 app.include_router(nudges.router)
 app.include_router(payments.router)
