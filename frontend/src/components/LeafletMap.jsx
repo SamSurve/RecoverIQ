@@ -54,6 +54,16 @@ function createTrailIcon(kind, label) {
   });
 }
 
+const RISK_PRIORITY = {
+  LOW: 1,
+  MEDIUM: 2,
+  HIGH: 3,
+};
+
+function getRiskPriority(riskBand) {
+  return RISK_PRIORITY[String(riskBand || '').toUpperCase()] || 0;
+}
+
 export function LeafletMap({
   agents = [],
   cases = [],
@@ -116,11 +126,16 @@ export function LeafletMap({
     const bounds = [];
 
     if (showCases && cases.length > 0) {
-      cases.forEach((item) => {
+      const sortedCases = [...cases].sort(
+        (a, b) => getRiskPriority(a.risk_band) - getRiskPriority(b.risk_band),
+      );
+      sortedCases.forEach((item) => {
         if (typeof item.lat !== 'number' || typeof item.lng !== 'number') return;
+        const priority = getRiskPriority(item.risk_band);
         const marker = L.marker([item.lat, item.lng], {
           icon: createCaseIcon(item.risk_band),
           title: `${item.case_reference} (${item.risk_band || 'UNSCORED'})`,
+          zIndexOffset: priority * 100,
         });
         marker.bindPopup(
           `<div><strong>${escapeHtml(item.case_reference)}</strong><br/>` +
