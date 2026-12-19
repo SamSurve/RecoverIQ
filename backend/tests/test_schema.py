@@ -437,7 +437,7 @@ def test_app_startup_initializes_db(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
     custom_routes = list(app_main.app.openapi()["paths"].keys())
     assert custom_routes
-    assert all(path.startswith(("/auth", "/cases")) for path in custom_routes)
+    assert all(path.startswith(("/auth", "/cases", "/allocation", "/config")) for path in custom_routes)
 
 
 def test_default_database_url_is_absolute_and_cwd_independent(
