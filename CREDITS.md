@@ -16,3 +16,4 @@
 - **pytest** & **httpx**: Automated backend test runner and FastAPI `TestClient` transport.
 - **Python stdlib `csv`, `decimal`, `re`, `io`**: Used for strict CSV intake validation and currency parsing (zero extra dependencies).
 - **Module 4 routing & workload balancing**: Implemented directly with SQLAlchemy aggregations, FastAPI, Pydantic v2, and Python stdlib (no extra packages installed).
+- **Frontend stack (Module 5)**: `react`, `react-dom`, `react-router-dom`, `vite`, `@vitejs/plugin-react` (UI, routing, dev server, and production build); `vitest`, `@testing-library/react`, `@testing-library/jest-dom`, `jsdom` (frontend unit tests). Plain CSS with OKLCH tokens (no UI kit or Tailwind). Original geometric PWA icons generated with Python stdlib (`zlib`/`struct`).

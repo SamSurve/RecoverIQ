@@ -35,3 +35,31 @@ When `DATABASE_URL` is unset, RecoverIQ defaults to the absolute SQLite path `ba
    ```
 
 See [docs/SKILLS.md](docs/SKILLS.md) for the agent skills used as references during development.
+
+## Run the frontend (Windows PowerShell)
+
+1. Copy `frontend/.env.example` to `frontend/.env` and set `VITE_API_BASE_URL` (plus `VITE_ENABLE_DEMO_LOGIN=true` and `VITE_DEMO_PASSWORD` for dev-only demo login buttons).
+2. Install dependencies and start the Vite dev server (port `5173`):
+   ```powershell
+   cd frontend
+   npm install
+   npm run dev
+   ```
+3. Keep the backend running in a second PowerShell window from the project root:
+   ```powershell
+   uvicorn app.main:app --app-dir backend --reload
+   ```
+4. Open `http://localhost:5173` on your laptop (or resize DevTools to `390px` width for the mobile agent view).
+5. **Open from a phone on the same Wi-Fi:**
+   - Find your PC's Wi-Fi IPv4 address (`ipconfig`), e.g. `192.168.1.42`.
+   - In root `.env`, add that origin to `CORS_ORIGINS`:
+     ```env
+     CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://192.168.1.42:5173
+     ```
+   - In `frontend/.env`, set `VITE_API_BASE_URL=http://192.168.1.42:8000` (note: mobile browsers restrict `navigator.geolocation` on plain HTTP non-localhost origins, so GPS works on `localhost` or over HTTPS).
+   - Start both servers bound to `0.0.0.0`:
+     ```powershell
+     uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000 --reload
+     cd frontend; npm run dev -- --host
+     ```
+   - Open `http://192.168.1.42:5173` on the phone.

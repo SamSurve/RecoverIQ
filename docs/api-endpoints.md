@@ -68,3 +68,20 @@ Routing thresholds and capacity limits are stored in `config_settings` (`field_s
 - `CASE_REASSIGNED` (`previous_agent_id`, `new_agent_id`, `new_agent_username`, `reason`)
 - `ALLOCATION_FAILED` (`reason`, `pin_code`, `dpd_bucket`, `max_cases_per_agent`)
 - `CONFIG_CHANGED` (`key`, `old_value`, `new_value`)
+
+---
+
+## Module 5: Agent Actions, Timeline & Summary (CORS Enabled)
+
+Backend CORS reads comma-separated `CORS_ORIGINS` from `.env` (default: `http://localhost:5173,http://127.0.0.1:5173`).
+
+| Method | Path | Auth / Roles | Description |
+|--------|------|--------------|-------------|
+| `POST` | `/cases/{id}/visits` | `AGENT` only (own assigned cases) | Body `{latitude, longitude, outcome, notes}`. Validates `latitude` (`-90..90`) and `longitude` (`-180..180`), stores server UTC `checkin_time` in `visits`, and moves `ASSIGNED` → `IN_PROGRESS` on the first visit. Returns `403` for managers or unassigned/other agents' cases, `404` if missing. |
+| `POST` | `/cases/{id}/calls` | `AGENT` only (own assigned cases) | Body `{outcome, notes}`. Stores a `contact_attempts` row with `channel=CALL`, `status=SENT`, and server UTC `sent_at`. Returns `403` for managers or other agents' cases, `404` if missing. |
+| `GET` | `/cases/{id}/timeline` | Any authenticated (same visibility guard as `GET /cases/{id}`) | Merged, chronological list (`timestamp ASC`) of `SCORE`, `ALLOCATION`, `VISIT`, and `CALL` events for the case, including GPS coordinates on visit entries. |
+| `GET` | `/agent/summary` | `AGENT` only | Returns `{open_cases, high_risk_count, visits_today, calls_today}` for the logged-in agent (today computed in UTC; high risk is `risk_score >= 60`). |
+
+### Audit Events Logged (Module 5, No PII or Notes Text)
+- `VISIT_CHECKIN` (`visit_id`, `outcome`, `has_gps`, `status_before`, `status_after`)
+- `CALL_LOGGED` (`contact_id`, `channel`, `outcome`)

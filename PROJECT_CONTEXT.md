@@ -51,7 +51,8 @@ FastAPI + SQLAlchemy + SQLite (PostgreSQL-ready), mobile-first PWA website, JWT 
 - [x] Module 2: auth + roles + login/logout
 - [x] Module 3: case intake + risk scoring
 - [x] Module 4: allocation + routing
-- [ ] Module 5: agent screens
+- [x] Module 5: agent screens
+- [ ] Module 5B: offline sync
 - [ ] Module 6: nudges + payments
 - [ ] Module 7: promise-to-pay + escalation
 - [ ] Module 8: dashboards
@@ -78,13 +79,18 @@ FastAPI + SQLAlchemy + SQLite (PostgreSQL-ready), mobile-first PWA website, JWT 
 - Module 4 routing & config: added idempotent `config_settings` defaults (`field_score_threshold=50`, `max_cases_per_agent=25`, `dpd_buckets=1-30,31-60,61-90,90+`). `risk_score >= field_score_threshold` routes to `FIELD`, else `DIGITAL` (unassigned, status `NEW`). `get_dpd_bucket()` supports configurable `lo-hi` and `lo+` bands.
 - Module 4 allocation & reassignment: `POST /allocation/run` processes `NEW` unrouted cases in `risk_score DESC` order and selects active visible pin-matching agents by `(open_workload, -performance_score, agent.id)` with neutral `0.5` performance when no history exists. Unassigned reasons (`NO_AGENT_FOR_PIN`, `AGENTS_AT_CAPACITY`, `READY_FOR_ALLOCATION`) are computed live with no schema change. `POST /cases/{id}/reassign` enforces RBAC, team visibility, and capacity (`409` if full) and appends immutable `allocations` rows.
 - Module 4 seed: added `agent3` under `l2manager` covering Mumbai (`400001`, `400050`, `400068`) and Nagpur (`440001`, `440010`) so all pin codes in `sample_cases.csv` have field coverage.
+- Module 5 backend & CORS: added `CORS_ORIGINS` (default `http://localhost:5173,http://127.0.0.1:5173`), `POST /cases/{id}/visits` (GPS -90..90 / -180..180, server UTC, moves `ASSIGNED` -> `IN_PROGRESS` on first visit), `POST /cases/{id}/calls` (`ContactAttempt` with `channel=CALL`), `GET /cases/{id}/timeline` (chronological merge of scores, allocations, visits, calls), and `GET /agent/summary`. Audited `VISIT_CHECKIN` and `CALL_LOGGED` with no PII or freeform notes.
+- Module 5 frontend stack: installed Node.js LTS (`v26.15.1`) and minimal packages (`react`, `react-dom`, `react-router-dom`, `vite`, `@vitejs/plugin-react`, `vitest`, `@testing-library/react`, `@testing-library/jest-dom`, `jsdom`) with zero vulnerabilities. Chose plain CSS with OKLCH tokens (Cobalt daylight adaptation from `reference/skills/hallmark/hallmark-main`) instead of Tailwind for direct Hallmark token-stamp compliance and zero extra styling deps.
+- Module 5 session & PWA: token lives in `sessionStorage`, refreshes every 10 min while active via `POST /auth/refresh`, and auto-logs out after 15 min idle. Demo-login buttons require `DEV` mode + `VITE_ENABLE_DEMO_LOGIN=true` + `VITE_DEMO_PASSWORD` (no password hardcoded in UI). Added `manifest.webmanifest` and original geometric icons; no API-caching service worker yet (scheduled for Module 5B).
 
 ## Known issues / TODO
-- No UI, agent visit/call logging, nudges, or payments routes yet (scheduled for Modules 5-11).
+- No offline sync / service worker caching (Module 5B), nudges/payments (Module 6), promise escalations (Module 7), or manager/executive dashboards (Module 8) yet.
+- Mobile browsers require HTTPS (or `localhost`) for `navigator.geolocation`; testing on a phone over plain HTTP Wi-Fi shows a clear fallback error until served over HTTPS.
+- Hallmark `sloplint.mjs` passed the static tier (`0 FAIL, 0 REFLEX, 0 WARN`); render tier (`--render`) was not run because `puppeteer-core` is not installed.
 - Starlette emits a deprecation warning for `httpx` in `TestClient` (`httpx2` suggested); harmless for demo.
 - Note: `sample_cases.csv` uses fixed demo dates relative to 2026-12-19 (`2026-08-21` = 120d ago for Ramesh, `2026-11-04` = 45d ago for Sneha); Module 11 will generate the 50-case dataset dynamically.
 
 ## Last session summary
-- Module 4 complete: fixed default SQLite path to absolute `backend/recoveriq.db` (cwd-independent), added routing config defaults (`field_score_threshold`, `max_cases_per_agent`, `dpd_buckets`), added `services/routing.py`, `services/allocation.py`, `schemas/allocation.py`, `routers/allocation.py` (`POST /allocation/run`, `POST /cases/{id}/reassign`, `GET /allocation/workload`, `GET /allocation/unassigned`, `GET /cases/{id}/allocations`, `GET/PUT /config/routing`), added optional `?auto_route=true` on `POST /cases/intake`, added `agent3` to `seed_users.py`, added `tests/test_routing_allocation.py`, and updated docs/tests.
-- Test results (`python -m pytest backend/tests -v`): **29 passed, 1 warning in 81.72s** across Modules 1-4 (`test_schema.py` 10/10, `test_auth.py` 7/7, `test_intake_scoring.py` 6/6, `test_routing_allocation.py` 6/6).
-- Next: Module 5 (agent screens).
+- Module 5 complete: fixed `RULES.md` skill paths (`e517305`), added backend CORS + agent action/timeline/summary endpoints (`775558d..a785c6f`), built the mobile-first (390px) React PWA with login, role guard, idle timeout/refresh, agent worklist, case detail (GPS check-in, call log, score history, merged timeline), and profile screens, plus `manifest.webmanifest`, original geometric icons, Hallmark CSS, unit tests, and docs.
+- Test & build results: Backend `python -m pytest backend/tests -v` -> **32 passed, 1 warning** (`test_agent_actions.py` 3/3, `test_routing_allocation.py` 6/6, `test_intake_scoring.py` 6/6, `test_auth.py` 7/7, `test_schema.py` 10/10); Frontend `npm test` -> **8 passed (8)** across 3 files; `npm run build` -> **built in 200ms** (0 errors); Hallmark `sloplint.mjs` (static) -> **0 FAIL, 0 REFLEX, 0 WARN across 20 files**.
+- Next: Module 5B (offline sync).

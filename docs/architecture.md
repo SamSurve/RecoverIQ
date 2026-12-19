@@ -34,8 +34,14 @@ SQLAlchemy 2.x declarative models configured for **SQLite** (demo, with `PRAGMA 
 - `backend/app/services/allocation.py`: `run_routing_and_allocation()` (processes `risk_score DESC`, selects active visible pin-matching agent by `(open_workload, -performance_score, agent.id)`, neutral `0.5` performance when no history, logs `NO_AGENT_FOR_PIN`/`AGENTS_AT_CAPACITY`), `reassign_case()` (append-only `allocations` trail + RBAC/team/capacity checks), `get_workload_summary()`, `get_unassigned_field_cases()` (live reason computation, no schema change), `get_case_allocations()`, and `get_routing_config()`/`update_routing_config()`.
 - `backend/app/routers/allocation.py` & `backend/app/schemas/allocation.py`: `/allocation/run`, `/allocation/workload`, `/allocation/unassigned`, `/cases/{id}/reassign`, `/cases/{id}/allocations`, and `/config/routing`.
 - `backend/seed/seed_users.py`: Added `agent3` under `l2manager` covering Mumbai (`400001`, `400050`, `400068`) and Nagpur (`440001`, `440010`) pin codes.
-- `backend/app/main.py`: Runs `init_db()` on FastAPI startup via lifespan and mounts `auth`, `cases`, and `allocation` routers.
+- `backend/app/main.py`: Runs `init_db()` on FastAPI startup via lifespan, configures `CORSMiddleware` from `CORS_ORIGINS`, and mounts `auth`, `cases`, `allocation`, and `agent_actions` routers.
 - `backend/init_db.py`: Standalone CLI script to initialize tables and default config rows.
+
+### Module 5: Agent Mobile PWA & Action Endpoints
+- **Backend additions:** `backend/app/core/config.py` (`CORS_ORIGINS`), `backend/app/schemas/agent_actions.py`, `backend/app/services/agent_actions.py`, `backend/app/routers/agent_actions.py` (`POST /cases/{id}/visits`, `POST /cases/{id}/calls`, `GET /cases/{id}/timeline`, `GET /agent/summary`).
+- **Frontend foundation (`frontend/`):** Vite + React + React Router + plain CSS with OKLCH tokens (`tokens.css`, `base.css`, `app.css`) following Hallmark's daylight Cobalt adaptation (`app screen` scope). No heavy UI library and no API-caching service worker yet (offline sync is Module 5B).
+- **Auth & idle session:** Token stored in `sessionStorage`, verified on load via `GET /auth/me`, refreshed every 10 minutes while active via `POST /auth/refresh`, auto-logout after 15 minutes of inactivity, role-based `RouteGuard` redirecting `AGENT` to `/agent` and other roles to `/dashboard` (`ComingSoonPage`).
+- **Agent mobile screens (390px-first):** `AgentHomePage` (summary strip, URL-backed status/risk filters, ranked cards), `CaseDetailPage` (masked phone, loan metrics, risk reasons, browser GPS check-in, call log, score history, merged timeline), `ProfilePage` (role, pin codes, logout), and installable `manifest.webmanifest` + original geometric icons (`public/icons/`).
 
 ### Tables (16)
 
