@@ -1,0 +1,106 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Cobalt (daylight field adaptation) · posture: restrained · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V4 · weakest: R, stripped decorative cards and icons down to one border layer, tabular figures, and crisp text-first status cues */
+
+:root {
+  color-scheme: light;
+
+  /* Cool near-white paper and blue-slate ink (Cobalt daylight palette, OKLCH) */
+  --color-paper: oklch(98.6% 0.005 250);
+  --color-paper-2: oklch(96.0% 0.008 252);
+  --color-paper-3: oklch(92.8% 0.011 252);
+  --color-surface: oklch(99.6% 0.002 250);
+
+  --color-ink: oklch(21% 0.028 262);
+  --color-ink-2: oklch(37% 0.022 260);
+  --color-muted: oklch(50% 0.018 258);
+
+  --color-rule: oklch(89.5% 0.010 252);
+  --color-rule-2: oklch(81.5% 0.014 252);
+
+  /* Primary signal accent */
+  --color-accent: oklch(49% 0.19 258);
+  --color-accent-hover: oklch(43% 0.20 260);
+  --color-accent-active: oklch(38% 0.18 262);
+  --color-accent-soft: oklch(94.5% 0.028 256);
+  --color-accent-ink: oklch(98.8% 0.004 250);
+  --color-focus: oklch(49% 0.19 258);
+
+  /* Semantic status & risk pairs (always paired with text + border/icon, never color alone) */
+  --color-risk-high-bg: oklch(95.2% 0.028 25);
+  --color-risk-high-border: oklch(72% 0.13 25);
+  --color-risk-high-ink: oklch(37% 0.14 25);
+
+  --color-risk-med-bg: oklch(96.0% 0.036 78);
+  --color-risk-med-border: oklch(74% 0.12 72);
+  --color-risk-med-ink: oklch(36% 0.10 64);
+
+  --color-risk-low-bg: oklch(95.4% 0.028 162);
+  --color-risk-low-border: oklch(72% 0.09 162);
+  --color-risk-low-ink: oklch(34% 0.09 162);
+
+  --color-error: oklch(44% 0.17 25);
+  --color-error-bg: oklch(95.5% 0.026 25);
+  --color-error-border: oklch(74% 0.11 25);
+
+  --color-success: oklch(36% 0.11 158);
+  --color-success-bg: oklch(95.4% 0.028 158);
+  --color-success-border: oklch(72% 0.09 158);
+
+  --color-warning-ink: oklch(35% 0.10 68);
+  --color-warning-bg: oklch(96.2% 0.032 76);
+  --color-warning-border: oklch(76% 0.11 72);
+
+  --color-backdrop: oklch(21% 0.028 262 / 0.08);
+
+  /* Typography */
+  --font-display: "Familjen Grotesk", system-ui, -apple-system, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+
+  /* Fixed app scale (ratio ~1.15-1.2, readable outdoors at 390px) */
+  --text-xs: 0.75rem;    /* 12px */
+  --text-sm: 0.875rem;   /* 14px */
+  --text-base: 1rem;     /* 16px */
+  --text-md: 1.0625rem;  /* 17px */
+  --text-lg: 1.25rem;    /* 20px */
+  --text-xl: 1.5rem;     /* 24px */
+  --text-2xl: 1.875rem;  /* 30px */
+
+  /* Spacing scale */
+  --space-0: 0;
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+
+  /* Radii & borders */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+  --border-thin: 1px;
+
+  /* Layout measurements */
+  --shell-max: 480px;
+  --login-max: 420px;
+  --nav-top-height: 60px;
+  --nav-bottom-height: 68px;
+  --tap-min: 44px;
+  --control-height: 48px;
+
+  /* Z-index layers */
+  --z-base: 1;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+
+  /* Motion */
+  --dur-micro: 120ms;
+  --dur-short: 200ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Depth (only crisp subtle separation; no wide soft shadow under hairline borders) */
+  --shadow-none: none;
+}
