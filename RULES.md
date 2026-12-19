@@ -52,3 +52,11 @@ Take patterns and structure. Do not copy code blindly. Credit them in CREDITS.md
 
 ## Done means
 Runs without errors, matches the module goal, QA checklist passed, PROJECT_CONTEXT.md updated.
+## Git commit rules
+- Commit after every small logical step (one model, one endpoint, one screen, one test file). Aim for 10-25 commits per module.
+- Use clear messages: feat(scope): ..., fix(scope): ..., test(scope): ..., docs: ..., refactor: ..., style: ...
+- Never commit .env, secrets, reference/, *.db, node_modules or __pycache__. Run git status before every commit.
+- Never use git push --force, git reset --hard, or delete branches without asking me.
+- Never create empty or fake commits just to increase the count.
+- Run the tests before committing code. Do not commit broken code.
+- Push to origin main at the end of each module.
