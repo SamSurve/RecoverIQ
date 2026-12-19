@@ -49,7 +49,7 @@ FastAPI + SQLAlchemy + SQLite (PostgreSQL-ready), mobile-first PWA website, JWT 
 - [x] Module 0: project structure
 - [x] Module 1: database schema
 - [x] Module 2: auth + roles + login/logout
-- [ ] Module 3: case intake + risk scoring
+- [x] Module 3: case intake + risk scoring
 - [ ] Module 4: allocation + routing
 - [ ] Module 5: agent screens
 - [ ] Module 6: nudges + payments
@@ -71,13 +71,16 @@ FastAPI + SQLAlchemy + SQLite (PostgreSQL-ready), mobile-first PWA website, JWT 
 - JWT revocation uses a persistent `revoked_tokens` table (`jti` UNIQUE, `expires_at`, `revoked_at`) so logout survives restarts.
 - Idle timeout (15 min) is enforced via short JWT TTL capped at `min(ACCESS_TOKEN_EXPIRE_MINUTES, IDLE_TIMEOUT_MINUTES)` and extended via `POST /auth/refresh`.
 - `SECRET_KEY` and auth settings load from `.env` via `pydantic-settings` (never hardcoded); local gitignored `.env` generated with a random 64-hex `SECRET_KEY`.
+- Module 3 schema update: `cases.channel` changed to nullable (`default=None`) so new cases stay unrouted until Module 4.
+- Module 3 scoring: rule-based `SCORING_WEIGHTS` (`rules-v1`) totaling 100 pts (DPD 35, missed EMIs 20, overdue 15, broken promises 15, days since last payment 15); scores clamp to 0-100 and append to `risk_scores` without overwriting history. Bands: `HIGH` (60+), `MEDIUM` (35-59), `LOW` (<35).
+- Module 3 intake dedup: duplicate `account_number` rows never create a second `Case`; they update the loan account, re-score the case, and increment both `updated` and `duplicates_blocked`. Audit logs record counts/IDs/scores only with no PII.
 
 ## Known issues / TODO
-- No UI, cases, scoring, allocation, nudges, or payments routes yet (scheduled for Modules 3-11).
+- No UI, channel routing/allocation, nudges, or payments routes yet (scheduled for Modules 4-11).
 - Starlette emits a deprecation warning for `httpx` in `TestClient` (`httpx2` suggested); harmless for demo.
+- Note: `sample_cases.csv` uses fixed demo dates relative to 2026-12-19 (`2026-08-21` = 120d ago for Ramesh, `2026-11-04` = 45d ago for Sneha); Module 11 will generate the 50-case dataset dynamically.
 
 ## Last session summary
-- Module 2 complete: added `config.py`, `security.py`, `audit.py`, `RevokedToken` model, `schemas/auth.py`, `routers/auth.py` (login, logout, refresh, me, `/auth/test/{agent,manager,executive}`), idempotent demo user seeder (`backend/seed/seed_users.py`), updated `.env.example`, `backend/requirements.txt`, `docs/api-endpoints.md`, `docs/architecture.md`, `CREDITS.md`, and added `backend/tests/test_auth.py`.
-- Installed package: `PyJWT 2.15.1` (user approved).
-- How to run: `python backend/seed/seed_users.py` then `uvicorn app.main:app --reload` from `backend/`.
-- Test results: `test_auth.py` 7/7 passed; `test_schema.py` 9/9 passed (updated route-introspection assertion for FastAPI 0.141 `_IncludedRouter` + Module 2 `/auth/*` routes); `seed_users.py` verified idempotent on a temp SQLite DB. Next: Module 3 (case intake + risk scoring).
+- Module 3 complete: updated `cases.channel` to nullable, added `utils/masking.py`, `services/scoring.py`, `services/intake.py`, `schemas/cases.py`, `routers/cases.py` (`POST /cases/intake`, `GET /cases`, `GET /cases/{id}`), `backend/seed/sample_cases.csv` (12 valid demo rows + 2 invalid test rows), `backend/tests/test_intake_scoring.py`, and updated `docs/api-endpoints.md`, `docs/architecture.md`, `CREDITS.md`, and `test_schema.py` route allowlist.
+- Test results (`python -m pytest backend/tests -v`): **22 passed, 1 warning in 53.30s** across Modules 1-3 (`test_schema.py` 9/9, `test_auth.py` 7/7, `test_intake_scoring.py` 6/6).
+- Next: Module 4 (allocation + routing).

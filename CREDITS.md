@@ -13,3 +13,4 @@
 - **PyJWT**: Actively maintained HS256 JWT encoding/decoding library (replaced `python-jose` in Module 2).
 - **Python stdlib `hashlib.pbkdf2_hmac` + `hmac`**: Used for salted `pbkdf2_sha256` password hashing (avoids `passlib`/`bcrypt` version conflicts).
 - **pytest** & **httpx**: Automated backend test runner and FastAPI `TestClient` transport.
+- **Python stdlib `csv`, `decimal`, `re`, `io`**: Used for strict CSV intake validation and currency parsing (zero extra dependencies).
