@@ -4,6 +4,7 @@ reference/
 
 # Frontend / Node
 node_modules/
+frontend/dist/
 
 # Python cache and virtual environments
 __pycache__/
