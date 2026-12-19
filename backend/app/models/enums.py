@@ -49,6 +49,7 @@ class ContactStatus(str, enum.Enum):
     SENT = "SENT"
     BLOCKED_QUIET_HOURS = "BLOCKED_QUIET_HOURS"
     BLOCKED_FREQUENCY_CAP = "BLOCKED_FREQUENCY_CAP"
+    SKIPPED = "SKIPPED"
     FAILED = "FAILED"
 
 
@@ -73,6 +74,34 @@ class PromiseStatus(str, enum.Enum):
     OPEN = "OPEN"
     KEPT = "KEPT"
     BROKEN = "BROKEN"
+    CANCELLED = "CANCELLED"
+
+
+class DisputeReasonCode(str, enum.Enum):
+    """Fixed reason codes allowed when an agent raises a borrower dispute."""
+
+    ALREADY_PAID = "ALREADY_PAID"
+    WRONG_AMOUNT = "WRONG_AMOUNT"
+    NOT_THE_BORROWER = "NOT_THE_BORROWER"
+    HARDSHIP = "HARDSHIP"
+    OTHER = "OTHER"
+
+
+class DisputeOutcome(str, enum.Enum):
+    """Manager resolution outcomes for a dispute (never PAID or CLOSED)."""
+
+    CONTINUE_COLLECTION = "CONTINUE_COLLECTION"
+    ADJUSTMENT_REQUIRED = "ADJUSTMENT_REQUIRED"
+    WITHDRAWN = "WITHDRAWN"
+
+
+class EscalationAction(str, enum.Enum):
+    """Manager next-action decisions when acknowledging a broken-promise escalation."""
+
+    REASSIGN = "REASSIGN"
+    RE_VISIT = "RE-VISIT"
+    DIGITAL_FOLLOWUP = "DIGITAL_FOLLOWUP"
+    LEGAL_REVIEW = "LEGAL_REVIEW"
 
 
 class DisputeStatus(str, enum.Enum):
