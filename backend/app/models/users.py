@@ -75,6 +75,7 @@ class LoanAccount(Base):
         CheckConstraint("overdue_amount >= 0", name="ck_loan_accounts_overdue_amount_nonneg"),
         CheckConstraint("missed_emis >= 0", name="ck_loan_accounts_missed_emis_nonneg"),
         CheckConstraint("dpd >= 0", name="ck_loan_accounts_dpd_nonneg"),
+        CheckConstraint("broken_promises >= 0", name="ck_loan_accounts_broken_promises_nonneg"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -85,6 +86,7 @@ class LoanAccount(Base):
     overdue_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     missed_emis: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     dpd: Mapped[int] = mapped_column(Integer, nullable=False, default=0, index=True)
+    broken_promises: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_payment_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     borrower: Mapped[Borrower] = relationship(back_populates="loan_accounts")

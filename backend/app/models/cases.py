@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
+    Text,
 )
 from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
 
@@ -68,6 +69,8 @@ class Case(Base):
         nullable=True,
         index=True,
     )
+    next_action: Mapped[str | None] = mapped_column(String(64), nullable=True, default=None)
+    next_action_note: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(
         UTCDateTime(),

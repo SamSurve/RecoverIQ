@@ -124,7 +124,7 @@ class PaymentLink(Base):
 
 
 class Promise(Base):
-    """Borrower promise-to-pay with escalation reference on broken promise."""
+    """Borrower promise-to-pay with cancellation and escalation tracking."""
 
     __tablename__ = "promises"
     __table_args__ = (
@@ -135,13 +135,17 @@ class Promise(Base):
     case_id: Mapped[int] = mapped_column(ForeignKey("cases.id"), nullable=False, index=True)
     promised_date: Mapped[date] = mapped_column(Date, nullable=False)
     promised_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[PromiseStatus] = mapped_column(
-        Enum(PromiseStatus, name="promise_status", native_enum=False, validate_strings=True),
+        Enum(PromiseStatus, name="promise_status", native_enum=False, validate_strings=True, length=16),
         nullable=False,
         default=PromiseStatus.OPEN,
     )
+    cancel_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     escalated_to: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True, default=utc_now)
+    resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
     case: Mapped[Case] = relationship(back_populates="promises")
     escalation_owner: Mapped[User | None] = relationship(foreign_keys=[escalated_to])
@@ -149,22 +153,31 @@ class Promise(Base):
 
 
 class Dispute(Base):
-    """Borrower dispute routed to an owner for resolution."""
+    """Borrower dispute routed to an owner manager for resolution."""
 
     __tablename__ = "disputes"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     case_id: Mapped[int] = mapped_column(ForeignKey("cases.id"), nullable=False, index=True)
+    reason_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[DisputeStatus] = mapped_column(
-        Enum(DisputeStatus, name="dispute_status", native_enum=False, validate_strings=True),
+        Enum(DisputeStatus, name="dispute_status", native_enum=False, validate_strings=True, length=16),
         nullable=False,
         default=DisputeStatus.OPEN,
     )
     owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    resolution_outcome: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    resolution_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    resolved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True, default=utc_now)
+    resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
     case: Mapped[Case] = relationship(back_populates="disputes")
     owner: Mapped[User | None] = relationship(foreign_keys=[owner_id])
+    creator: Mapped[User | None] = relationship(foreign_keys=[created_by])
+    resolver: Mapped[User | None] = relationship(foreign_keys=[resolved_by])
 
 
 class BorrowerNote(Base):

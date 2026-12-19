@@ -106,21 +106,49 @@ def ensure_default_config(session: Session) -> None:
 
 
 def _ensure_optional_columns(target_engine: Engine) -> None:
-    """Idempotently add nullable columns introduced after Module 1 to existing databases."""
+    """Idempotently add columns introduced after Module 1 to existing databases."""
     from sqlalchemy import inspect, text
 
+    upgrades: dict[str, list[tuple[str, str]]] = {
+        "payments": [
+            ("payment_link_id", "INTEGER REFERENCES payment_links(id)"),
+        ],
+        "loan_accounts": [
+            ("broken_promises", "INTEGER NOT NULL DEFAULT 0"),
+        ],
+        "cases": [
+            ("next_action", "VARCHAR(64)"),
+            ("next_action_note", "TEXT"),
+        ],
+        "promises": [
+            ("note", "TEXT"),
+            ("cancel_reason", "TEXT"),
+            ("created_at", "DATETIME"),
+            ("resolved_at", "DATETIME"),
+        ],
+        "disputes": [
+            ("reason_code", "VARCHAR(40)"),
+            ("created_by", "INTEGER REFERENCES users(id)"),
+            ("resolution_outcome", "VARCHAR(40)"),
+            ("resolution_note", "TEXT"),
+            ("resolved_by", "INTEGER REFERENCES users(id)"),
+            ("created_at", "DATETIME"),
+            ("resolved_at", "DATETIME"),
+        ],
+    }
+
+    is_pg = target_engine.dialect.name == "postgresql"
     inspector = inspect(target_engine)
-    if "payments" not in inspector.get_table_names():
-        return
-    cols = {col["name"] for col in inspector.get_columns("payments")}
-    if "payment_link_id" not in cols:
-        with target_engine.begin() as conn:
-            conn.execute(
-                text(
-                    "ALTER TABLE payments ADD COLUMN payment_link_id INTEGER "
-                    "REFERENCES payment_links(id)"
-                )
-            )
+    table_names = set(inspector.get_table_names())
+    for table_name, additions in upgrades.items():
+        if table_name not in table_names:
+            continue
+        existing_cols = {col["name"] for col in inspector.get_columns(table_name)}
+        for col_name, col_ddl in additions:
+            if col_name not in existing_cols:
+                ddl = col_ddl.replace("DATETIME", "TIMESTAMP WITH TIME ZONE") if is_pg else col_ddl
+                with target_engine.begin() as conn:
+                    conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {ddl}"))
 
 
 def init_db(target_engine: Engine | None = None) -> None:
