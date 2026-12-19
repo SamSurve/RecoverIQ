@@ -1,0 +1,16 @@
+"""Data masking helpers for API responses (basic masking; role-based rules in Module 9)."""
+
+from __future__ import annotations
+
+
+def mask_phone(phone: str | None) -> str:
+    """Mask a phone number to preserve only the first 2 and last 3 digits (e.g. 98XXXXX210)."""
+    if not phone:
+        return ""
+    digits = "".join(ch for ch in phone if ch.isdigit())
+    # Strip Indian country code prefix when a 12-digit +91/91 number is provided.
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    if len(digits) <= 5:
+        return "X" * len(digits)
+    return f"{digits[:2]}{'X' * (len(digits) - 5)}{digits[-3:]}"
