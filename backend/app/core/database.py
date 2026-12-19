@@ -105,12 +105,31 @@ def ensure_default_config(session: Session) -> None:
         session.commit()
 
 
+def _ensure_optional_columns(target_engine: Engine) -> None:
+    """Idempotently add nullable columns introduced after Module 1 to existing databases."""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(target_engine)
+    if "payments" not in inspector.get_table_names():
+        return
+    cols = {col["name"] for col in inspector.get_columns("payments")}
+    if "payment_link_id" not in cols:
+        with target_engine.begin() as conn:
+            conn.execute(
+                text(
+                    "ALTER TABLE payments ADD COLUMN payment_link_id INTEGER "
+                    "REFERENCES payment_links(id)"
+                )
+            )
+
+
 def init_db(target_engine: Engine | None = None) -> None:
     """Create all schema tables and ensure default configuration rows exist."""
     import app.models  # noqa: F401 - register all ORM models on Base.metadata
 
     active_engine = target_engine or engine
     Base.metadata.create_all(bind=active_engine)
+    _ensure_optional_columns(active_engine)
 
     with Session(bind=active_engine) as session:
         ensure_default_config(session)

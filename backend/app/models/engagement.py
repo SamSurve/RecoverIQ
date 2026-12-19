@@ -85,6 +85,11 @@ class Payment(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     case_id: Mapped[int] = mapped_column(ForeignKey("cases.id"), nullable=False, index=True)
+    payment_link_id: Mapped[int | None] = mapped_column(
+        ForeignKey("payment_links.id"),
+        nullable=True,
+        index=True,
+    )
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     mode: Mapped[PaymentMode] = mapped_column(
         Enum(PaymentMode, name="payment_mode", native_enum=False, validate_strings=True),
@@ -100,6 +105,7 @@ class Payment(Base):
     confirmed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
     case: Mapped[Case] = relationship(back_populates="payments")
+    payment_link: Mapped[PaymentLink | None] = relationship(back_populates="payments")
 
 
 class PaymentLink(Base):
@@ -114,6 +120,7 @@ class PaymentLink(Base):
     used_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
     case: Mapped[Case] = relationship(back_populates="payment_links")
+    payments: Mapped[list[Payment]] = relationship(back_populates="payment_link")
 
 
 class Promise(Base):

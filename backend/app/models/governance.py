@@ -13,7 +13,10 @@ from app.core.database import Base, UTCDateTime, utc_now
 DEFAULT_CONFIG_SETTINGS: dict[str, str] = {
     "quiet_hours_start": "20:00",
     "quiet_hours_end": "08:00",
+    "timezone": "Asia/Kolkata",
     "max_contacts_per_week": "3",
+    "nudge_channels_order": "WHATSAPP,SMS,EMAIL",
+    "payment_link_ttl_hours": "72",
     "default_missed_emis": "3",
     "field_score_threshold": "50",
     "max_cases_per_agent": "25",
