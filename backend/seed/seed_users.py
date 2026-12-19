@@ -1,4 +1,4 @@
-"""Idempotent DEMO-ONLY seed script creating RecoverIQ's 5 demo staff users."""
+"""Idempotent DEMO-ONLY seed script creating RecoverIQ's 6 demo staff users."""
 
 from __future__ import annotations
 
@@ -33,14 +33,14 @@ DEMO_USERS = [
         "full_name": "L1 Manager Demo",
         "role": UserRole.L1_MANAGER,
         "manager_username": "exec",
-        "pin_codes": ["411030", "411001", "422001"],
+        "pin_codes": ["411030", "411001", "422001", "400001", "400050", "400068", "440001", "440010"],
     },
     {
         "username": "l2manager",
         "full_name": "L2 Manager Demo",
         "role": UserRole.L2_MANAGER,
         "manager_username": "l1manager",
-        "pin_codes": ["411030", "411001", "422001"],
+        "pin_codes": ["411030", "411001", "422001", "400001", "400050", "400068", "440001", "440010"],
     },
     {
         "username": "agent1",
@@ -56,11 +56,18 @@ DEMO_USERS = [
         "manager_username": "l2manager",
         "pin_codes": ["422001"],
     },
+    {
+        "username": "agent3",
+        "full_name": "Agent Three Demo",
+        "role": UserRole.AGENT,
+        "manager_username": "l2manager",
+        "pin_codes": ["400001", "400050", "400068", "440001", "440010"],
+    },
 ]
 
 
 def seed_users(session: Session, password: str | None = None) -> dict[str, str]:
-    """Create or verify the 5 DEMO-ONLY staff users without duplicating records."""
+    """Create or verify the 6 DEMO-ONLY staff users without duplicating records."""
     effective_password = password if password is not None else DEMO_SEED_PASSWORD
     results: dict[str, str] = {}
     users_by_name: dict[str, User] = {

@@ -96,12 +96,12 @@ def test_settings_rejects_short_or_blank_secret() -> None:
 
 
 def test_seed_users_is_idempotent_and_uses_pbkdf2(db_session_factory) -> None:
-    """Running seed_users twice creates exactly 5 users with PBKDF2-SHA256 hashes."""
+    """Running seed_users twice creates exactly 6 users with PBKDF2-SHA256 hashes."""
     with db_session_factory() as session:
         second = seed_users(session, password=TEST_PASSWORD)
         assert all(status == "existing" for status in second.values())
         users = session.query(User).all()
-        assert len(users) == 5
+        assert len(users) == 6
         for user in users:
             assert user.password_hash.startswith("pbkdf2_sha256$")
             assert verify_password(TEST_PASSWORD, user.password_hash)
@@ -214,23 +214,23 @@ def test_role_guards_hierarchy_and_team_tree(client: TestClient, db_session_fact
     assert client.get("/auth/test/manager", headers=_auth_headers(tokens["agent1"])).status_code == 403
     assert client.get("/auth/test/executive", headers=_auth_headers(tokens["agent1"])).status_code == 403
 
-    # L2 Manager: /agent & /manager ok (sees self + 2 agents = 3), /executive forbidden.
+    # L2 Manager: /agent & /manager ok (sees self + 3 agents = 4), /executive forbidden.
     l2_mgr = client.get("/auth/test/manager", headers=_auth_headers(tokens["l2manager"]))
     assert l2_mgr.status_code == 200
-    assert l2_mgr.json()["visible_user_count"] == 3
+    assert l2_mgr.json()["visible_user_count"] == 4
     assert client.get("/auth/test/executive", headers=_auth_headers(tokens["l2manager"])).status_code == 403
 
-    # L1 Manager: /agent & /manager ok (sees self + l2 + 2 agents = 4), /executive forbidden.
+    # L1 Manager: /agent & /manager ok (sees self + l2 + 3 agents = 5), /executive forbidden.
     l1_mgr = client.get("/auth/test/manager", headers=_auth_headers(tokens["l1manager"]))
     assert l1_mgr.status_code == 200
-    assert l1_mgr.json()["visible_user_count"] == 4
+    assert l1_mgr.json()["visible_user_count"] == 5
     assert client.get("/auth/test/executive", headers=_auth_headers(tokens["l1manager"])).status_code == 403
 
-    # Executive: can call everything and sees all 5 users.
+    # Executive: can call everything and sees all 6 users.
     for path in ("/auth/test/agent", "/auth/test/manager", "/auth/test/executive"):
         resp = client.get(path, headers=_auth_headers(tokens["exec"]))
         assert resp.status_code == 200
-        assert resp.json()["visible_user_count"] == 5
+        assert resp.json()["visible_user_count"] == 6
 
     # Hierarchy helper ordering
     assert has_role_or_higher(UserRole.EXECUTIVE, UserRole.L1_MANAGER)
@@ -245,7 +245,7 @@ def test_role_guards_hierarchy_and_team_tree(client: TestClient, db_session_fact
         l1.manager_id = l2.id
         session.commit()
         visible = get_visible_user_ids(session, l1)
-        assert len(visible) == 4
+        assert len(visible) == 5
 
 
 def test_audit_chain_events_no_secrets_and_tamper_detection(
