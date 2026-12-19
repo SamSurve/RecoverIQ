@@ -153,3 +153,27 @@ Use this walkthrough to run the entire manager workflow in the browser at `http:
    - Confirm Ramesh's row shows the broken promise date, reason, score change (for example, `92 to 99`), escalated owner, and age.
    - Click **Acknowledge**, choose `RE-VISIT`, enter a short note (for example, `Senior agent follow-up within 48 hours`), and click **Confirm acknowledgement**.
    - Verify the row immediately updates to show who acknowledged and when, and that the case status is NOT marked `Paid` or `Closed`.
+
+---
+
+## Live map and dashboards
+
+1. *(Optional, to populate all three demo agents immediately)* Run the DEMO-ONLY seed script (refuses to run in production):
+   ```powershell
+   python backend/seed/demo_activity.py
+   ```
+   To remove seeded demo shifts and pings later:
+   ```powershell
+   python backend/seed/demo_activity.py --cleanup
+   ```
+2. **Window 1 — Agent mobile (390px):**
+   - Open `http://localhost:5173/login`, resize DevTools to `390px`, and sign in as `agent1`.
+   - Confirm **Shift off** shows `"Location is never tracked when your shift is off."`.
+   - Tap **Start shift** and allow browser location access. Confirm the persistent line `"Location sharing is ON while your shift is active."` appears.
+   - Tap **My progress** in the bottom navigation to inspect `agent1`'s own today/week stats and rank text (`No ranking yet` if idle, or `#N of M` with no other agent's name or amount).
+3. **Window 2 — Manager laptop (1280px):**
+   - Open `http://localhost:5173/login` in a second/private window and sign in as `l2manager` (or `l1manager` / `exec` to also inspect Team comparison and Portfolio by city).
+   - You land on **Overview** (`/overview`): review real KPIs (only `CONFIRMED` payments count), expand **Illustrative assumptions: view formula** under **Cost per recovery**, and check the plain SVG DPD ageing chart + data table fallback, status breakdown, channel split, and masked recent activity feed.
+   - Open **Live map** (`/map`): watch `Agent One Demo` appear with a green **Live** marker (and `Agent Three Demo` as **Stale** if `demo_activity.py` ran). Click an agent in the side list to focus the map, toggle **Agents**/**Cases** layers, and open **Agent trail** to view the chronological timeline + map polyline (audited as `LOCATION_VIEWED` without coordinates).
+   - Open **Agents** (`/agents`): review the real leaderboard (`"Ranked by confirmed collections. Idle agents show zero."`) and sort by different columns.
+4. **Cleanup:** Tap **End shift** in Window 1 to immediately stop location sharing.

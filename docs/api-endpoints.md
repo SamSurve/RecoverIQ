@@ -177,3 +177,40 @@ Configuration defaults in `config_settings`: `promise_max_days=14`, `promise_gra
 ### Audit Events Logged (Module 8A, Hash-Chained, No PII)
 - `CONFIG_CHANGED` (`key`, `old_value`, `new_value`)
 - `DEFAULTS_RECLASSIFIED` (`threshold`, `evaluated`, `changed`, `marked_default`, `cleared_default`)
+
+---
+
+## Module 8B: Live Shift Location, Dashboard Metrics & Agent Progress
+
+> **Privacy & Honesty Invariants:** Location pings are accepted ONLY while an agent has an active shift (`ended_at IS NULL`). Audit rows never contain coordinates. Dashboards expose zero phone, email, street address, or account numbers, and count only `CONFIRMED` payments as collected.
+
+### Shift & Location Endpoints
+| Method | Path | Auth / Roles | Description |
+|--------|------|--------------|-------------|
+| `GET` | `/agent/shift/active` | `AGENT` only | Returns `{active, shift}` for restoring active shift state on reload. |
+| `POST` | `/agent/shift/start` | `AGENT` only | Idempotently starts a shift (`created=false` if already active). Audited as `SHIFT_STARTED` (no coords). |
+| `POST` | `/agent/shift/end` | `AGENT` only | Ends the active shift (`409` if none). Audited as `SHIFT_ENDED` (no coords). |
+| `POST` | `/agent/location` | `AGENT` only | Body `{latitude, longitude, accuracy_m?}`. Returns `409` without an active shift. Rate-limited to 1 stored ping per 15s per agent (extra pings return `200` with `stored=false`). Stores server UTC `recorded_at`. |
+| `GET` | `/manager/live-locations` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` (`AGENT` -> `403`) | Scoped via `get_visible_user_ids`. Returns active-shift agents and their latest ping only (no history). Pings older than 10 minutes return `state: "STALE"` (`last seen N min ago`). |
+| `GET` | `/manager/agents/{id}/trail?date=YYYY-MM-DD` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` (`AGENT` -> `403`) | That local day's visits (with outcome, no borrower PII) and pings for one agent in scope (`404` outside scope). Audited as `LOCATION_VIEWED` (counts/date only, no coords). |
+
+Retention: `config_settings.location_retention_days` (default `7`) drives `cleanup_old_locations()`, invoked inside the periodic lifespan task in `main.py` (logs `LOCATIONS_PRUNED` when rows are removed).
+
+### Dashboard & Agent Progress Endpoints
+| Method | Path | Auth / Roles | Description |
+|--------|------|--------------|-------------|
+| `GET` | `/dashboard/summary?from=&to=` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` (`AGENT` -> `403`) | Filters cohort cases by `cases.created_at` date in configured timezone. Returns `total_cases`, `open_cases`, `total_overdue_amount` (intake overdue), `confirmed_collected_amount` (`CONFIRMED` payments only), `collection_rate` = `SUM(CONFIRMED payments) / SUM(intake overdue_amount) * 100` (`null` if overdue is 0), `cases_by_status`, `cases_by_channel`, `open_promises`, `broken_promises`, `open_disputes`. |
+| `GET` | `/dashboard/ageing` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` (`AGENT` -> `403`) | Count and overdue amount per configured DPD bucket (`dpd_buckets`), including zero-count buckets. |
+| `GET` | `/dashboard/cost-per-recovery` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` (`AGENT` -> `403`) | `(visits * cost_per_visit + nudges_sent * cost_per_nudge + calls * cost_per_call) / confirmed_collected`. Unit costs (`250`, `2`, `15`) are clearly labelled `ILLUSTRATIVE ASSUMPTIONS` and editable via `PUT /config/settings`. Returns `null` + `reason` when nothing is collected yet. |
+| `GET` | `/dashboard/agents?sort_by=&sort_dir=` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` (`AGENT` -> `403`) | REAL leaderboard of visible agents (idle agents show zeros): `open_cases`, `visits`, `calls`, `confirmed_collected`, `allocated_overdue`, `promises_kept`, `promises_broken`, `recovery_ratio`. |
+| `GET` | `/dashboard/activity?limit=25` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` (`AGENT` -> `403`) | Newest-first recent events (`VISIT`, `PAYMENT_CONFIRMED`, `PROMISE_BROKEN`, `ESCALATION`, `DISPUTE_RAISED`) with `borrower_first_name` and `case_reference` (`CASE-xxxx`) only. |
+| `GET` | `/dashboard/map-cases` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` (`AGENT` -> `403`) | Cases in scope with approximate centre `(lat, lng)` from `backend/seed/pincode_coords.csv` (`is_approximate: true`), risk band, status, and `unmapped_count`. |
+| `GET` | `/dashboard/portfolio` | `L1_MANAGER`, `EXECUTIVE` only (`L2_MANAGER`/`AGENT` -> `403`) | Aggregated totals `by_city` and `by_team` (L2 manager subtrees plus Digital/Unassigned pool). |
+| `GET` | `/agent/progress` | `AGENT` only | Self-only `open_cases`, visits/calls today and this week, confirmed collected (week & total), promises kept/broken, and real leaderboard `rank` / `total_agents` (`"No ranking yet"` when idle). Never returns other agents' names or amounts. |
+
+### Adding Pin-Code Coordinates (`backend/seed/pincode_coords.csv`)
+Cases never call external geocoding APIs or expose street-level coordinates. To map additional pin codes, append rows to `backend/seed/pincode_coords.csv` with columns `pin_code,city,state,lat,lng,note` using approximate postal-area centres (labelled `ILLUSTRATIVE`); `load_pincode_coords()` reloads automatically when the file mtime changes.
+
+### Audit Events Logged (Module 8B, Hash-Chained, No Coordinates)
+- `SHIFT_STARTED`, `SHIFT_ENDED`, `LOCATION_VIEWED`, `LOCATIONS_PRUNED`
+- `CONFIG_CHANGED` (now also covers `cost_per_visit`, `cost_per_nudge`, `cost_per_call`)

@@ -101,6 +101,13 @@ sequenceDiagram
 - **Manager shell & masking:** `ManagerLayout.jsx` replaces `ComingSoonPage.jsx` with a 1280px-first sidebar + top bar shell (compact at 1024px), `IdleWarningModal.jsx` (1-minute warning with "Stay signed in" backed by `AuthContext.jsx`), `ApiErrorState.jsx` with Retry, `ModalDialog.jsx`, and defensive UI masking helpers (`frontend/src/utils/masking.js`) so no full phone, email, street address, or account number renders anywhere in the manager UI.
 - **Manager screens:** `CasesPage.jsx` + `CaseDrawer.jsx`, `IntakePage.jsx` (drag-and-drop CSV, `auto_route`, skipped-row CSV download), `AllocationPage.jsx` + `ReassignDialog.jsx` + `AllocationHistoryDialog.jsx` (confirmation + double-submit guard, dev-only `at` override stripped from production builds), `EscalationsPage.jsx`, `DisputesPage.jsx` (explicit non-Paid reminder), and `SettingsPage.jsx` (grouped inline validation, L2 read-only mode, `Reclassify defaults` confirmation). Styled with Cobalt daylight OKLCH tokens in `frontend/src/styles/manager.css` (zero new packages).
 
+### Module 8B: Overview Dashboards, Live Shift Tracking, Field Map & Agent Progress
+- **Schema & config:** Added `agent_shifts` and `agent_locations` (`backend/app/models/tracking.py`, exported via `models/__init__.py`, created idempotently by `init_db()`). Added `location_retention_days=7` and illustrative cost defaults (`cost_per_visit=250`, `cost_per_nudge=2`, `cost_per_call=15`) to `DEFAULT_CONFIG_SETTINGS` and `config.py` whitelist. Added `backend/seed/pincode_coords.csv` (illustrative pin-code centres; no external geocoding).
+- **Live location service (`services/location.py`, `routers/location.py`):** Shift-gated GPS ingestion (`409` off-shift, 15s rate limit returning `stored=false`, server UTC timestamps), `LIVE` vs `STALE` (>10 min) team-scoped feed, single-day trail (`404` out of scope, `LOCATION_VIEWED` audit), and `cleanup_old_locations()` invoked by the periodic lifespan loop in `main.py`. Zero coordinates stored in `audit_logs`.
+- **Metrics & progress service (`services/metrics.py`, `routers/dashboard.py`):** Real SQL aggregations strictly counting `CONFIRMED` payments for `/dashboard/summary`, `/dashboard/ageing`, `/dashboard/cost-per-recovery` (returns formula + inputs, `null` when nothing collected), `/dashboard/agents` (real leaderboard incl. zero-activity agents), `/dashboard/activity` (first name + `CASE-xxxx`), `/dashboard/map-cases` (pin-code lookup only), `/dashboard/portfolio` (`L1_MANAGER`/`EXECUTIVE`), and `/agent/progress` (self-only stats + rank/total).
+- **Frontend (`leaflet` only, plain SVG charts):** Added `Charts.jsx` (plain SVG ageing chart with data table fallback + breakdown bars), `LeafletMap.jsx` (plain Leaflet wrapper with OpenStreetMap attribution, `tileerror` notice, shape+text pins, no `react-leaflet`), `OverviewPage.jsx` (new manager landing route `/overview`), `LiveMapPage.jsx` (`/map`, 15s auto-refresh + pause, no history), `AgentTrailPage.jsx` (`/map/trail`), `AgentsPage.jsx` (`/agents`), `useShiftLocation.js` (30s visibility-gated sender stopping on End shift/hidden tab/logout/idle logout), `AgentHomePage.jsx` shift bar, and `AgentProgressPage.jsx` (`/agent/progress`) in the 3-column bottom nav.
+- **Demo seed:** `backend/seed/demo_activity.py` (refuses production, supports `--cleanup`) populates shifts and illustrative pings near assigned pin codes for `agent1`–`agent3`.
+
 ### Promise Lifecycle
 
 ```mermaid
@@ -114,7 +121,7 @@ stateDiagram-v2
     CANCELLED --> [*]
 ```
 
-### Tables (16)
+### Tables (18)
 
 | # | Table | Key Columns & Constraints |
 |---|-------|---------------------------|
@@ -134,6 +141,8 @@ stateDiagram-v2
 | 14 | `audit_logs` | `id`, `actor_id` (FK), `actor_role`, `action`, `entity_type`, `entity_id`, `details` (JSON), `created_at`, `prev_hash`, `hash` (UNIQUE) |
 | 15 | `config_settings` | `id`, `key` (UNIQUE), `value` (defaults: `quiet_hours_start=20:00`, `quiet_hours_end=08:00`, `timezone=Asia/Kolkata`, `max_contacts_per_week=3`, `nudge_channels_order=WHATSAPP,SMS,EMAIL`, `payment_link_ttl_hours=72`, `default_missed_emis=3`, `field_score_threshold=50`, `max_cases_per_agent=25`, `dpd_buckets=1-30,31-60,61-90,90+`, `promise_max_days=14`, `promise_grace_hours=24`, `promise_check_minutes=15`) |
 | 16 | `revoked_tokens` | `id`, `jti` (UNIQUE), `expires_at` (UTC), `revoked_at` (UTC) (added in Module 2 for logout revocation) |
+| 17 | `agent_shifts` | `id`, `agent_id` (FK, INDEX), `started_at` (UTC), `ended_at` (UTC, nullable — active when NULL) |
+| 18 | `agent_locations` | `id`, `agent_id` (FK, INDEX), `shift_id` (FK, INDEX), `latitude` (-90..90), `longitude` (-180..180), `accuracy_m` (>=0), `recorded_at` (UTC, INDEX, 7-day retention) |
 
 ### Enforced Schema & Domain Rules
 - **Uniqueness:** `cases.account_id`, `payments.idempotency_key`, `payment_links.token`, `loan_accounts.account_number`, `users.username`, `audit_logs.hash`, `config_settings.key`.
