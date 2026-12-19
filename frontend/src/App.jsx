@@ -4,13 +4,18 @@ import { ManagerLayout } from './components/ManagerLayout';
 import { RouteGuard } from './components/RouteGuard';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AgentHomePage } from './pages/AgentHomePage';
+import { AgentProgressPage } from './pages/AgentProgressPage';
 import { CaseDetailPage } from './pages/CaseDetailPage';
 import { LoginPage } from './pages/LoginPage';
+import { AgentsPage } from './pages/manager/AgentsPage';
+import { AgentTrailPage } from './pages/manager/AgentTrailPage';
 import { AllocationPage } from './pages/manager/AllocationPage';
 import { CasesPage } from './pages/manager/CasesPage';
 import { DisputesPage } from './pages/manager/DisputesPage';
 import { EscalationsPage } from './pages/manager/EscalationsPage';
 import { IntakePage } from './pages/manager/IntakePage';
+import { LiveMapPage } from './pages/manager/LiveMapPage';
+import { OverviewPage } from './pages/manager/OverviewPage';
 import { SettingsPage } from './pages/manager/SettingsPage';
 import { PayPage } from './pages/PayPage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -71,6 +76,16 @@ export function App() {
             }
           />
           <Route
+            path="/agent/progress"
+            element={
+              <RouteGuard allowedRoles={['AGENT']}>
+                <AgentLayout>
+                  <AgentProgressPage />
+                </AgentLayout>
+              </RouteGuard>
+            }
+          />
+          <Route
             path="/agent/profile"
             element={
               <RouteGuard allowedRoles={['AGENT']}>
@@ -81,7 +96,11 @@ export function App() {
             }
           />
 
+          <Route path="/overview" element={<ManagerPage><OverviewPage /></ManagerPage>} />
+          <Route path="/map" element={<ManagerPage><LiveMapPage /></ManagerPage>} />
+          <Route path="/map/trail" element={<ManagerPage><AgentTrailPage /></ManagerPage>} />
           <Route path="/cases" element={<ManagerPage><CasesPage /></ManagerPage>} />
+          <Route path="/agents" element={<ManagerPage><AgentsPage /></ManagerPage>} />
           <Route path="/intake" element={<ManagerPage><IntakePage /></ManagerPage>} />
           <Route path="/allocation" element={<ManagerPage><AllocationPage /></ManagerPage>} />
           <Route path="/escalations" element={<ManagerPage><EscalationsPage /></ManagerPage>} />
@@ -92,7 +111,7 @@ export function App() {
             path="/dashboard"
             element={
               <RouteGuard allowedRoles={MANAGER_ROLES}>
-                <Navigate to="/cases" replace />
+                <Navigate to="/overview" replace />
               </RouteGuard>
             }
           />

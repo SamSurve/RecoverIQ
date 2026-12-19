@@ -1,6 +1,6 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { ListIcon, UserIcon } from './Icons';
+import { ListIcon, TrendingUpIcon, UserIcon } from './Icons';
 
 export function AgentLayout({ children }) {
   const { logout } = useAuth();
@@ -31,6 +31,10 @@ export function AgentLayout({ children }) {
         <NavLink to="/agent" end className="bottom-nav__link">
           <ListIcon />
           <span>Worklist</span>
+        </NavLink>
+        <NavLink to="/agent/progress" className="bottom-nav__link">
+          <TrendingUpIcon />
+          <span>My progress</span>
         </NavLink>
         <NavLink to="/agent/profile" className="bottom-nav__link">
           <UserIcon />

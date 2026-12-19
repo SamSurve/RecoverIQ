@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { agentApi } from '../api/client';
-import { AlertIcon, RefreshIcon } from '../components/Icons';
+import { AlertIcon, MapPinIcon, RefreshIcon } from '../components/Icons';
 import { RiskBadge } from '../components/RiskBadge';
 import { EscalationChip, StatusChip } from '../components/StatusChip';
 import { useAuth } from '../context/AuthContext';
-import { formatInr } from '../utils/format';
+import { useShiftLocation } from '../hooks/useShiftLocation';
+import { formatDateTime, formatInr } from '../utils/format';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All statuses' },
@@ -25,6 +26,17 @@ const BAND_OPTIONS = [
 export function AgentHomePage() {
   const { token, user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
+  const {
+    isShiftActive,
+    loadingShift,
+    toggling,
+    gpsError,
+    shiftError,
+    lastPingAt,
+    startShift,
+    endShift,
+    retryPing,
+  } = useShiftLocation(token);
 
   const statusFilter = searchParams.get('status') || '';
   const bandFilter = searchParams.get('risk_band') || '';
@@ -100,6 +112,55 @@ export function AgentHomePage() {
           <RefreshIcon size={16} />
           <span>{refreshing ? 'Refreshing…' : 'Refresh'}</span>
         </button>
+      </section>
+
+      <section className="shift-bar" aria-label="Shift and location sharing">
+        <div className="shift-bar__head">
+          <div>
+            <p className="shift-bar__title">
+              {isShiftActive ? 'Shift active' : 'Shift off'}
+            </p>
+            {isShiftActive ? (
+              <p className="shift-bar__sub">
+                Location sharing is ON while your shift is active.
+                {lastPingAt ? ` Last update: ${formatDateTime(lastPingAt)}.` : ''}
+              </p>
+            ) : (
+              <p className="shift-bar__sub">
+                Location is never tracked when your shift is off.
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            className={`btn ${isShiftActive ? 'btn--danger' : ''}`}
+            disabled={loadingShift || toggling}
+            aria-busy={toggling}
+            onClick={isShiftActive ? endShift : startShift}
+          >
+            <MapPinIcon size={16} />
+            <span>{isShiftActive ? 'End shift' : 'Start shift'}</span>
+          </button>
+        </div>
+
+        {shiftError && (
+          <div className="notice notice--error" role="alert">
+            <span className="notice__icon"><AlertIcon size={16} /></span>
+            <span>{shiftError}</span>
+          </div>
+        )}
+
+        {isShiftActive && gpsError && (
+          <div className="notice notice--warning" role="alert">
+            <span className="notice__icon"><AlertIcon size={16} /></span>
+            <div className="form-stack">
+              <span>{gpsError}</span>
+              <button type="button" className="btn btn--quiet" onClick={retryPing}>
+                Retry
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="summary-strip" aria-label="Today summary">
