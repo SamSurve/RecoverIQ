@@ -18,11 +18,14 @@ from app.routers import (
     auth,
     cases,
     config,
+    dashboard,
     disputes,
+    location,
     nudges,
     payments,
     promises,
 )
+from app.services.location import cleanup_old_locations
 from app.services.promises import (
     DEFAULT_PROMISE_CHECK_MINUTES,
     check_promises,
@@ -56,6 +59,9 @@ def _run_periodic_promise_check() -> None:
                 summary["broken"],
                 summary["still_open"],
             )
+        pruned = cleanup_old_locations(db, now=utc_now())
+        if pruned:
+            logger.info("Periodic location retention pruned %s row(s).", pruned)
     except Exception:
         db.rollback()
         logger.exception("Periodic promise check failed.")
@@ -113,6 +119,8 @@ app.include_router(auth.router)
 app.include_router(cases.router)
 app.include_router(allocation.router)
 app.include_router(config.router)
+app.include_router(dashboard.router)
+app.include_router(location.router)
 app.include_router(agent_actions.router)
 app.include_router(nudges.router)
 app.include_router(payments.router)
