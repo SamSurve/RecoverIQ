@@ -34,8 +34,8 @@ All `/cases` endpoints require a valid Bearer JWT. Phones are masked (`98XXXXX21
 | Method | Path | Auth / Roles | Description |
 |--------|------|--------------|-------------|
 | `POST` | `/cases/intake` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` | Upload a `.csv` file (`multipart/form-data`, field `file`). Optional query flag `auto_route=true` runs routing and allocation immediately after intake. Validates each row (skips bad rows with row number and reason), upserts borrower (`phone + full_name`) and loan account (`account_number`), enforces one case per account (updates + re-scores existing accounts, counting `duplicates_blocked`), sets `is_default` from `config_settings.default_missed_emis`, and appends a `risk_scores` history row (`model_version="rules-v1"`). Returns `{created, updated, skipped, duplicates_blocked, allocation}`. |
-| `GET` | `/cases` | Any authenticated | Ranked case queue sorted by `risk_score DESC` (`NULLS LAST`). Query filters: `status`, `min_score` (`0-100`), `pin_code`, `is_default`, `page` (`>=1`), `page_size` (`1-100`). Visibility: `AGENT` sees own assigned cases only; `L2_MANAGER`/`L1_MANAGER` see team tree + unassigned cases; `EXECUTIVE` sees all. |
-| `GET` | `/cases/{id}` | Any authenticated (same visibility guard) | Case detail including masked borrower profile, loan account metrics, latest risk score + reasons, and append-only `score_history`. Returns `404` if missing, `403` if outside caller visibility. |
+| `GET` | `/cases` | Any authenticated | Ranked case queue sorted by `risk_score DESC` (`NULLS LAST`), tie-broken by `dpd DESC`, `overdue_amount DESC`, `id ASC`. Query filters: `status`, `min_score` (`0-100`), `pin_code`, `is_default`, `page` (`>=1`), `page_size` (`1-100`). Visibility: `AGENT` sees own assigned cases only; `L2_MANAGER`/`L1_MANAGER` see team tree + unassigned cases; `EXECUTIVE` sees all. |
+| `GET` | `/cases/{id}` | Any authenticated (same visibility guard) | Case detail including masked borrower profile (`AGENT` receives masked `email` as `a*****@domain` and `address` as city + pin code only; managers keep fuller view until Module 9), loan account metrics, computed `amount_paid` / `amount_due` / `payment_summary`, latest risk score + reasons, and append-only `score_history`. Returns `404` if missing, `403` if outside caller visibility. |
 
 ### CSV Columns (`backend/seed/sample_cases.csv` — Demo Data)
 `account_number, full_name, phone, email, address, city, state, pin_code, preferred_language, loan_amount, emi_amount, overdue_amount, missed_emis, dpd, last_payment_date, broken_promises`
@@ -85,3 +85,39 @@ Backend CORS reads comma-separated `CORS_ORIGINS` from `.env` (default: `http://
 ### Audit Events Logged (Module 5, No PII or Notes Text)
 - `VISIT_CHECKIN` (`visit_id`, `outcome`, `has_gps`, `status_before`, `status_after`)
 - `CALL_LOGGED` (`contact_id`, `channel`, `outcome`)
+
+---
+
+## Module 6: Digital Nudges & Payments (MOCK Providers)
+
+All outbound channels (`WHATSAPP`, `SMS`, `EMAIL`) and payment gateways are **MOCK** implementations clearly labelled `is_mock: true`. Rules (`quiet_hours_start=20:00`, `quiet_hours_end=08:00`, `timezone=Asia/Kolkata`, `max_contacts_per_week=3`, `nudge_channels_order=WHATSAPP,SMS,EMAIL`, `payment_link_ttl_hours=72`) load from `config_settings`.
+
+### Nudges & Contact History
+| Method | Path | Auth / Roles | Description |
+|--------|------|--------------|-------------|
+| `POST` | `/cases/{id}/nudges` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` (case visibility) | Body `{channel?, at?}`. Evaluates eligibility (`PAID`/`CLOSED`/no phone skipped), quiet hours in configured timezone (`BLOCKED_QUIET_HOURS`), and 7-day `SENT` cap (`BLOCKED_FREQUENCY_CAP`). Creates a one-time payment link on `SENT` only. `at` override returns `403` when `ENVIRONMENT=production`. |
+| `POST` | `/nudges/run` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` | Body `{channel?, at?}`. Evaluates and nudges every open `DIGITAL` case in the caller's visible scope. Returns `{evaluated, sent, blocked_quiet_hours, blocked_frequency_cap, skipped, results}`. |
+| `GET` | `/cases/{id}/contact-attempts` | Any authenticated (case visibility) | Lists contact attempts newest-first with readable `reason` (including blocked quiet-hours and frequency-cap messages). Raw `/pay/{token}` URLs are redacted to `/pay/[REDACTED]` for `AGENT`. |
+
+### Public Borrower Payment Links (No Login)
+| Method | Path | Auth / Roles | Description |
+|--------|------|--------------|-------------|
+| `GET` | `/pay/{token}` | Public | Returns `{first_name, amount_due, original_amount, amount_paid, status, payment_summary, expires_at, is_mock, demo_label}` only. No phone, email, address, or account number. Unknown, expired, used, or settled tokens all return the same generic `404` (`"Link not valid."`). |
+| `POST` | `/pay/{token}/initiate` | Public | Optional body `{amount?}` (defaults to full `amount_due`; must be `> 0` and `<= amount_due`) and optional `Idempotency-Key` header. Creates/returns an `INITIATED` payment (`mode=LINK`) and mock `gateway_reference`. |
+| `GET` | `/pay/{token}/payments/{payment_id}` | Public | Minimal confirmation polling snapshot for a payment initiated via `{token}` (no PII). |
+| `GET` | `/pay/{token}/receipt` | Public | Returns the `MOCK RECEIPT` (receipt number, `masked_account` as `XXXX-1234`, amount, timestamp, case status) only after a payment for `{token}` is `CONFIRMED`. |
+
+### On-Spot Payments, Mock Gateway, Webhook & Receipts
+| Method | Path | Auth / Roles | Description |
+|--------|------|--------------|-------------|
+| `POST` | `/cases/{id}/payments` | `AGENT` only (own assigned case) | Body `{amount}` and **required** `Idempotency-Key` header (`400` if missing). Creates/returns an `INITIATED` payment (`mode=ON_SPOT`). Returns `403` for other agents/managers, `409` if key reused on another case. |
+| `GET` | `/cases/{id}/payments` | Any authenticated (case visibility) | Returns `{case_id, amount_paid, amount_due, payment_summary, items}` for the case. |
+| `GET` | `/payments/{id}` | Manager in scope or assigned `AGENT` | Status snapshot used for polling until `CONFIRMED` or `FAILED`. |
+| `GET` | `/payments/{id}/receipt` | Manager in scope or assigned `AGENT` | Returns `MOCK RECEIPT` with masked account (`XXXX-1234`) after `CONFIRMED` (`409` before confirmation). |
+| `POST` | `/mock-gateway/pay` | Public (**disabled in production** -> `404`) | Body `{gateway_reference, outcome: SUCCESS\|FAILED, amount?}`. Signs JSON with HMAC-SHA256 (`GATEWAY_WEBHOOK_SECRET`) and dispatches a real ASGI `POST /webhooks/gateway`. |
+| `POST` | `/webhooks/gateway` | Signed webhook (`X-Gateway-Signature`) | Verifies HMAC-SHA256 via `hmac.compare_digest` (`401` if missing/invalid). Inside one DB transaction: ignores duplicate `CONFIRMED` events (`200`), rejects amount mismatches (`400`), sets `FAILED` without altering case, or sets `CONFIRMED` + flushes before calling `mark_case_paid_or_closed()` (full payment marks case `PAID` and open links `used_at`; partial payment keeps case open and link usable). Logs a mock receipt `ContactAttempt`. |
+
+### Audit Events Logged (Module 6, Hash-Chained, No PII / No Raw Tokens)
+- `NUDGE_SENT`, `NUDGE_BLOCKED`
+- `PAYMENT_LINK_CREATED`, `PAYMENT_INITIATED`, `PAYMENT_CONFIRMED`, `PAYMENT_FAILED`
+- `WEBHOOK_REJECTED`, `DUPLICATE_WEBHOOK_IGNORED`, `RECEIPT_ISSUED`

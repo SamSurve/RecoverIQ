@@ -53,7 +53,7 @@ FastAPI + SQLAlchemy + SQLite (PostgreSQL-ready), mobile-first PWA website, JWT 
 - [x] Module 4: allocation + routing
 - [x] Module 5: agent screens
 - [ ] Module 5B: offline sync
-- [ ] Module 6: nudges + payments
+- [x] Module 6: nudges + payments
 - [ ] Module 7: promise-to-pay + escalation
 - [ ] Module 8: dashboards
 - [ ] Module 9: audit + security + masking
@@ -82,15 +82,20 @@ FastAPI + SQLAlchemy + SQLite (PostgreSQL-ready), mobile-first PWA website, JWT 
 - Module 5 backend & CORS: added `CORS_ORIGINS` (default `http://localhost:5173,http://127.0.0.1:5173`), `POST /cases/{id}/visits` (GPS -90..90 / -180..180, server UTC, moves `ASSIGNED` -> `IN_PROGRESS` on first visit), `POST /cases/{id}/calls` (`ContactAttempt` with `channel=CALL`), `GET /cases/{id}/timeline` (chronological merge of scores, allocations, visits, calls), and `GET /agent/summary`. Audited `VISIT_CHECKIN` and `CALL_LOGGED` with no PII or freeform notes.
 - Module 5 frontend stack: installed Node.js LTS (`v26.15.1`) and minimal packages (`react`, `react-dom`, `react-router-dom`, `vite`, `@vitejs/plugin-react`, `vitest`, `@testing-library/react`, `@testing-library/jest-dom`, `jsdom`) with zero vulnerabilities. Chose plain CSS with OKLCH tokens (Cobalt daylight adaptation from `reference/skills/hallmark/hallmark-main`) instead of Tailwind for direct Hallmark token-stamp compliance and zero extra styling deps.
 - Module 5 session & PWA: token lives in `sessionStorage`, refreshes every 10 min while active via `POST /auth/refresh`, and auto-logs out after 15 min idle. Demo-login buttons require `DEV` mode + `VITE_ENABLE_DEMO_LOGIN=true` + `VITE_DEMO_PASSWORD` (no password hardcoded in UI). Added `manifest.webmanifest` and original geometric icons; no API-caching service worker yet (scheduled for Module 5B).
+- Step 0 fixes (before Module 6): `GET /cases` tie-breaks equal `risk_score` by `dpd DESC, overdue_amount DESC, id ASC`; `AGENT` responses in `GET /cases/{id}` mask `email` (`a*****@domain`) and `address` (city + pin code only); managers keep the fuller view until Module 9.
+- Module 6 config & DB: added `ENVIRONMENT` alias (falls back to `APP_ENV`), `GATEWAY_WEBHOOK_SECRET` (required 16+ chars in production; never hardcoded), `PUBLIC_APP_URL`, CORS `Idempotency-Key` header, idempotent `config_settings` defaults (`timezone=Asia/Kolkata`, `nudge_channels_order=WHATSAPP,SMS,EMAIL`, `payment_link_ttl_hours=72`), and nullable `payments.payment_link_id` (upgraded idempotently by `init_db()`).
+- Module 6 nudges: `NudgeProvider` interface with clearly labelled `MOCK` WhatsApp/SMS/Email providers (`backend/app/services/nudges.py`) and one fair-practice template file (`backend/app/services/nudge_templates.py`). Quiet hours evaluate in configured timezone (`zoneinfo.ZoneInfo("Asia/Kolkata")`); weekly cap counts all `SENT` attempts in trailing 7 days; `at` override disabled in production (`403`).
+- Module 6 payments & webhooks: derived `amount_paid`/`amount_due` = `SUM(CONFIRMED payments)` against `loan_accounts.overdue_amount` (keeps Module 4 performance scoring and CSV re-intake safe). `POST /mock-gateway/pay` (disabled in production -> `404`) sends an HMAC-SHA256 signed ASGI `POST /webhooks/gateway` so the real verification, idempotency, mismatch rejection, partial-payment handling, `mark_case_paid_or_closed()`, open-link `used_at`, mock receipt `ContactAttempt`, and hash-chained audit paths all execute atomically in one transaction.
+- Module 6 frontend: added standalone no-login `/pay/:token` (`PayPage.jsx`, no app chrome, visible demo label, all states), plus on-spot **Collect payment** (with `Idempotency-Key`, double-submit guard, status polling, `ReceiptBox`) and **Contact history** on `CaseDetailPage.jsx`.
 
 ## Known issues / TODO
-- No offline sync / service worker caching (Module 5B), nudges/payments (Module 6), promise escalations (Module 7), or manager/executive dashboards (Module 8) yet.
+- No offline sync / service worker caching (Module 5B), promise escalations (Module 7), manager/executive dashboards (Module 8), or full role-based masking panel (Module 9) yet.
 - Mobile browsers require HTTPS (or `localhost`) for `navigator.geolocation`; testing on a phone over plain HTTP Wi-Fi shows a clear fallback error until served over HTTPS.
-- Hallmark `sloplint.mjs` passed the static tier (`0 FAIL, 0 REFLEX, 0 WARN`); render tier (`--render`) was not run because `puppeteer-core` is not installed.
+- Hallmark `sloplint.mjs` passed with `0 FAIL, 2 WARN` across 23 files (static tier; the two `WARN 70` notices are false positives on server-confirmed payment messages because both only render after `CONFIRMED` API polling responses). Render tier (`--render`) was not run because `puppeteer-core` is not installed.
 - Starlette emits a deprecation warning for `httpx` in `TestClient` (`httpx2` suggested); harmless for demo.
 - Note: `sample_cases.csv` uses fixed demo dates relative to 2026-12-19 (`2026-08-21` = 120d ago for Ramesh, `2026-11-04` = 45d ago for Sneha); Module 11 will generate the 50-case dataset dynamically.
 
 ## Last session summary
-- Module 5 complete: fixed `RULES.md` skill paths (`e517305`), added backend CORS + agent action/timeline/summary endpoints (`775558d..a785c6f`), built the mobile-first (390px) React PWA with login, role guard, idle timeout/refresh, agent worklist, case detail (GPS check-in, call log, score history, merged timeline), and profile screens, plus `manifest.webmanifest`, original geometric icons, Hallmark CSS, unit tests, and docs.
-- Test & build results: Backend `python -m pytest backend/tests -v` -> **32 passed, 1 warning** (`test_agent_actions.py` 3/3, `test_routing_allocation.py` 6/6, `test_intake_scoring.py` 6/6, `test_auth.py` 7/7, `test_schema.py` 10/10); Frontend `npm test` -> **8 passed (8)** across 3 files; `npm run build` -> **built in 200ms** (0 errors); Hallmark `sloplint.mjs` (static) -> **0 FAIL, 0 REFLEX, 0 WARN across 20 files**.
-- Next: Module 5B (offline sync).
+- Module 6 complete: Step 0 tie-break & `AGENT` masking fixes, config/schema defaults (`payments.payment_link_id`, `GATEWAY_WEBHOOK_SECRET` prod guard), fair-practice mock nudge engine (`Asia/Kolkata` quiet hours, frequency cap, non-prod `at`), one-time public payment links, idempotent payments, HMAC-verified atomic webhooks, receipts, `/pay/:token` public page, on-spot `Collect payment` + `Contact history` on `CaseDetailPage`, demo script (`Case B: Sneha` and `Case A on-spot payment`), API/architecture Mermaid diagram, credits, and README section.
+- Test & build results: Backend `python -m pytest backend/tests -v` -> **41 passed, 1 warning**; Frontend `npm test` -> **5 files, 14 passed (14)**; `npm run build` -> **built in 470ms** (0 errors); Hallmark `sloplint.mjs` -> **0 FAIL, 2 WARN across 23 files**.
+- Next: Module 5B (offline sync) or Module 7 (promise-to-pay + escalation).

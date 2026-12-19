@@ -41,7 +41,54 @@ SQLAlchemy 2.x declarative models configured for **SQLite** (demo, with `PRAGMA 
 - **Backend additions:** `backend/app/core/config.py` (`CORS_ORIGINS`), `backend/app/schemas/agent_actions.py`, `backend/app/services/agent_actions.py`, `backend/app/routers/agent_actions.py` (`POST /cases/{id}/visits`, `POST /cases/{id}/calls`, `GET /cases/{id}/timeline`, `GET /agent/summary`).
 - **Frontend foundation (`frontend/`):** Vite + React + React Router + plain CSS with OKLCH tokens (`tokens.css`, `base.css`, `app.css`) following Hallmark's daylight Cobalt adaptation (`app screen` scope). No heavy UI library and no API-caching service worker yet (offline sync is Module 5B).
 - **Auth & idle session:** Token stored in `sessionStorage`, verified on load via `GET /auth/me`, refreshed every 10 minutes while active via `POST /auth/refresh`, auto-logout after 15 minutes of inactivity, role-based `RouteGuard` redirecting `AGENT` to `/agent` and other roles to `/dashboard` (`ComingSoonPage`).
-- **Agent mobile screens (390px-first):** `AgentHomePage` (summary strip, URL-backed status/risk filters, ranked cards), `CaseDetailPage` (masked phone, loan metrics, risk reasons, browser GPS check-in, call log, score history, merged timeline), `ProfilePage` (role, pin codes, logout), and installable `manifest.webmanifest` + original geometric icons (`public/icons/`).
+- **Agent mobile screens (390px-first):** `AgentHomePage` (summary strip, URL-backed status/risk filters, ranked cards), `CaseDetailPage` (masked phone/email/area, loan metrics, risk reasons, browser GPS check-in, call log, score history, merged timeline), `ProfilePage` (role, pin codes, logout), and installable `manifest.webmanifest` + original geometric icons (`public/icons/`).
+
+### Module 6: Digital Nudges & Payments (MOCK Providers)
+- **Step 0 fixes:** `GET /cases` tie-breaks equal `risk_score` by `dpd DESC, overdue_amount DESC, id ASC`; `mask_email()` (`a*****@domain`) and `mask_address()` (city + pin only) apply for `AGENT` responses in `GET /cases/{id}`; `mask_account()` (`XXXX-1234`) masks receipts.
+- **Config & schema:** Added `ENVIRONMENT` alias (`APP_ENV` fallback), `GATEWAY_WEBHOOK_SECRET` (production startup validator requires 16+ chars; never hardcoded), `PUBLIC_APP_URL`, CORS `Idempotency-Key` header, idempotent `config_settings` defaults (`timezone=Asia/Kolkata`, `nudge_channels_order=WHATSAPP,SMS,EMAIL`, `payment_link_ttl_hours=72`), and nullable `payments.payment_link_id` (upgraded idempotently in `init_db()`).
+- **Nudge engine:** `backend/app/services/nudge_templates.py` (single fair-practice template file with company placeholder and opt-out line) and `backend/app/services/nudges.py` (`NudgeProvider` interface with `MOCK` WhatsApp/SMS/Email providers, timezone-aware quiet hours via stdlib `zoneinfo`, 7-day `SENT` cap, non-prod `at` override).
+- **Payments, signed webhooks & receipts:** `backend/app/services/payments.py` derives `amount_paid` and `amount_due` from `SUM(CONFIRMED payments)` against `loan_accounts.overdue_amount` (preserving Module 4 performance scoring and CSV re-intake safety). `POST /mock-gateway/pay` (disabled in production) signs and dispatches a real ASGI `POST /webhooks/gateway` request so HMAC verification, atomic locking/checking, idempotency, partial-payment handling, `mark_case_paid_or_closed()`, link expiry marking, mock receipt logging, and hash-chained auditing execute identically to a real gateway.
+- **Frontend:** Standalone public `/pay/:token` (`PayPage.jsx`, no login/app chrome, visible demo label, all states) plus on-spot **Collect payment** (with `Idempotency-Key`, double-submit guard, status polling, and `ReceiptBox`) and **Contact history** on `CaseDetailPage.jsx`.
+
+### Payment & Confirmation Flow
+
+```mermaid
+sequenceDiagram
+    participant Mgr as Manager / Agent
+    participant Bor as Borrower (/pay/:token)
+    participant API as FastAPI Backend
+    participant GW as Mock Gateway (dev only)
+    participant DB as SQLite / PostgreSQL
+
+    Mgr->>API: POST /cases/{id}/nudges (at?)
+    API->>DB: Check quiet hours (Asia/Kolkata) & 7d cap
+    alt Allowed
+        API->>DB: Create PaymentLink + ContactAttempt (MOCK SENT) + audit
+        API-->>Mgr: Payment link URL (/pay/{token})
+    else Blocked
+        API->>DB: Store BLOCKED_* attempt + audit NUDGE_BLOCKED
+    end
+
+    Bor->>API: GET /pay/{token} (no login)
+    API-->>Bor: first_name, amount_due, expiry (no PII)
+    Bor->>API: POST /pay/{token}/initiate (Idempotency-Key)
+    API->>DB: Upsert Payment (INITIATED) + audit
+    API-->>Bor: payment_id, gateway_reference
+
+    Bor->>GW: POST /mock-gateway/pay (SUCCESS|FAILED)
+    GW->>API: POST /webhooks/gateway (HMAC-SHA256 X-Gateway-Signature)
+    API->>DB: Verify signature, check duplicate & amount mismatch
+    alt Valid SUCCESS (single transaction)
+        API->>DB: Set CONFIRMED + flush()
+        API->>DB: If amount_due == 0 -> mark_case_paid_or_closed(PAID) & mark links used_at
+        API->>DB: Log MOCK receipt ContactAttempt + RECEIPT_ISSUED audit
+    else Valid FAILED
+        API->>DB: Set FAILED (case unchanged) + audit
+    end
+
+    Bor->>API: Poll GET /pay/{token}/payments/{payment_id}
+    API-->>Bor: CONFIRMED -> fetch GET /pay/{token}/receipt
+```
 
 ### Tables (16)
 
@@ -55,13 +102,13 @@ SQLAlchemy 2.x declarative models configured for **SQLite** (demo, with `PRAGMA 
 | 6 | `allocations` | `id`, `case_id` (FK), `agent_id` (FK), `allocated_by` (FK), `reason`, `created_at` |
 | 7 | `visits` | `id`, `case_id` (FK), `agent_id` (FK), `checkin_time`, `latitude`, `longitude`, `outcome`, `notes` |
 | 8 | `contact_attempts` | `id`, `case_id` (FK), `channel` (`SMS`, `WHATSAPP`, `EMAIL`, `CALL`, `VISIT`), `status` (`SENT`, `BLOCKED_QUIET_HOURS`, `BLOCKED_FREQUENCY_CAP`, `FAILED`), `message`, `sent_at` |
-| 9 | `payments` | `id`, `case_id` (FK), `amount` (> 0 check), `mode` (`LINK`, `ON_SPOT`), `idempotency_key` (UNIQUE), `gateway_reference`, `status` (`INITIATED`, `CONFIRMED`, `FAILED`), `confirmed_at` |
+| 9 | `payments` | `id`, `case_id` (FK), `payment_link_id` (FK, nullable), `amount` (> 0 check), `mode` (`LINK`, `ON_SPOT`), `idempotency_key` (UNIQUE), `gateway_reference`, `status` (`INITIATED`, `CONFIRMED`, `FAILED`), `confirmed_at` |
 | 10 | `payment_links` | `id`, `case_id` (FK), `token` (UNIQUE), `expires_at`, `used_at` |
 | 11 | `promises` | `id`, `case_id` (FK), `promised_date`, `promised_amount` (> 0 check), `status` (`OPEN`, `KEPT`, `BROKEN`), `escalated_to` (FK), `created_by` (FK) |
 | 12 | `disputes` | `id`, `case_id` (FK), `reason`, `status` (`OPEN`, `IN_REVIEW`, `RESOLVED`, `REJECTED`), `owner_id` (FK) |
 | 13 | `borrower_notes` | `id`, `case_id` (FK), `agent_id` (FK), `text`, `language`, `source` (`TYPED`, `VOICE`), `sentiment` (`POSITIVE`, `NEUTRAL`, `NEGATIVE`), `created_at` |
 | 14 | `audit_logs` | `id`, `actor_id` (FK), `actor_role`, `action`, `entity_type`, `entity_id`, `details` (JSON), `created_at`, `prev_hash`, `hash` (UNIQUE) |
-| 15 | `config_settings` | `id`, `key` (UNIQUE), `value` (defaults: `quiet_hours_start=20:00`, `quiet_hours_end=08:00`, `max_contacts_per_week=3`, `default_missed_emis=3`, `field_score_threshold=50`, `max_cases_per_agent=25`, `dpd_buckets=1-30,31-60,61-90,90+`) |
+| 15 | `config_settings` | `id`, `key` (UNIQUE), `value` (defaults: `quiet_hours_start=20:00`, `quiet_hours_end=08:00`, `timezone=Asia/Kolkata`, `max_contacts_per_week=3`, `nudge_channels_order=WHATSAPP,SMS,EMAIL`, `payment_link_ttl_hours=72`, `default_missed_emis=3`, `field_score_threshold=50`, `max_cases_per_agent=25`, `dpd_buckets=1-30,31-60,61-90,90+`) |
 | 16 | `revoked_tokens` | `id`, `jti` (UNIQUE), `expires_at` (UTC), `revoked_at` (UTC) (added in Module 2 for logout revocation) |
 
 ### Enforced Schema & Domain Rules

@@ -63,3 +63,12 @@ See [docs/SKILLS.md](docs/SKILLS.md) for the agent skills used as references dur
      cd frontend; npm run dev -- --host
      ```
    - Open `http://192.168.1.42:5173` on the phone.
+
+## Payments (mock)
+
+RecoverIQ uses **MOCK** providers for WhatsApp, SMS, email nudges, and payment gateway confirmation (no real messages or money move).
+
+- Set `GATEWAY_WEBHOOK_SECRET` (16+ random chars) and `ENVIRONMENT=development` in `.env` (production refuses to start without `GATEWAY_WEBHOOK_SECRET` and disables both `at` nudge overrides and `POST /mock-gateway/pay`).
+- Every payment starts as `INITIATED` with an `Idempotency-Key` and moves to `CONFIRMED` (or `FAILED`) **only** after `POST /webhooks/gateway` verifies the HMAC-SHA256 `X-Gateway-Signature` header.
+- Borrowers pay via the no-login public route `http://localhost:5173/pay/{token}` created when a nudge is sent; agents collect on-spot payments from the case detail screen.
+- See [docs/demo-script.md](docs/demo-script.md) for the step-by-step **Case B (Sneha)** and **Case A (Ramesh)** demos.
