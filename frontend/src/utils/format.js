@@ -74,11 +74,97 @@ const ATTEMPT_STATUS_LABELS = {
   SENT: 'Sent',
   BLOCKED_QUIET_HOURS: 'Blocked: quiet hours',
   BLOCKED_FREQUENCY_CAP: 'Blocked: frequency cap',
+  SKIPPED: 'Skipped',
   FAILED: 'Failed',
 };
 
 export function formatAttemptStatus(status) {
   return ATTEMPT_STATUS_LABELS[status] || status || 'Unknown';
+}
+
+const PROMISE_STATUS_LABELS = {
+  OPEN: 'Open',
+  KEPT: 'Kept',
+  BROKEN: 'Broken',
+  CANCELLED: 'Cancelled',
+};
+
+export function formatPromiseStatus(status) {
+  return PROMISE_STATUS_LABELS[status] || status || 'Unknown';
+}
+
+const DISPUTE_STATUS_LABELS = {
+  OPEN: 'Open',
+  IN_REVIEW: 'In review',
+  RESOLVED: 'Resolved',
+  REJECTED: 'Rejected',
+};
+
+export function formatDisputeStatus(status) {
+  return DISPUTE_STATUS_LABELS[status] || status || 'Unknown';
+}
+
+export const DISPUTE_REASON_OPTIONS = [
+  { value: 'ALREADY_PAID', label: 'Already paid' },
+  { value: 'WRONG_AMOUNT', label: 'Wrong amount' },
+  { value: 'NOT_THE_BORROWER', label: 'Not the borrower' },
+  { value: 'HARDSHIP', label: 'Hardship' },
+  { value: 'OTHER', label: 'Other' },
+];
+
+const DISPUTE_REASON_LABELS = Object.fromEntries(
+  DISPUTE_REASON_OPTIONS.map((opt) => [opt.value, opt.label]),
+);
+
+export function formatDisputeReason(code) {
+  return DISPUTE_REASON_LABELS[code] || code || 'Other';
+}
+
+const DISPUTE_OUTCOME_LABELS = {
+  CONTINUE_COLLECTION: 'Continue collection',
+  ADJUSTMENT_REQUIRED: 'Adjustment required',
+  WITHDRAWN: 'Withdrawn',
+};
+
+export function formatDisputeOutcome(outcome) {
+  return DISPUTE_OUTCOME_LABELS[outcome] || outcome || '';
+}
+
+const NEXT_ACTION_LABELS = {
+  ESCALATED_TO_MANAGER: 'Escalated to manager',
+  REASSIGN: 'Reassign case',
+  'RE-VISIT': 'Re-visit borrower',
+  DIGITAL_FOLLOWUP: 'Digital follow-up',
+  LEGAL_REVIEW: 'Legal review',
+};
+
+export function formatNextAction(action) {
+  return NEXT_ACTION_LABELS[action] || action || '';
+}
+
+export function formatDate(value) {
+  if (!value) return '';
+  const parts = String(value).split('-');
+  if (parts.length === 3) {
+    const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    if (!Number.isNaN(dt.getTime())) {
+      return new Intl.DateTimeFormat('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }).format(dt);
+    }
+  }
+  return String(value);
+}
+
+export function getTodayDateInputValue() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
 }
 
 const PAYMENT_SUMMARY_LABELS = {

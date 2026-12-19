@@ -118,6 +118,20 @@ export const agentApi = {
     apiRequest(`/payments/${paymentId}`, { token }),
   getPaymentReceipt: (token, paymentId) =>
     apiRequest(`/payments/${paymentId}/receipt`, { token }),
+  getCasePromises: (token, caseId) =>
+    apiRequest(`/cases/${caseId}/promises`, { token }),
+  createPromise: (token, caseId, payload) =>
+    apiRequest(`/cases/${caseId}/promises`, { method: 'POST', token, body: payload }),
+  cancelPromise: (token, promiseId, reason) =>
+    apiRequest(`/promises/${promiseId}/cancel`, {
+      method: 'POST',
+      token,
+      body: { reason },
+    }),
+  getCaseDisputes: (token, caseId) =>
+    apiRequest(`/cases/${caseId}/disputes`, { token }),
+  createDispute: (token, caseId, payload) =>
+    apiRequest(`/cases/${caseId}/disputes`, { method: 'POST', token, body: payload }),
 };
 
 export const publicPayApi = {

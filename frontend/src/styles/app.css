@@ -581,6 +581,13 @@
   font-weight: 600;
 }
 
+.status-chip--accent {
+  background-color: var(--color-accent-soft);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
 /* Skeleton and empty states */
 .skeleton-stack {
   display: flex;
@@ -949,4 +956,71 @@
   font-weight: 700;
   color: var(--color-ink);
   font-variant-numeric: tabular-nums;
+}
+
+/* Promise and dispute panels (single containment layer inside .action-panel) */
+.promise-summary {
+  padding-bottom: var(--space-sm);
+  border-bottom: var(--border-thin) solid var(--color-rule);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.promise-summary__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+
+.promise-summary__amount {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.promise-summary__meta {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+
+.confirm-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-xs);
+}
+
+.btn--danger {
+  background-color: transparent;
+  color: var(--color-error);
+  border-color: var(--color-error-border);
+}
+
+@media (hover: hover) {
+  .btn--danger:hover:not(:disabled) {
+    background-color: var(--color-error-bg);
+    border-color: var(--color-error);
+  }
+}
+
+.btn--danger:active:not(:disabled) {
+  background-color: var(--color-error-bg);
+  border-color: var(--color-error);
+}
+
+.dispute-status-line {
+  padding-bottom: var(--space-sm);
+  border-bottom: var(--border-thin) solid var(--color-rule);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.dispute-status-line:last-child {
+  border-bottom: var(--space-0);
+  padding-bottom: var(--space-0);
 }

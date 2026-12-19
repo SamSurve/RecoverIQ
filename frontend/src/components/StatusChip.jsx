@@ -1,5 +1,18 @@
-import { formatAttemptStatus, formatStatus } from '../utils/format';
-import { AlertIcon, BanIcon, CheckCircleIcon, ClockIcon } from './Icons';
+import {
+  formatAttemptStatus,
+  formatDisputeStatus,
+  formatPromiseStatus,
+  formatStatus,
+} from '../utils/format';
+import {
+  AlertIcon,
+  BanIcon,
+  CalendarIcon,
+  CheckCircleIcon,
+  ClockIcon,
+  FlagIcon,
+  XCircleIcon,
+} from './Icons';
 
 export function StatusChip({ status }) {
   if (status === 'PAID' || status === 'CLOSED') {
@@ -10,7 +23,97 @@ export function StatusChip({ status }) {
       </span>
     );
   }
+  if (status === 'PROMISE_MADE') {
+    return (
+      <span className="status-chip status-chip--accent">
+        <CalendarIcon size={12} />
+        <span>{formatStatus(status)}</span>
+      </span>
+    );
+  }
+  if (status === 'DISPUTED') {
+    return (
+      <span className="status-chip status-chip--warning">
+        <FlagIcon size={12} />
+        <span>{formatStatus(status)}</span>
+      </span>
+    );
+  }
   return <span className="status-chip">{formatStatus(status)}</span>;
+}
+
+export function EscalationChip({ nextAction }) {
+  if (nextAction !== 'ESCALATED_TO_MANAGER') return null;
+  return (
+    <span className="status-chip status-chip--error">
+      <AlertIcon size={12} />
+      <span>Escalated</span>
+    </span>
+  );
+}
+
+export function PromiseStatusChip({ status }) {
+  if (status === 'OPEN') {
+    return (
+      <span className="status-chip status-chip--accent">
+        <ClockIcon size={12} />
+        <span>{formatPromiseStatus(status)}</span>
+      </span>
+    );
+  }
+  if (status === 'KEPT') {
+    return (
+      <span className="status-chip status-chip--success">
+        <CheckCircleIcon size={12} />
+        <span>{formatPromiseStatus(status)}</span>
+      </span>
+    );
+  }
+  if (status === 'BROKEN') {
+    return (
+      <span className="status-chip status-chip--error">
+        <AlertIcon size={12} />
+        <span>{formatPromiseStatus(status)}</span>
+      </span>
+    );
+  }
+  if (status === 'CANCELLED') {
+    return (
+      <span className="status-chip">
+        <XCircleIcon size={12} />
+        <span>{formatPromiseStatus(status)}</span>
+      </span>
+    );
+  }
+  return <span className="status-chip">{formatPromiseStatus(status)}</span>;
+}
+
+export function DisputeStatusChip({ status }) {
+  if (status === 'OPEN' || status === 'IN_REVIEW') {
+    return (
+      <span className="status-chip status-chip--warning">
+        <FlagIcon size={12} />
+        <span>{formatDisputeStatus(status)}</span>
+      </span>
+    );
+  }
+  if (status === 'RESOLVED') {
+    return (
+      <span className="status-chip status-chip--success">
+        <CheckCircleIcon size={12} />
+        <span>{formatDisputeStatus(status)}</span>
+      </span>
+    );
+  }
+  if (status === 'REJECTED') {
+    return (
+      <span className="status-chip">
+        <XCircleIcon size={12} />
+        <span>{formatDisputeStatus(status)}</span>
+      </span>
+    );
+  }
+  return <span className="status-chip">{formatDisputeStatus(status)}</span>;
 }
 
 export function AttemptStatusChip({ status }) {
@@ -33,6 +136,14 @@ export function AttemptStatusChip({ status }) {
   if (status === 'BLOCKED_FREQUENCY_CAP') {
     return (
       <span className="status-chip status-chip--warning">
+        <BanIcon size={12} />
+        <span>{formatAttemptStatus(status)}</span>
+      </span>
+    );
+  }
+  if (status === 'SKIPPED') {
+    return (
+      <span className="status-chip">
         <BanIcon size={12} />
         <span>{formatAttemptStatus(status)}</span>
       </span>
