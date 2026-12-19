@@ -17,3 +17,6 @@ venv/
 *.db
 *.sqlite
 *.sqlite3
+
+# Hallmark render screenshots
+.hallmark/
