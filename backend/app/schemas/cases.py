@@ -1,0 +1,118 @@
+"""Pydantic schemas for Module 3 CSV intake, ranked case queue, and case detail."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal
+
+from pydantic import BaseModel, ConfigDict
+
+from app.models.enums import CaseChannel, CaseStatus
+
+
+class SkippedRow(BaseModel):
+    """Validation failure details for a single skipped CSV row."""
+
+    row: int
+    account_number: str | None = None
+    reason: str
+
+
+class IntakeSummaryResponse(BaseModel):
+    """Summary returned by POST /cases/intake."""
+
+    created: int
+    updated: int
+    skipped: list[SkippedRow]
+    duplicates_blocked: int
+
+
+class BorrowerMasked(BaseModel):
+    """Borrower summary with phone masked for API responses."""
+
+    id: int
+    full_name: str
+    phone: str
+    email: str | None = None
+    address: str | None = None
+    city: str
+    state: str
+    pin_code: str
+    preferred_language: str
+
+
+class LoanAccountSummary(BaseModel):
+    """Loan account metrics attached to a collection case."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    account_number: str
+    loan_amount: Decimal
+    emi_amount: Decimal
+    overdue_amount: Decimal
+    missed_emis: int
+    dpd: int
+    last_payment_date: date | None = None
+
+
+class RiskScoreHistoryItem(BaseModel):
+    """Single immutable risk_scores history entry."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    score: int
+    band: str
+    reasons: list[str]
+    model_version: str
+    created_at: datetime
+
+
+class CaseListItem(BaseModel):
+    """Row returned in GET /cases ranked queue."""
+
+    id: int
+    status: CaseStatus
+    channel: CaseChannel | None = None
+    risk_score: int | None = None
+    score_band: str | None = None
+    is_default: bool
+    assigned_agent_id: int | None = None
+    borrower_name: str
+    phone: str
+    city: str
+    pin_code: str
+    account_number: str
+    overdue_amount: Decimal
+    dpd: int
+    missed_emis: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class CaseListResponse(BaseModel):
+    """Paginated response wrapper for GET /cases."""
+
+    items: list[CaseListItem]
+    total: int
+    page: int
+    page_size: int
+
+
+class CaseDetailResponse(BaseModel):
+    """Detailed case view returned by GET /cases/{id}."""
+
+    id: int
+    status: CaseStatus
+    channel: CaseChannel | None = None
+    risk_score: int | None = None
+    score_band: str | None = None
+    reasons: list[str]
+    is_default: bool
+    assigned_agent_id: int | None = None
+    borrower: BorrowerMasked
+    account: LoanAccountSummary
+    score_history: list[RiskScoreHistoryItem]
+    created_at: datetime
+    updated_at: datetime
