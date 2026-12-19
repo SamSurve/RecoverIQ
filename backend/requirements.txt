@@ -1,9 +1,12 @@
-# RecoverIQ backend Python dependencies (do not install until implementation modules begin)
+# RecoverIQ backend Python dependencies
+# Note: password hashing uses Python stdlib hashlib.pbkdf2_hmac (pbkdf2_sha256) to avoid passlib/bcrypt conflicts.
 fastapi
 uvicorn
 sqlalchemy
 pydantic
-python-jose
-passlib
+pydantic-settings
+python-dotenv
+PyJWT
 python-multipart
 pytest
+httpx
