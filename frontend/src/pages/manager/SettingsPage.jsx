@@ -121,6 +121,40 @@ const SETTING_GROUPS = [
       },
     ],
   },
+  {
+    id: 'costs',
+    title: 'Cost assumptions (illustrative)',
+    description: 'ILLUSTRATIVE ASSUMPTIONS in INR used to compute cost per recovery on the Overview dashboard.',
+    fields: [
+      {
+        key: 'cost_per_visit',
+        label: 'Cost per visit (INR)',
+        type: 'decimal',
+        min: 0,
+        max: 100000,
+        rangeLabel: 'Number, 0 to 100000',
+        help: 'Assumed cost per field visit check-in (illustrative default: 250).',
+      },
+      {
+        key: 'cost_per_nudge',
+        label: 'Cost per nudge (INR)',
+        type: 'decimal',
+        min: 0,
+        max: 100000,
+        rangeLabel: 'Number, 0 to 100000',
+        help: 'Assumed cost per SENT WhatsApp/SMS/Email nudge (illustrative default: 2).',
+      },
+      {
+        key: 'cost_per_call',
+        label: 'Cost per call (INR)',
+        type: 'decimal',
+        min: 0,
+        max: 100000,
+        rangeLabel: 'Number, 0 to 100000',
+        help: 'Assumed cost per logged outbound call (illustrative default: 15).',
+      },
+    ],
+  },
 ];
 
 function validateField(field, rawValue) {
@@ -131,6 +165,13 @@ function validateField(field, rawValue) {
   if (field.type === 'time') {
     if (!HH_MM_RE.test(str)) {
       return `${field.label} must use 24-hour HH:MM format (for example 20:00).`;
+    }
+    return '';
+  }
+  if (field.type === 'decimal') {
+    const num = Number(str);
+    if (!Number.isFinite(num) || num < field.min || num > field.max) {
+      return `${field.label} must be between ${field.min} and ${field.max}.`;
     }
     return '';
   }
@@ -213,8 +254,9 @@ export function SettingsPage() {
         nextErrors[field.key] = err;
         hasError = true;
       } else {
+        const clean = String(draft[field.key]).trim();
         payload[field.key] =
-          field.type === 'int' ? Number(String(draft[field.key]).trim()) : String(draft[field.key]).trim();
+          field.type === 'int' || field.type === 'decimal' ? Number(clean) : clean;
       }
     });
 
@@ -365,8 +407,9 @@ export function SettingsPage() {
                           </label>
                           <input
                             id={`setting-${field.key}`}
-                            type={field.type === 'int' ? 'number' : 'text'}
-                            inputMode={field.type === 'int' ? 'numeric' : 'text'}
+                            type={field.type === 'int' || field.type === 'decimal' ? 'number' : 'text'}
+                            inputMode={field.type === 'decimal' ? 'decimal' : field.type === 'int' ? 'numeric' : 'text'}
+                            step={field.type === 'decimal' ? '0.01' : undefined}
                             min={field.min}
                             max={field.max}
                             className="field__control num"

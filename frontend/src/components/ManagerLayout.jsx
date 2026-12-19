@@ -4,10 +4,13 @@ import { useAuth } from '../context/AuthContext';
 import { formatRole } from '../utils/format';
 import {
   AlertIcon,
+  AwardIcon,
   CloseIcon,
   ListIcon,
   LockIcon,
+  MapIcon,
   MenuIcon,
+  OverviewIcon,
   RouteIcon,
   ScaleIcon,
   SlidersIcon,
@@ -16,7 +19,10 @@ import {
 import { IdleWarningModal } from './IdleWarningModal';
 
 const NAV_ITEMS = [
+  { to: '/overview', label: 'Overview', Icon: OverviewIcon },
+  { to: '/map', label: 'Live map', Icon: MapIcon },
   { to: '/cases', label: 'Cases', Icon: ListIcon },
+  { to: '/agents', label: 'Agents', Icon: AwardIcon },
   { to: '/intake', label: 'Intake', Icon: UploadIcon },
   { to: '/allocation', label: 'Allocation', Icon: RouteIcon },
   { to: '/escalations', label: 'Escalations', Icon: AlertIcon },
@@ -44,7 +50,7 @@ export function ManagerLayout({ children }) {
       >
         <div className="mgr-sidebar__brand-row">
           <Link
-            to="/cases"
+            to="/overview"
             className="brand-mark"
             aria-label="RecoverIQ manager home"
             onClick={() => setNavOpen(false)}
