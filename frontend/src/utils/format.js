@@ -55,7 +55,46 @@ export function formatCoords(lat, lon) {
 }
 
 export function getHomePathForRole(role) {
-  return role === 'AGENT' ? '/agent' : '/dashboard';
+  return role === 'AGENT' ? '/agent' : '/cases';
+}
+
+const CASE_CHANNEL_LABELS = {
+  FIELD: 'Field',
+  DIGITAL: 'Digital',
+};
+
+export function formatCaseChannel(channel) {
+  return CASE_CHANNEL_LABELS[channel] || 'Unrouted';
+}
+
+const UNASSIGNED_REASON_LABELS = {
+  NO_AGENT_FOR_PIN: 'No agent for pin',
+  AGENTS_AT_CAPACITY: 'Agents at capacity',
+  READY_FOR_ALLOCATION: 'Ready to allocate',
+};
+
+export function formatUnassignedReason(reason) {
+  return UNASSIGNED_REASON_LABELS[reason] || reason || 'Unassigned';
+}
+
+export const ESCALATION_ACTION_OPTIONS = [
+  { value: 'REASSIGN', label: 'Reassign case' },
+  { value: 'RE-VISIT', label: 'Re-visit borrower' },
+  { value: 'DIGITAL_FOLLOWUP', label: 'Digital follow-up' },
+  { value: 'LEGAL_REVIEW', label: 'Legal review' },
+];
+
+export const DISPUTE_OUTCOME_OPTIONS = [
+  { value: 'CONTINUE_COLLECTION', label: 'Continue collection' },
+  { value: 'ADJUSTMENT_REQUIRED', label: 'Adjustment required' },
+  { value: 'WITHDRAWN', label: 'Withdrawn' },
+];
+
+export function formatDurationSeconds(seconds) {
+  const safe = Math.max(0, Math.floor(Number(seconds) || 0));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${String(secs).padStart(2, '0')}`;
 }
 
 const CHANNEL_LABELS = {

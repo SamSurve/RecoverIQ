@@ -6,8 +6,9 @@ const USER_KEY = 'recoveriq.user';
 const LAST_ACTIVE_KEY = 'recoveriq.lastActive';
 
 export const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+export const IDLE_WARNING_MS = 1 * 60 * 1000;
 const REFRESH_INTERVAL_MS = 10 * 60 * 1000;
-const CHECK_INTERVAL_MS = 30 * 1000;
+const CHECK_INTERVAL_MS = 10 * 1000;
 
 export const AuthContext = createContext(null);
 
@@ -31,19 +32,28 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => readStoredUser());
   const [initializing, setInitializing] = useState(() => Boolean(sessionStorage.getItem(TOKEN_KEY)));
   const [authNotice, setAuthNotice] = useState('');
+  const [idleWarning, setIdleWarning] = useState(false);
+  const [idleSecondsLeft, setIdleSecondsLeft] = useState(60);
 
   const lastActiveRef = useRef(Number(sessionStorage.getItem(LAST_ACTIVE_KEY)) || Date.now());
   const lastRefreshRef = useRef(Date.now());
   const tokenRef = useRef(token);
+  const idleWarningRef = useRef(false);
 
   useEffect(() => {
     tokenRef.current = token;
   }, [token]);
 
+  useEffect(() => {
+    idleWarningRef.current = idleWarning;
+  }, [idleWarning]);
+
   const clearSession = useCallback((notice = '') => {
     clearStorage();
     setToken(null);
     setUser(null);
+    setIdleWarning(false);
+    setIdleSecondsLeft(60);
     setAuthNotice(notice);
   }, []);
 
@@ -116,11 +126,30 @@ export function AuthProvider({ children }) {
     };
   }, [clearSession, logout]);
 
-  // Track user activity, refresh active tokens, and auto-logout after 15 min idle.
+  const staySignedIn = useCallback(async () => {
+    const now = Date.now();
+    lastActiveRef.current = now;
+    sessionStorage.setItem(LAST_ACTIVE_KEY, String(now));
+    setIdleWarning(false);
+    setIdleSecondsLeft(60);
+    const activeToken = tokenRef.current;
+    if (!activeToken) return;
+    try {
+      const refreshed = await authApi.refresh(activeToken);
+      sessionStorage.setItem(TOKEN_KEY, refreshed.access_token);
+      lastRefreshRef.current = now;
+      setToken(refreshed.access_token);
+    } catch {
+      await logout('Your session has expired. Please sign in again.');
+    }
+  }, [logout]);
+
+  // Track user activity, refresh active tokens, show 1-min warning, and logout after 15 min idle.
   useEffect(() => {
     if (!token) return undefined;
 
     const markActive = () => {
+      if (idleWarningRef.current) return;
       const now = Date.now();
       lastActiveRef.current = now;
       sessionStorage.setItem(LAST_ACTIVE_KEY, String(now));
@@ -135,6 +164,13 @@ export function AuthProvider({ children }) {
       if (idleFor >= IDLE_TIMEOUT_MS) {
         await logout('You were signed out after 15 minutes of inactivity.');
         return;
+      }
+
+      if (idleFor >= IDLE_TIMEOUT_MS - IDLE_WARNING_MS) {
+        setIdleWarning(true);
+        setIdleSecondsLeft(Math.max(1, Math.ceil((IDLE_TIMEOUT_MS - idleFor) / 1000)));
+      } else if (idleWarningRef.current) {
+        setIdleWarning(false);
       }
 
       if (now - lastRefreshRef.current >= REFRESH_INTERVAL_MS && idleFor < REFRESH_INTERVAL_MS) {
@@ -157,18 +193,36 @@ export function AuthProvider({ children }) {
     };
   }, [token, logout]);
 
+  // Tick second-by-second countdown while the 1-minute idle warning is displayed.
+  useEffect(() => {
+    if (!idleWarning || !token) return undefined;
+    const ticker = window.setInterval(() => {
+      const idleFor = Date.now() - lastActiveRef.current;
+      const remaining = Math.ceil((IDLE_TIMEOUT_MS - idleFor) / 1000);
+      if (remaining <= 0) {
+        logout('You were signed out after 15 minutes of inactivity.');
+      } else {
+        setIdleSecondsLeft(remaining);
+      }
+    }, 1000);
+    return () => window.clearInterval(ticker);
+  }, [idleWarning, token, logout]);
+
   const value = useMemo(
     () => ({
       token,
       user,
       initializing,
       authNotice,
+      idleWarning,
+      idleSecondsLeft,
+      staySignedIn,
       clearAuthNotice: () => setAuthNotice(''),
       login,
       logout,
       isAuthenticated: Boolean(token && user),
     }),
-    [token, user, initializing, authNotice, login, logout],
+    [token, user, initializing, authNotice, idleWarning, idleSecondsLeft, staySignedIn, login, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

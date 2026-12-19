@@ -20,14 +20,18 @@ export function setUnauthorizedHandler(fn) {
 
 export async function apiRequest(
   path,
-  { method = 'GET', body, token, headers: extraHeaders, skipAuthRedirect = false } = {},
+  { method = 'GET', body, formData, token, headers: extraHeaders, skipAuthRedirect = false } = {},
 ) {
   const headers = { ...(extraHeaders || {}) };
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
-  if (body !== undefined) {
+  let requestBody;
+  if (formData !== undefined) {
+    requestBody = formData;
+  } else if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
+    requestBody = JSON.stringify(body);
   }
 
   let response;
@@ -35,7 +39,7 @@ export async function apiRequest(
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: requestBody,
     });
   } catch {
     throw new ApiError(0, 'Unable to reach the server. Check your connection and try again.');
@@ -132,6 +136,106 @@ export const agentApi = {
     apiRequest(`/cases/${caseId}/disputes`, { token }),
   createDispute: (token, caseId, payload) =>
     apiRequest(`/cases/${caseId}/disputes`, { method: 'POST', token, body: payload }),
+};
+
+export const managerApi = {
+  listCases: (
+    token,
+    {
+      status,
+      channel,
+      riskBand,
+      pinCode,
+      isDefault,
+      q,
+      sortBy = 'risk_score',
+      sortDir = 'desc',
+      page = 1,
+      pageSize = 20,
+    } = {},
+  ) => {
+    const params = new URLSearchParams({
+      page: String(page),
+      page_size: String(pageSize),
+      sort_by: sortBy,
+      sort_dir: sortDir,
+    });
+    if (status) params.set('status', status);
+    if (channel) params.set('channel', channel);
+    if (riskBand) params.set('risk_band', riskBand);
+    if (pinCode) params.set('pin_code', pinCode.trim());
+    if (isDefault === 'true' || isDefault === true) params.set('is_default', 'true');
+    if (isDefault === 'false' || isDefault === false) params.set('is_default', 'false');
+    if (q && q.trim()) params.set('q', q.trim());
+    return apiRequest(`/cases?${params.toString()}`, { token });
+  },
+  getCaseDetail: (token, caseId) => apiRequest(`/cases/${caseId}`, { token }),
+  getCaseTimeline: (token, caseId) => apiRequest(`/cases/${caseId}/timeline`, { token }),
+  getContactAttempts: (token, caseId) =>
+    apiRequest(`/cases/${caseId}/contact-attempts`, { token }),
+  getCasePromises: (token, caseId) =>
+    apiRequest(`/cases/${caseId}/promises`, { token }),
+  getCaseDisputes: (token, caseId) =>
+    apiRequest(`/cases/${caseId}/disputes`, { token }),
+  getCaseAllocations: (token, caseId) =>
+    apiRequest(`/cases/${caseId}/allocations`, { token }),
+  intakeCsv: (token, file, autoRoute = false) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const params = autoRoute ? '?auto_route=true' : '';
+    return apiRequest(`/cases/intake${params}`, {
+      method: 'POST',
+      token,
+      formData,
+    });
+  },
+  listAgents: (token) => apiRequest('/agents', { token }),
+  runAllocation: (token) => apiRequest('/allocation/run', { method: 'POST', token }),
+  getWorkload: (token) => apiRequest('/allocation/workload', { token }),
+  getUnassigned: (token) => apiRequest('/allocation/unassigned', { token }),
+  reassignCase: (token, caseId, agentId, reason) =>
+    apiRequest(`/cases/${caseId}/reassign`, {
+      method: 'POST',
+      token,
+      body: { agent_id: Number(agentId), reason },
+    }),
+  runNudges: (token, { channel, at } = {}) => {
+    const body = {};
+    if (channel) body.channel = channel;
+    if (at) body.at = at;
+    return apiRequest('/nudges/run', { method: 'POST', token, body });
+  },
+  listEscalations: (token, { page = 1, pageSize = 50 } = {}) =>
+    apiRequest(`/escalations?page=${page}&page_size=${pageSize}`, { token }),
+  acknowledgeEscalation: (token, caseId, nextAction, note) =>
+    apiRequest(`/escalations/${caseId}/acknowledge`, {
+      method: 'POST',
+      token,
+      body: { next_action: nextAction, note },
+    }),
+  listDisputes: (token, { status, page = 1, pageSize = 50 } = {}) => {
+    const params = new URLSearchParams({
+      page: String(page),
+      page_size: String(pageSize),
+    });
+    if (status) params.set('status', status);
+    return apiRequest(`/disputes?${params.toString()}`, { token });
+  },
+  resolveDispute: (token, disputeId, outcome, note) =>
+    apiRequest(`/disputes/${disputeId}/resolve`, {
+      method: 'POST',
+      token,
+      body: { outcome, note: note && note.trim() ? note.trim() : null },
+    }),
+  getSettings: (token) => apiRequest('/config/settings', { token }),
+  updateSettings: (token, payload) =>
+    apiRequest('/config/settings', {
+      method: 'PUT',
+      token,
+      body: payload,
+    }),
+  reclassifyDefaults: (token) =>
+    apiRequest('/config/reclassify', { method: 'POST', token }),
 };
 
 export const publicPayApi = {
