@@ -102,6 +102,12 @@ export const agentApi = {
     return apiRequest(`/cases?${params.toString()}`, { token });
   },
   getCaseDetail: (token, caseId) => apiRequest(`/cases/${caseId}`, { token }),
+  revealContact: (token, caseId, reason) =>
+    apiRequest(`/cases/${caseId}/reveal-contact`, {
+      method: 'POST',
+      token,
+      body: { reason },
+    }),
   getCaseTimeline: (token, caseId) => apiRequest(`/cases/${caseId}/timeline`, { token }),
   createVisit: (token, caseId, payload) =>
     apiRequest(`/cases/${caseId}/visits`, { method: 'POST', token, body: payload }),
@@ -176,6 +182,12 @@ export const managerApi = {
     return apiRequest(`/cases?${params.toString()}`, { token });
   },
   getCaseDetail: (token, caseId) => apiRequest(`/cases/${caseId}`, { token }),
+  revealContact: (token, caseId, reason) =>
+    apiRequest(`/cases/${caseId}/reveal-contact`, {
+      method: 'POST',
+      token,
+      body: { reason },
+    }),
   getCaseTimeline: (token, caseId) => apiRequest(`/cases/${caseId}/timeline`, { token }),
   getContactAttempts: (token, caseId) =>
     apiRequest(`/cases/${caseId}/contact-attempts`, { token }),

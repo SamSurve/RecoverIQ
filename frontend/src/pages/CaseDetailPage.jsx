@@ -103,6 +103,16 @@ export function CaseDetailPage() {
   const [activeReceipt, setActiveReceipt] = useState(null);
   const [loadingReceiptId, setLoadingReceiptId] = useState(null);
 
+  // Audited phone reveal state (memory-only; never persisted to storage or URL)
+  const [showRevealConfirm, setShowRevealConfirm] = useState(false);
+  const [revealReason, setRevealReason] = useState('CALL_BORROWER');
+  const [revealingPhone, setRevealingPhone] = useState(false);
+  const [revealedPhone, setRevealedPhone] = useState('');
+  const [revealSecondsLeft, setRevealSecondsLeft] = useState(0);
+  const [revealError, setRevealError] = useState('');
+  const revealHideTimerRef = useRef(null);
+  const revealTickTimerRef = useRef(null);
+
   const paymentSubmitRef = useRef(false);
   const paymentIdempotencyRef = useRef(null);
   const pollTimerRef = useRef(null);
@@ -115,13 +125,25 @@ export function CaseDetailPage() {
     }
   }, []);
 
+  const stopRevealTimers = useCallback(() => {
+    if (revealHideTimerRef.current) {
+      clearTimeout(revealHideTimerRef.current);
+      revealHideTimerRef.current = null;
+    }
+    if (revealTickTimerRef.current) {
+      clearInterval(revealTickTimerRef.current);
+      revealTickTimerRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       stopPolling();
+      stopRevealTimers();
     };
-  }, [stopPolling]);
+  }, [stopPolling, stopRevealTimers]);
 
   const loadCase = useCallback(async () => {
     if (!token || !id) return;
@@ -420,6 +442,32 @@ export function CaseDetailPage() {
   }
 
   const { borrower, account } = detail;
+  const isClosed = detail.status === 'PAID' || detail.status === 'CLOSED';
+
+  const handleRevealPhone = async () => {
+    setRevealingPhone(true);
+    setRevealError('');
+    try {
+      const data = await agentApi.revealContact(token, id, revealReason);
+      const ttl = Number(data?.expires_in_seconds) || 30;
+      stopRevealTimers();
+      setRevealedPhone(data?.phone || '');
+      setRevealSecondsLeft(ttl);
+      setShowRevealConfirm(false);
+      revealHideTimerRef.current = setTimeout(() => {
+        setRevealedPhone('');
+        setRevealSecondsLeft(0);
+        stopRevealTimers();
+      }, ttl * 1000);
+      revealTickTimerRef.current = setInterval(() => {
+        setRevealSecondsLeft((prev) => (prev > 1 ? prev - 1 : 0));
+      }, 1000);
+    } catch (err) {
+      setRevealError(err?.message || 'Unable to reveal phone number.');
+    } finally {
+      setRevealingPhone(false);
+    }
+  };
 
   return (
     <>
@@ -443,10 +491,75 @@ export function CaseDetailPage() {
       <section className="detail-section" aria-labelledby="borrower-heading">
         <h2 id="borrower-heading" className="section-heading">Borrower</h2>
         <dl className="kv-list">
-          <div className="kv-item">
+          <div className="kv-item kv-item--wide">
             <dt>Phone</dt>
-            <dd className="num">{borrower.phone}</dd>
+            <dd className="num">
+              {revealedPhone ? (
+                <span className="reveal-phone-row">
+                  <a href={`tel:${revealedPhone}`} className="tel-link">
+                    {revealedPhone}
+                  </a>{' '}
+                  <span className="detail-sub">Hides in {revealSecondsLeft}s</span>
+                </span>
+              ) : (
+                <span>{borrower.phone}</span>
+              )}
+              {!isClosed && !revealedPhone && !showRevealConfirm && (
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  style={{ marginLeft: '0.75rem' }}
+                  onClick={() => {
+                    setRevealError('');
+                    setShowRevealConfirm(true);
+                  }}
+                >
+                  Show phone number
+                </button>
+              )}
+            </dd>
           </div>
+          {showRevealConfirm && !revealedPhone && !isClosed && (
+            <div className="kv-item kv-item--wide">
+              <div className="banner banner--info" role="region" aria-label="Confirm phone reveal">
+                <p>
+                  <strong>This is logged.</strong> Select why you need the full number:
+                </p>
+                <div className="reveal-confirm-controls">
+                  <label className="sr-only" htmlFor="reveal-reason-select">Reveal reason</label>
+                  <select
+                    id="reveal-reason-select"
+                    className="input"
+                    value={revealReason}
+                    onChange={(e) => setRevealReason(e.target.value)}
+                    disabled={revealingPhone}
+                  >
+                    <option value="CALL_BORROWER">Call borrower</option>
+                    <option value="VERIFY_IDENTITY">Verify identity</option>
+                  </select>
+                  <button
+                    type="button"
+                    className="btn btn--primary btn--sm"
+                    onClick={handleRevealPhone}
+                    disabled={revealingPhone}
+                  >
+                    {revealingPhone ? 'Revealing…' : 'Confirm reveal'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    onClick={() => setShowRevealConfirm(false)}
+                    disabled={revealingPhone}
+                  >
+                    Cancel
+                  </button>
+                </div>
+                {revealError && (
+                  <p className="field-error" role="alert">{revealError}</p>
+                )}
+              </div>
+            </div>
+          )}
           <div className="kv-item">
             <dt>Language</dt>
             <dd>{borrower.preferred_language}</dd>

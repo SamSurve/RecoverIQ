@@ -11,6 +11,7 @@ import {
   formatInr,
   formatNextAction,
   formatPaymentSummary,
+  pluralize,
 } from '../utils/format';
 import {
   formatCaseReference,
@@ -208,6 +209,12 @@ export function CaseDrawer({ caseId, caseSummary, onClose }) {
                   <div className="kv-item kv-item--wide">
                     <dt>Area (city, state, pin)</dt>
                     <dd>{formatMaskedArea(borrower?.city, borrower?.state, borrower?.pin_code)}</dd>
+                  </div>
+                  <div className="kv-item kv-item--wide">
+                    <dt>Contact reveals</dt>
+                    <dd className="num">
+                      Contact revealed {pluralize(detail.contact_reveal_count ?? 0, 'time')}
+                    </dd>
                   </div>
                 </dl>
                 <p className="detail-sub">
