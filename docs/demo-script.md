@@ -74,6 +74,40 @@
 
 ---
 
+## Case A: Ramesh, the broken promise
+
+1. **Login as `agent1` in the frontend** (`http://localhost:5173/login`) and open **Ramesh Patil** (`DEMO-ACC-0001`, Pune `411030`, overdue `₹48,000`, CSV `broken_promises: 1`, initial score `92`).
+2. **Check in at location**:
+   - Tap **Check in at location** (allow browser location), pick **Promise discussed**, and tap **Save check-in**.
+   - Confirm the case status moves from `Assigned` to **In progress**.
+3. **Record a promise-to-pay**:
+   - Scroll to **Promise to pay**. Notice the amount defaults to `48000` (amount still due).
+   - Pick a **Promised date** within the next 14 days (for example, `2026-12-22`), leave amount `48000`, add an optional note, and tap **Record promise**.
+   - Confirm the top status chip changes to **Promise made** (with calendar icon + text) and the promise card shows **Open** (icon + text). Notice **Paid** is never shown.
+4. **Simulate deadline + grace period passing as `l2manager` in `/docs`** (`http://127.0.0.1:8000/docs`):
+   - Call `POST /auth/login` as `l2manager`, copy `access_token`, click **Authorize**, and paste it.
+   - Call `POST /promises/check` with `at` set **after** the end of the promised date plus `promise_grace_hours` (24h). For a promised date of `2026-12-22` IST, end of day is `2026-12-23T00:00:00+05:30` and grace ends at `2026-12-24T00:00:00+05:30`:
+     ```json
+     {
+       "at": "2026-12-24T01:00:00+05:30"
+     }
+     ```
+   - **Expected result:** `broken: 1`, `escalations: [{ case_id, escalated_to_username: "l2manager", score_before: 92, score_after: 99, broken_promises: 2, case_status: "IN_PROGRESS", next_action: "ESCALATED_TO_MANAGER" }]`.
+   - Call `POST /promises/check` a **second time** with the same `at` to verify idempotency (`checked: 0`, `broken: 0`, no second score row or escalation).
+5. **Inspect the escalated case in `/docs`**:
+   - `GET /escalations` shows Ramesh at the top with reason (`Broken promise: Rs 48,000.00 due 2026-12-22 not covered within the grace period.`) and `next_action: "ESCALATED_TO_MANAGER"`.
+   - `GET /cases/{ramesh_id}` shows `status: "IN_PROGRESS"` (NOT `PAID`), `next_action: "ESCALATED_TO_MANAGER"`, `account.broken_promises: 2`, and two append-only entries in `score_history` (score rose from `92` to `99`).
+   - (Optional) Call `POST /escalations/{ramesh_id}/acknowledge` with `{ "next_action": "RE-VISIT", "note": "Senior agent follow-up within 48 hours" }`. Payment status and case settlement remain unchanged.
+6. **Refresh Ramesh's case in the `agent1` UI**:
+   - Confirm the top chips show **In progress** and **Escalated** (icon + text), the promise card shows **Broken** (icon + text) with the manager next action, and **Case timeline** lists both `Promise: Promise recorded` and `Promise: Promise broken & escalated`.
+7. **Verify the hash-chained audit rows** (from project root):
+   ```powershell
+   python -c "import sys; sys.path.insert(0, 'backend'); from app.core.database import SessionLocal; from app.services.audit import verify_audit_chain; from app.models import AuditLog; db = SessionLocal(); print('chain_ok:', verify_audit_chain(db)); print('actions:', [r.action for r in db.query(AuditLog).order_by(AuditLog.id.asc()).all()])"
+   ```
+   Confirm `chain_ok: (True, None)` and actions include `PROMISE_CREATED`, `PROMISE_BROKEN`, and `PROMISE_ESCALATED` (plus `ESCALATION_ACKNOWLEDGED` if acknowledged), with no borrower personal data in `details`.
+
+---
+
 ## Case A: Ramesh (On-spot payment by field agent)
 
 1. **Login as `agent1` in the frontend** (`http://localhost:5173/login`).

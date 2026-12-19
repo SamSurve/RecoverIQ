@@ -90,25 +90,44 @@ sequenceDiagram
     API-->>Bor: CONFIRMED -> fetch GET /pay/{token}/receipt
 ```
 
+### Module 7: Promise-to-Pay, Broken-Promise Escalation & Disputes
+- **Schema & config upgrades:** Added `PromiseStatus.CANCELLED`, `ContactStatus.SKIPPED`, `DisputeReasonCode`, `DisputeOutcome`, `EscalationAction`, `loan_accounts.broken_promises` (default `0`, preserved across CSV re-intake via `max(stored, csv, db_broken)`), `cases.next_action`/`next_action_note`, `promises` metadata (`note`, `cancel_reason`, `created_at`, `resolved_at`), `disputes` metadata (`reason_code`, `created_by`, `resolution_outcome`, `resolution_note`, `resolved_by`, `created_at`, `resolved_at`), and config defaults `promise_max_days=14`, `promise_grace_hours=24`, `promise_check_minutes=15`. All new columns are upgraded idempotently in `init_db()`.
+- **Services & scheduler:** `backend/app/services/promises.py` manages creation, cancellation, idempotent per-promise `check_promises()` (atomic conditional `UPDATE ... WHERE status='OPEN'`), L2-to-L1 manager escalation, score recomputation via `scoring.py` (append-only `risk_scores`), and manager acknowledgement. `backend/app/services/disputes.py` manages agent dispute raising, role-scoped reads, and owner/higher-manager resolution. `backend/app/main.py` runs an `asyncio` periodic promise check every `promise_check_minutes` when `ENVIRONMENT != "test"` (no extra packages).
+- **Nudge & timeline touchpoints:** `nudges.py` stores `ContactStatus.SKIPPED` when a case is `DISPUTED` or has an `OPEN` promise more than 1 day away, and sends a fair-practice reminder template on the day before `promised_date` while respecting quiet hours and frequency caps. `agent_actions.py` merges `PROMISE` and `DISPUTE` events into `GET /cases/{id}/timeline`.
+- **Frontend (agent case detail only):** `PromiseSection.jsx`, `DisputeSection.jsx`, icon + text status chips (`StatusChip`, `EscalationChip`, `PromiseStatusChip`, `DisputeStatusChip`), inline cancel confirmation, and `Escalated` chip on worklist cards.
+
+### Promise Lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> OPEN : POST /cases/{id}/promises (Case -> PROMISE_MADE)
+    OPEN --> CANCELLED : POST /promises/{id}/cancel (reason required, Case -> ASSIGNED/IN_PROGRESS)
+    OPEN --> KEPT : check_promises() covered by confirmed payments <= grace deadline (Case NOT marked PAID)
+    OPEN --> BROKEN : check_promises() after promised_date + grace_hours (unpaid)
+    BROKEN --> [*] : broken_promises +1, new risk_scores row, escalated_to L2/L1, Case -> ASSIGNED/IN_PROGRESS, next_action=ESCALATED_TO_MANAGER
+    KEPT --> [*]
+    CANCELLED --> [*]
+```
+
 ### Tables (16)
 
 | # | Table | Key Columns & Constraints |
 |---|-------|---------------------------|
 | 1 | `users` | `id`, `username` (UNIQUE), `password_hash`, `full_name`, `role` (`AGENT`, `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE`), `manager_id` (self FK), `pin_codes` (JSON), `is_active`, `failed_login_count`, `locked_until`, `last_login_at` |
 | 2 | `borrowers` | `id`, `full_name`, `phone`, `email`, `address`, `city`, `state`, `pin_code` (INDEX), `preferred_language` |
-| 3 | `loan_accounts` | `id`, `account_number` (UNIQUE), `borrower_id` (FK), `loan_amount`, `emi_amount`, `overdue_amount`, `missed_emis`, `dpd` (INDEX), `last_payment_date` |
-| 4 | `cases` | `id`, `account_id` (FK, UNIQUE), `status` (`CaseStatus`, INDEX), `channel` (`FIELD`, `DIGITAL`, nullable until Module 4 routing), `risk_score` (0-100 check), `is_default`, `assigned_agent_id` (FK, INDEX), `created_at`, `updated_at` |
+| 3 | `loan_accounts` | `id`, `account_number` (UNIQUE), `borrower_id` (FK), `loan_amount`, `emi_amount`, `overdue_amount`, `missed_emis`, `dpd` (INDEX), `broken_promises` (>= 0 default 0), `last_payment_date` |
+| 4 | `cases` | `id`, `account_id` (FK, UNIQUE), `status` (`CaseStatus`, INDEX), `channel` (`FIELD`, `DIGITAL`, nullable until Module 4 routing), `risk_score` (0-100 check), `is_default`, `assigned_agent_id` (FK, INDEX), `next_action`, `next_action_note`, `created_at`, `updated_at` |
 | 5 | `risk_scores` | `id`, `case_id` (FK), `score` (0-100 check), `reasons` (JSON list), `model_version`, `created_at` (append-only history) |
 | 6 | `allocations` | `id`, `case_id` (FK), `agent_id` (FK), `allocated_by` (FK), `reason`, `created_at` |
 | 7 | `visits` | `id`, `case_id` (FK), `agent_id` (FK), `checkin_time`, `latitude`, `longitude`, `outcome`, `notes` |
-| 8 | `contact_attempts` | `id`, `case_id` (FK), `channel` (`SMS`, `WHATSAPP`, `EMAIL`, `CALL`, `VISIT`), `status` (`SENT`, `BLOCKED_QUIET_HOURS`, `BLOCKED_FREQUENCY_CAP`, `FAILED`), `message`, `sent_at` |
+| 8 | `contact_attempts` | `id`, `case_id` (FK), `channel` (`SMS`, `WHATSAPP`, `EMAIL`, `CALL`, `VISIT`), `status` (`SENT`, `BLOCKED_QUIET_HOURS`, `BLOCKED_FREQUENCY_CAP`, `SKIPPED`, `FAILED`), `message`, `sent_at` |
 | 9 | `payments` | `id`, `case_id` (FK), `payment_link_id` (FK, nullable), `amount` (> 0 check), `mode` (`LINK`, `ON_SPOT`), `idempotency_key` (UNIQUE), `gateway_reference`, `status` (`INITIATED`, `CONFIRMED`, `FAILED`), `confirmed_at` |
 | 10 | `payment_links` | `id`, `case_id` (FK), `token` (UNIQUE), `expires_at`, `used_at` |
-| 11 | `promises` | `id`, `case_id` (FK), `promised_date`, `promised_amount` (> 0 check), `status` (`OPEN`, `KEPT`, `BROKEN`), `escalated_to` (FK), `created_by` (FK) |
-| 12 | `disputes` | `id`, `case_id` (FK), `reason`, `status` (`OPEN`, `IN_REVIEW`, `RESOLVED`, `REJECTED`), `owner_id` (FK) |
+| 11 | `promises` | `id`, `case_id` (FK), `promised_date`, `promised_amount` (> 0 check), `note`, `status` (`OPEN`, `KEPT`, `BROKEN`, `CANCELLED`), `cancel_reason`, `escalated_to` (FK), `created_by` (FK), `created_at`, `resolved_at` |
+| 12 | `disputes` | `id`, `case_id` (FK), `reason_code`, `reason`, `status` (`OPEN`, `IN_REVIEW`, `RESOLVED`, `REJECTED`), `owner_id` (FK), `created_by` (FK), `resolution_outcome`, `resolution_note`, `resolved_by` (FK), `created_at`, `resolved_at` |
 | 13 | `borrower_notes` | `id`, `case_id` (FK), `agent_id` (FK), `text`, `language`, `source` (`TYPED`, `VOICE`), `sentiment` (`POSITIVE`, `NEUTRAL`, `NEGATIVE`), `created_at` |
 | 14 | `audit_logs` | `id`, `actor_id` (FK), `actor_role`, `action`, `entity_type`, `entity_id`, `details` (JSON), `created_at`, `prev_hash`, `hash` (UNIQUE) |
-| 15 | `config_settings` | `id`, `key` (UNIQUE), `value` (defaults: `quiet_hours_start=20:00`, `quiet_hours_end=08:00`, `timezone=Asia/Kolkata`, `max_contacts_per_week=3`, `nudge_channels_order=WHATSAPP,SMS,EMAIL`, `payment_link_ttl_hours=72`, `default_missed_emis=3`, `field_score_threshold=50`, `max_cases_per_agent=25`, `dpd_buckets=1-30,31-60,61-90,90+`) |
+| 15 | `config_settings` | `id`, `key` (UNIQUE), `value` (defaults: `quiet_hours_start=20:00`, `quiet_hours_end=08:00`, `timezone=Asia/Kolkata`, `max_contacts_per_week=3`, `nudge_channels_order=WHATSAPP,SMS,EMAIL`, `payment_link_ttl_hours=72`, `default_missed_emis=3`, `field_score_threshold=50`, `max_cases_per_agent=25`, `dpd_buckets=1-30,31-60,61-90,90+`, `promise_max_days=14`, `promise_grace_hours=24`, `promise_check_minutes=15`) |
 | 16 | `revoked_tokens` | `id`, `jti` (UNIQUE), `expires_at` (UTC), `revoked_at` (UTC) (added in Module 2 for logout revocation) |
 
 ### Enforced Schema & Domain Rules

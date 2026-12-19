@@ -72,3 +72,11 @@ RecoverIQ uses **MOCK** providers for WhatsApp, SMS, email nudges, and payment g
 - Every payment starts as `INITIATED` with an `Idempotency-Key` and moves to `CONFIRMED` (or `FAILED`) **only** after `POST /webhooks/gateway` verifies the HMAC-SHA256 `X-Gateway-Signature` header.
 - Borrowers pay via the no-login public route `http://localhost:5173/pay/{token}` created when a nudge is sent; agents collect on-spot payments from the case detail screen.
 - See [docs/demo-script.md](docs/demo-script.md) for the step-by-step **Case B (Sneha)** and **Case A (Ramesh)** demos.
+
+## Promises and escalation
+
+Agents record one `OPEN` promise-to-pay per assigned case (`POST /cases/{id}/promises`, default max 14 days, up to amount still due) and can cancel it with a reason before recording another. A `KEPT` promise never marks a case `PAID` or `CLOSED` — only a gateway-confirmed payment does.
+
+- An in-process `asyncio` task runs `check_promises` every `promise_check_minutes` (default `15`) outside `ENVIRONMENT=test`; managers can also run `POST /promises/check` (with optional `at` timestamp outside production).
+- If a promise stays uncovered past the end of `promised_date` plus `promise_grace_hours` (default `24`), it transitions idempotently to `BROKEN`, increments `loan_accounts.broken_promises`, appends a new `risk_scores` entry, escalates to the agent's L2 manager (or active L1 fallback), sets `next_action=ESCALATED_TO_MANAGER`, and writes hash-chained audit logs.
+- Agents can also raise disputes (`POST /cases/{id}/disputes`) which pause digital nudges until resolved by the owning manager or a higher manager (`POST /disputes/{id}/resolve`). See `Case A: Ramesh, the broken promise` in [docs/demo-script.md](docs/demo-script.md).

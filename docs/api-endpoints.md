@@ -121,3 +121,39 @@ All outbound channels (`WHATSAPP`, `SMS`, `EMAIL`) and payment gateways are **MO
 - `NUDGE_SENT`, `NUDGE_BLOCKED`
 - `PAYMENT_LINK_CREATED`, `PAYMENT_INITIATED`, `PAYMENT_CONFIRMED`, `PAYMENT_FAILED`
 - `WEBHOOK_REJECTED`, `DUPLICATE_WEBHOOK_IGNORED`, `RECEIPT_ISSUED`
+
+---
+
+## Module 7: Promise-to-Pay, Broken-Promise Escalation & Disputes
+
+> **Invariant:** No promise, escalation, or dispute action may ever mark a case `PAID` or `CLOSED`. Only a `CONFIRMED` payment does that.
+
+Configuration defaults in `config_settings`: `promise_max_days=14`, `promise_grace_hours=24`, `promise_check_minutes=15`. Outside `ENVIRONMENT=test`, an in-process stdlib `asyncio` task runs `check_promises` every `promise_check_minutes`.
+
+### Promises & Escalations
+| Method | Path | Auth / Roles | Description |
+|--------|------|--------------|-------------|
+| `POST` | `/cases/{id}/promises` | `AGENT` only (own assigned cases) | Body `{promised_date, promised_amount, note?}`. Validates date is today (in configured timezone) through `today + promise_max_days`, amount `> 0` and `<= amount_due`, no active `DISPUTED` status, and only one `OPEN` promise per case (`409` otherwise). Sets case status to `PROMISE_MADE`. |
+| `POST` | `/promises/{id}/cancel` | Case's assigned `AGENT` or manager in scope | Body `{reason}` (required). Sets promise `CANCELLED`, restores case from `PROMISE_MADE` to `IN_PROGRESS` (if visits exist) or `ASSIGNED`, and audits `PROMISE_CANCELLED`. |
+| `POST` | `/promises/check` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` | Optional body `{at?}` (`at` override disabled in production -> `403`). Evaluates all `OPEN` promises in caller scope using one idempotent DB transaction per promise. `KEPT` when confirmed payments after promise creation cover `promised_amount` (or full due by end of `promised_date + promise_grace_hours`) without marking case `PAID`. `BROKEN` after grace increments `loan_accounts.broken_promises`, appends a new `risk_scores` row, escalates to agent's L2 manager (`manager_id`, falling back to active L1 manager), reverts case to `ASSIGNED`/`IN_PROGRESS`, and sets `next_action=ESCALATED_TO_MANAGER`. |
+| `GET` | `/promises` | Any authenticated (role-scoped via `get_visible_user_ids`) | Paginated promise queue. Filters: `status` (`OPEN`, `KEPT`, `BROKEN`, `CANCELLED`), `due_before`, `case_id`, `page`, `page_size`. Phones are masked. |
+| `GET` | `/cases/{id}/promises` | Any authenticated (case visibility) | Lists promises for one case, newest first. |
+| `GET` | `/escalations` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` | Lists broken-promise cases escalated to the caller or their team, newest first (deduped by case), with reason and `next_action`. |
+| `POST` | `/escalations/{case_id}/acknowledge` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` (in scope) | Body `{next_action: REASSIGN\|RE-VISIT\|DIGITAL_FOLLOWUP\|LEGAL_REVIEW, note}`. Records manager action on the case without altering payment status. |
+
+### Disputes
+| Method | Path | Auth / Roles | Description |
+|--------|------|--------------|-------------|
+| `POST` | `/cases/{id}/disputes` | `AGENT` only (own assigned cases) | Body `{reason_code: ALREADY_PAID\|WRONG_AMOUNT\|NOT_THE_BORROWER\|HARDSHIP\|OTHER, description}`. Creates `OPEN` dispute with `owner_id` = agent's L2 manager (or active L1 fallback) and sets case `DISPUTED`. While `DISPUTED`, nudges are skipped with a stored `ContactStatus.SKIPPED` reason. |
+| `GET` | `/disputes` | Any authenticated (role-scoped) | Paginated disputes queue. Filters: `status`, `case_id`, `page`, `page_size`. |
+| `GET` | `/cases/{id}/disputes` | Any authenticated (case visibility) | Lists disputes for one case, newest first. |
+| `POST` | `/disputes/{id}/resolve` | Dispute `owner_id` or higher manager in their tree (`AGENT` -> `403`, peer L2 -> `403`) | Body `{outcome: CONTINUE_COLLECTION\|ADJUSTMENT_REQUIRED\|WITHDRAWN, note?}` (`note` required for `ADJUSTMENT_REQUIRED`). `CONTINUE_COLLECTION` sets case `IN_PROGRESS`; `ADJUSTMENT_REQUIRED` keeps case `DISPUTED`; `WITHDRAWN` restores `ASSIGNED`/`IN_PROGRESS`. Never marks `PAID` or `CLOSED`. |
+
+### Nudge Engine Touchpoints (Module 7)
+- `DISPUTED` case: nudge skipped, stored as `ContactAttempt(status=SKIPPED)` with reason, audited as `NUDGE_BLOCKED` (`reason: case_disputed`).
+- `OPEN` promise more than 1 local day away: nudge skipped with stored `SKIPPED` reason (`open_promise_before_due_date`).
+- Day before `promised_date`: polite promise-reminder nudge sent through the existing engine (respects quiet hours and weekly frequency cap).
+
+### Audit Events Logged (Module 7, Hash-Chained, No PII)
+- `PROMISE_CREATED`, `PROMISE_CANCELLED`, `PROMISE_KEPT`, `PROMISE_BROKEN`, `PROMISE_ESCALATED`, `ESCALATION_ACKNOWLEDGED`
+- `DISPUTE_RAISED`, `DISPUTE_RESOLVED`
