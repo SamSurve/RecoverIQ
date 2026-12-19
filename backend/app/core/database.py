@@ -5,13 +5,16 @@ from __future__ import annotations
 import os
 from collections.abc import Generator
 from datetime import datetime, timezone
+from pathlib import Path
 
+from dotenv import load_dotenv
 from sqlalchemy import DateTime, Engine, create_engine, event
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.types import TypeDecorator
 
 DEFAULT_DATABASE_URL = "sqlite:///./recoveriq.db"
+load_dotenv(Path(__file__).resolve().parents[3] / ".env", override=False)
 
 
 def utc_now() -> datetime:
