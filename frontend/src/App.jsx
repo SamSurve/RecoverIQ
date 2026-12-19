@@ -6,6 +6,7 @@ import { AgentHomePage } from './pages/AgentHomePage';
 import { CaseDetailPage } from './pages/CaseDetailPage';
 import { ComingSoonPage } from './pages/ComingSoonPage';
 import { LoginPage } from './pages/LoginPage';
+import { PayPage } from './pages/PayPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { getHomePathForRole } from './utils/format';
 
@@ -31,6 +32,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<RootRedirect />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/pay/:token" element={<PayPage />} />
 
           <Route
             path="/agent"
