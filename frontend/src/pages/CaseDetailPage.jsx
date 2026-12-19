@@ -10,9 +10,11 @@ import {
   PhoneIcon,
   ReceiptIcon,
 } from '../components/Icons';
+import { DisputeSection } from '../components/DisputeSection';
+import { PromiseSection } from '../components/PromiseSection';
 import { ReceiptBox } from '../components/ReceiptBox';
 import { RiskBadge } from '../components/RiskBadge';
-import { AttemptStatusChip, StatusChip } from '../components/StatusChip';
+import { AttemptStatusChip, EscalationChip, StatusChip } from '../components/StatusChip';
 import { useAuth } from '../context/AuthContext';
 import {
   formatChannel,
@@ -58,6 +60,8 @@ const EVENT_LABELS = {
   ALLOCATION: 'Allocation',
   VISIT: 'Visit',
   CALL: 'Call',
+  PROMISE: 'Promise',
+  DISPUTE: 'Dispute',
 };
 
 export function CaseDetailPage() {
@@ -68,6 +72,8 @@ export function CaseDetailPage() {
   const [timeline, setTimeline] = useState([]);
   const [contactAttempts, setContactAttempts] = useState([]);
   const [casePayments, setCasePayments] = useState([]);
+  const [promises, setPromises] = useState([]);
+  const [disputes, setDisputes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -121,17 +127,22 @@ export function CaseDetailPage() {
     setLoading(true);
     setError('');
     try {
-      const [detailData, timelineData, attemptsData, paymentsData] = await Promise.all([
-        agentApi.getCaseDetail(token, id),
-        agentApi.getCaseTimeline(token, id),
-        agentApi.getContactAttempts(token, id),
-        agentApi.getCasePayments(token, id),
-      ]);
+      const [detailData, timelineData, attemptsData, paymentsData, promisesData, disputesData] =
+        await Promise.all([
+          agentApi.getCaseDetail(token, id),
+          agentApi.getCaseTimeline(token, id),
+          agentApi.getContactAttempts(token, id),
+          agentApi.getCasePayments(token, id),
+          agentApi.getCasePromises(token, id),
+          agentApi.getCaseDisputes(token, id),
+        ]);
       if (!mountedRef.current) return;
       setDetail(detailData);
       setTimeline(timelineData?.items || []);
       setContactAttempts(attemptsData?.items || []);
       setCasePayments(paymentsData?.items || []);
+      setPromises(promisesData?.items || []);
+      setDisputes(disputesData?.items || []);
       const defaultDue = Number(detailData?.amount_due ?? detailData?.account?.overdue_amount ?? 0);
       setPayAmount(defaultDue > 0 ? String(defaultDue) : '');
     } catch (err) {
@@ -424,6 +435,7 @@ export function CaseDetailPage() {
         <div className="case-card__chips">
           <RiskBadge band={detail.score_band} score={detail.risk_score} />
           <StatusChip status={detail.status} />
+          <EscalationChip nextAction={detail.next_action} />
         </div>
       </header>
 
@@ -638,6 +650,25 @@ export function CaseDetailPage() {
           </button>
         </form>
       </section>
+
+      <PromiseSection
+        token={token}
+        caseId={id}
+        caseStatus={detail.status}
+        nextAction={detail.next_action}
+        nextActionNote={detail.next_action_note}
+        amountDue={detail.amount_due ?? account.overdue_amount}
+        promises={promises}
+        onUpdated={loadCase}
+      />
+
+      <DisputeSection
+        token={token}
+        caseId={id}
+        caseStatus={detail.status}
+        disputes={disputes}
+        onUpdated={loadCase}
+      />
 
       <section className="action-panel" aria-labelledby="payment-heading">
         <h2 id="payment-heading" className="section-heading">Collect payment</h2>

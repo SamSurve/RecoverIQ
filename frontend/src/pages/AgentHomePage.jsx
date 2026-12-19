@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { agentApi } from '../api/client';
 import { AlertIcon, RefreshIcon } from '../components/Icons';
 import { RiskBadge } from '../components/RiskBadge';
-import { StatusChip } from '../components/StatusChip';
+import { EscalationChip, StatusChip } from '../components/StatusChip';
 import { useAuth } from '../context/AuthContext';
 import { formatInr } from '../utils/format';
 
@@ -225,6 +225,7 @@ export function AgentHomePage() {
 
                 <div className="case-card__chips">
                   <StatusChip status={item.status} />
+                  <EscalationChip nextAction={item.next_action} />
                 </div>
               </Link>
             </li>
