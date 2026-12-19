@@ -23,7 +23,7 @@ from app.schemas.cases import (
 from app.services.allocation import run_routing_and_allocation
 from app.services.intake import IntakeFileError, process_case_intake_csv
 from app.services.scoring import get_score_band
-from app.utils.masking import mask_phone
+from app.utils.masking import mask_address, mask_email, mask_phone
 
 router = APIRouter(prefix="/cases", tags=["cases"])
 
@@ -187,6 +187,10 @@ def get_case_detail(
     latest_reasons = list(history_rows[0].reasons) if history_rows else []
     borrower = case.account.borrower
 
+    is_agent = current_user.role == UserRole.AGENT
+    masked_email = mask_email(borrower.email) if is_agent else borrower.email
+    masked_address = mask_address(borrower.city, borrower.pin_code) if is_agent else borrower.address
+
     return CaseDetailResponse(
         id=case.id,
         status=case.status,
@@ -200,8 +204,8 @@ def get_case_detail(
             id=borrower.id,
             full_name=borrower.full_name,
             phone=mask_phone(borrower.phone),
-            email=borrower.email,
-            address=borrower.address,
+            email=masked_email,
+            address=masked_address,
             city=borrower.city,
             state=borrower.state,
             pin_code=borrower.pin_code,

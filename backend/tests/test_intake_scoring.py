@@ -27,7 +27,7 @@ from app.models.users import User  # noqa: E402
 from app.services.audit import verify_audit_chain  # noqa: E402
 from app.services.intake import process_case_intake_csv  # noqa: E402
 from app.services.scoring import calculate_risk_score, get_score_band  # noqa: E402
-from app.utils.masking import mask_phone  # noqa: E402
+from app.utils.masking import mask_address, mask_email, mask_phone  # noqa: E402
 
 SAMPLE_CSV_PATH = BACKEND_DIR / "seed" / "sample_cases.csv"
 TEST_SECRET = "test-secret-key-for-recoveriq-module3-only"
@@ -422,3 +422,68 @@ def test_ranked_queue_tie_break_order(
         "TIE-LOW-DPD",
     ]
     assert created_ids["TIE-HIGH-DPD-HIGH-AMT-FIRST"] < created_ids["TIE-HIGH-DPD-HIGH-AMT-SECOND"]
+
+
+def test_mask_email_and_address_helpers() -> None:
+    """Email keeps first char + domain; address keeps city and pin code only."""
+    assert mask_email("ramesh.patil@demo.invalid") == "r*****@demo.invalid"
+    assert mask_email("a@example.org") == "a*****@example.org"
+    assert mask_email("not-an-email") == "*****"
+    assert mask_email("") == ""
+    assert mask_email(None) is None
+
+    assert mask_address("Pune", "411030") == "Pune, 411030"
+    assert mask_address("Nashik", None) == "Nashik"
+    assert mask_address("", "422001") == "422001"
+    assert mask_address(None, "") is None
+
+
+def test_agent_role_masks_email_and_street_address_while_manager_keeps_full_view(
+    client: TestClient,
+    db_session_factory,
+    test_settings: Settings,
+) -> None:
+    """AGENT gets masked email and city+pin address; managers keep fuller view for now."""
+    from app.models.users import LoanAccount
+
+    exec_headers = _headers_for(db_session_factory, test_settings, "exec")
+    l2_headers = _headers_for(db_session_factory, test_settings, "l2manager")
+    agent1_headers = _headers_for(db_session_factory, test_settings, "agent1")
+
+    client.post(
+        "/cases/intake",
+        headers=exec_headers,
+        files={"file": ("sample_cases.csv", SAMPLE_CSV_PATH.read_bytes(), "text/csv")},
+    )
+
+    with db_session_factory() as session:
+        a1 = session.query(User).filter_by(username="agent1").one()
+        ramesh = (
+            session.query(Case)
+            .join(LoanAccount, Case.account_id == LoanAccount.id)
+            .filter(LoanAccount.account_number == "DEMO-ACC-0001")
+            .one()
+        )
+        ramesh.assigned_agent_id = a1.id
+        session.commit()
+        ramesh_id = ramesh.id
+
+    agent_detail = client.get(f"/cases/{ramesh_id}", headers=agent1_headers)
+    assert agent_detail.status_code == 200
+    agent_borrower = agent_detail.json()["borrower"]
+    assert agent_borrower["email"] == "r*****@demo.invalid"
+    assert "ramesh.patil" not in agent_borrower["email"]
+    assert agent_borrower["address"] == "Pune, 411030"
+    assert "Sadashiv Peth" not in agent_borrower["address"]
+
+    agent_list = client.get("/cases", headers=agent1_headers)
+    assert agent_list.status_code == 200
+    list_blob = json.dumps(agent_list.json())
+    assert "ramesh.patil@demo.invalid" not in list_blob
+    assert "Sadashiv Peth" not in list_blob
+
+    l2_detail = client.get(f"/cases/{ramesh_id}", headers=l2_headers)
+    assert l2_detail.status_code == 200
+    l2_borrower = l2_detail.json()["borrower"]
+    assert l2_borrower["email"] == "ramesh.patil@demo.invalid"
+    assert l2_borrower["address"] == "12 Sadashiv Peth"

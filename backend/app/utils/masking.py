@@ -14,3 +14,26 @@ def mask_phone(phone: str | None) -> str:
     if len(digits) <= 5:
         return "X" * len(digits)
     return f"{digits[:2]}{'X' * (len(digits) - 5)}{digits[-3:]}"
+
+
+def mask_email(email: str | None) -> str | None:
+    """Mask an email address to preserve only the first character and domain (a*****@domain)."""
+    if email is None:
+        return None
+    cleaned = email.strip()
+    if not cleaned:
+        return ""
+    if "@" not in cleaned:
+        return "*****"
+    local, domain = cleaned.split("@", 1)
+    if not local or not domain:
+        return "*****"
+    return f"{local[0]}*****@{domain}"
+
+
+def mask_address(city: str | None, pin_code: str | None) -> str | None:
+    """Return city and pin code only, hiding street-level address details."""
+    parts = [part.strip() for part in (city, pin_code) if part and part.strip()]
+    if not parts:
+        return None
+    return ", ".join(parts)

@@ -248,17 +248,18 @@ export function CaseDetailPage() {
           </div>
           {borrower.email && (
             <div className="kv-item kv-item--wide">
-              <dt>Email</dt>
+              <dt>Email (masked)</dt>
               <dd>{borrower.email}</dd>
             </div>
           )}
           {borrower.address && (
             <div className="kv-item kv-item--wide">
-              <dt>Address</dt>
+              <dt>Area (city and pin)</dt>
               <dd>{borrower.address}</dd>
             </div>
           )}
         </dl>
+        <p className="detail-sub">Phone, email, and street address are masked for your role.</p>
       </section>
 
       <section className="detail-section" aria-labelledby="account-heading">
