@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.core.database import init_db
-from app.routers import agent_actions, allocation, auth, cases
+from app.routers import agent_actions, allocation, auth, cases, nudges
 
 
 @asynccontextmanager
@@ -40,3 +40,4 @@ app.include_router(auth.router)
 app.include_router(cases.router)
 app.include_router(allocation.router)
 app.include_router(agent_actions.router)
+app.include_router(nudges.router)
