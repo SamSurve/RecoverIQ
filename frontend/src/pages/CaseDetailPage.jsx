@@ -1,17 +1,27 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { agentApi } from '../api/client';
+import { agentApi, publicPayApi } from '../api/client';
 import {
   AlertIcon,
   ArrowLeftIcon,
   CheckCircleIcon,
+  ClockIcon,
   MapPinIcon,
   PhoneIcon,
+  ReceiptIcon,
 } from '../components/Icons';
+import { ReceiptBox } from '../components/ReceiptBox';
 import { RiskBadge } from '../components/RiskBadge';
-import { StatusChip } from '../components/StatusChip';
+import { AttemptStatusChip, StatusChip } from '../components/StatusChip';
 import { useAuth } from '../context/AuthContext';
-import { formatCoords, formatDateTime, formatInr } from '../utils/format';
+import {
+  formatChannel,
+  formatCoords,
+  formatDateTime,
+  formatInr,
+  formatPaymentSummary,
+  generateIdempotencyKey,
+} from '../utils/format';
 
 const VISIT_OUTCOMES = [
   'Borrower met',
@@ -56,6 +66,8 @@ export function CaseDetailPage() {
 
   const [detail, setDetail] = useState(null);
   const [timeline, setTimeline] = useState([]);
+  const [contactAttempts, setContactAttempts] = useState([]);
+  const [casePayments, setCasePayments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -74,21 +86,59 @@ export function CaseDetailPage() {
   const [savingCall, setSavingCall] = useState(false);
   const [callFeedback, setCallFeedback] = useState(null);
 
+  // On-spot payment state
+  const [payAmount, setPayAmount] = useState('');
+  const [payError, setPayError] = useState('');
+  const [savingPayment, setSavingPayment] = useState(false);
+  const [pendingPayment, setPendingPayment] = useState(null);
+  const [triggeringGateway, setTriggeringGateway] = useState(false);
+  const [paymentFeedback, setPaymentFeedback] = useState(null);
+  const [activeReceipt, setActiveReceipt] = useState(null);
+  const [loadingReceiptId, setLoadingReceiptId] = useState(null);
+
+  const paymentSubmitRef = useRef(false);
+  const paymentIdempotencyRef = useRef(null);
+  const pollTimerRef = useRef(null);
+  const mountedRef = useRef(true);
+
+  const stopPolling = useCallback(() => {
+    if (pollTimerRef.current) {
+      clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      stopPolling();
+    };
+  }, [stopPolling]);
+
   const loadCase = useCallback(async () => {
     if (!token || !id) return;
     setLoading(true);
     setError('');
     try {
-      const [detailData, timelineData] = await Promise.all([
+      const [detailData, timelineData, attemptsData, paymentsData] = await Promise.all([
         agentApi.getCaseDetail(token, id),
         agentApi.getCaseTimeline(token, id),
+        agentApi.getContactAttempts(token, id),
+        agentApi.getCasePayments(token, id),
       ]);
+      if (!mountedRef.current) return;
       setDetail(detailData);
       setTimeline(timelineData?.items || []);
+      setContactAttempts(attemptsData?.items || []);
+      setCasePayments(paymentsData?.items || []);
+      const defaultDue = Number(detailData?.amount_due ?? detailData?.account?.overdue_amount ?? 0);
+      setPayAmount(defaultDue > 0 ? String(defaultDue) : '');
     } catch (err) {
+      if (!mountedRef.current) return;
       setError(err.message || 'Could not load this case.');
     } finally {
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     }
   }, [token, id]);
 
@@ -168,8 +218,12 @@ export function CaseDetailPage() {
         type: 'success',
         text: `Call logged at ${formatDateTime(saved.sent_at)}.`,
       });
-      const timelineData = await agentApi.getCaseTimeline(token, id);
+      const [timelineData, attemptsData] = await Promise.all([
+        agentApi.getCaseTimeline(token, id),
+        agentApi.getContactAttempts(token, id),
+      ]);
       setTimeline(timelineData?.items || []);
+      setContactAttempts(attemptsData?.items || []);
     } catch (err) {
       setCallFeedback({
         type: 'error',
@@ -177,6 +231,144 @@ export function CaseDetailPage() {
       });
     } finally {
       setSavingCall(false);
+    }
+  };
+
+  const fetchReceipt = useCallback(
+    async (paymentId) => {
+      if (!token || !paymentId) return;
+      setLoadingReceiptId(paymentId);
+      try {
+        const receiptData = await agentApi.getPaymentReceipt(token, paymentId);
+        if (mountedRef.current) setActiveReceipt(receiptData);
+      } catch (err) {
+        if (mountedRef.current) {
+          setPaymentFeedback({
+            type: 'error',
+            text: err.message || 'Could not load the payment receipt.',
+          });
+        }
+      } finally {
+        if (mountedRef.current) setLoadingReceiptId(null);
+      }
+    },
+    [token],
+  );
+
+  const pollPaymentStatus = useCallback(
+    async (paymentId) => {
+      if (!token || !mountedRef.current) return;
+      try {
+        const snapshot = await agentApi.getPayment(token, paymentId);
+        if (!mountedRef.current) return;
+
+        if (snapshot.status === 'CONFIRMED') {
+          stopPolling();
+          setPendingPayment(null);
+          paymentIdempotencyRef.current = null;
+          setPaymentFeedback({
+            type: 'success',
+            text:
+              Number(snapshot.amount_due) === 0
+                ? 'Payment confirmed by gateway. Case is now Paid.'
+                : `Partial payment confirmed. Remaining amount due: ${formatInr(snapshot.amount_due)}.`,
+          });
+          await loadCase();
+          await fetchReceipt(paymentId);
+          return;
+        }
+
+        if (snapshot.status === 'FAILED') {
+          stopPolling();
+          setPendingPayment(null);
+          paymentIdempotencyRef.current = null;
+          setPaymentFeedback({
+            type: 'error',
+            text: 'Payment failed at the demo gateway. Case status is unchanged.',
+          });
+          await loadCase();
+          return;
+        }
+
+        pollTimerRef.current = setTimeout(() => {
+          pollPaymentStatus(paymentId);
+        }, 1200);
+      } catch (err) {
+        if (!mountedRef.current) return;
+        stopPolling();
+        setPaymentFeedback({
+          type: 'error',
+          text: err.message || 'Could not check payment status. Refresh to retry.',
+        });
+      }
+    },
+    [token, stopPolling, loadCase, fetchReceipt],
+  );
+
+  const handleCollectPayment = async (event) => {
+    event.preventDefault();
+    if (paymentSubmitRef.current || !detail) return;
+
+    const maxDue = Number(detail.amount_due ?? detail.account?.overdue_amount ?? 0);
+    const numeric = Number(payAmount);
+    if (!Number.isFinite(numeric) || numeric <= 0) {
+      setPayError('Enter an amount greater than 0.');
+      return;
+    }
+    if (numeric > maxDue) {
+      setPayError(`Enter an amount up to ${formatInr(maxDue)}.`);
+      return;
+    }
+
+    setPayError('');
+    setPaymentFeedback(null);
+    setActiveReceipt(null);
+    paymentSubmitRef.current = true;
+    setSavingPayment(true);
+    if (!paymentIdempotencyRef.current) {
+      paymentIdempotencyRef.current = generateIdempotencyKey('spot');
+    }
+
+    try {
+      const initiated = await agentApi.createOnSpotPayment(
+        token,
+        id,
+        numeric.toFixed(2),
+        paymentIdempotencyRef.current,
+      );
+      if (!mountedRef.current) return;
+      setPendingPayment(initiated);
+      setPaymentFeedback(null);
+      pollPaymentStatus(initiated.payment_id);
+    } catch (err) {
+      if (!mountedRef.current) return;
+      setPaymentFeedback({
+        type: 'error',
+        text: err.message || 'Could not initiate the payment.',
+      });
+    } finally {
+      paymentSubmitRef.current = false;
+      if (mountedRef.current) setSavingPayment(false);
+    }
+  };
+
+  const handleDemoGateway = async (outcome) => {
+    if (!pendingPayment || triggeringGateway) return;
+    setTriggeringGateway(true);
+    try {
+      await publicPayApi.mockGatewayPay(pendingPayment.gateway_reference, outcome);
+      if (mountedRef.current) {
+        await pollPaymentStatus(pendingPayment.payment_id);
+      }
+    } catch (err) {
+      if (mountedRef.current) {
+        setPaymentFeedback({
+          type: 'error',
+          text: err.message || 'Could not reach the mock gateway.',
+        });
+      }
+    } finally {
+      if (mountedRef.current) setTriggeringGateway(false);
     }
   };
 
@@ -445,6 +637,191 @@ export function CaseDetailPage() {
             <span>{savingCall ? 'Saving call…' : 'Save call log'}</span>
           </button>
         </form>
+      </section>
+
+      <section className="action-panel" aria-labelledby="payment-heading">
+        <h2 id="payment-heading" className="section-heading">Collect payment</h2>
+        <div className="payment-balance">
+          <div>
+            <p className="detail-sub">Amount due</p>
+            <p className="payment-balance__value">
+              {formatInr(detail.amount_due ?? account.overdue_amount)}
+            </p>
+          </div>
+          <span
+            className={`status-chip ${
+              detail.payment_summary === 'PAID'
+                ? 'status-chip--success'
+                : detail.payment_summary === 'PARTIALLY_PAID'
+                  ? 'status-chip--warning'
+                  : ''
+            }`}
+          >
+            {detail.payment_summary === 'PAID' && <CheckCircleIcon size={12} />}
+            {detail.payment_summary === 'PARTIALLY_PAID' && <ClockIcon size={12} />}
+            <span>{formatPaymentSummary(detail.payment_summary)}</span>
+          </span>
+        </div>
+
+        {Number(detail.amount_paid || 0) > 0 && (
+          <p className="detail-sub num">Confirmed paid so far: {formatInr(detail.amount_paid)}</p>
+        )}
+
+        <p className="detail-sub">Demo payment, no real money. Case turns Paid only after gateway confirmation.</p>
+
+        {detail.status !== 'PAID' && detail.status !== 'CLOSED' && !pendingPayment && (
+          <form className="form-stack" onSubmit={handleCollectPayment} noValidate>
+            <div className="field">
+              <label className="field__label" htmlFor="collect-amount">Payment amount (INR)</label>
+              <input
+                id="collect-amount"
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0.01"
+                max={Number(detail.amount_due ?? account.overdue_amount)}
+                className="field__control num"
+                value={payAmount}
+                onChange={(e) => {
+                  setPayAmount(e.target.value);
+                  setPayError('');
+                }}
+                disabled={savingPayment}
+                aria-invalid={Boolean(payError)}
+                aria-describedby="collect-amount-helper"
+                aria-required="true"
+              />
+              <span
+                id="collect-amount-helper"
+                className={`field__helper ${payError ? 'field__helper--error' : ''}`}
+                role={payError ? 'alert' : undefined}
+              >
+                {payError || 'On-spot payment uses an idempotency key to prevent double posting.'}
+              </span>
+            </div>
+
+            <button
+              type="submit"
+              className="btn btn--full"
+              disabled={savingPayment}
+              aria-busy={savingPayment}
+            >
+              {savingPayment && <span className="spinner" aria-hidden="true" />}
+              <span>{savingPayment ? 'Initiating payment…' : 'Collect payment'}</span>
+            </button>
+          </form>
+        )}
+
+        {pendingPayment && (
+          <div className="form-stack">
+            <div className="notice notice--warning" role="status">
+              <span className="notice__icon"><ClockIcon size={16} /></span>
+              <span>
+                Waiting for confirmation for {formatInr(pendingPayment.amount)} (Ref{' '}
+                <span className="num">{pendingPayment.gateway_reference}</span>). Case status updates only after confirmation.
+              </span>
+            </div>
+            <div className="pay-actions">
+              <button
+                type="button"
+                className="btn btn--full"
+                onClick={() => handleDemoGateway('SUCCESS')}
+                disabled={triggeringGateway}
+                aria-busy={triggeringGateway}
+              >
+                {triggeringGateway && <span className="spinner" aria-hidden="true" />}
+                <span>Confirm (MOCK)</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn--secondary btn--full"
+                onClick={() => handleDemoGateway('FAILED')}
+                disabled={triggeringGateway}
+              >
+                Fail (MOCK)
+              </button>
+            </div>
+          </div>
+        )}
+
+        {paymentFeedback && (
+          <div
+            className={`notice ${
+              paymentFeedback.type === 'success'
+                ? 'notice--success'
+                : paymentFeedback.type === 'warning'
+                  ? 'notice--warning'
+                  : 'notice--error'
+            }`}
+            role={paymentFeedback.type === 'error' ? 'alert' : 'status'}
+          >
+            <span className="notice__icon">
+              {paymentFeedback.type === 'success' ? (
+                <CheckCircleIcon size={16} />
+              ) : paymentFeedback.type === 'warning' ? (
+                <ClockIcon size={16} />
+              ) : (
+                <AlertIcon size={16} />
+              )}
+            </span>
+            <span>{paymentFeedback.text}</span>
+          </div>
+        )}
+
+        {activeReceipt && <ReceiptBox receipt={activeReceipt} />}
+
+        {casePayments.some((p) => p.receipt_available) && (
+          <ul className="payment-history-list" aria-label="Confirmed payments">
+            {casePayments
+              .filter((p) => p.receipt_available)
+              .map((payment) => (
+                <li key={payment.id} className="payment-row">
+                  <div className="contact-item__top">
+                    <span className="contact-item__channel num">
+                      {formatInr(payment.amount)} ({payment.mode === 'ON_SPOT' ? 'On-spot' : 'Link'})
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn--quiet"
+                      onClick={() => fetchReceipt(payment.id)}
+                      disabled={loadingReceiptId === payment.id}
+                    >
+                      <ReceiptIcon size={14} />
+                      <span>{loadingReceiptId === payment.id ? 'Loading…' : 'View receipt'}</span>
+                    </button>
+                  </div>
+                  <span className="timeline-item__time num">
+                    Confirmed {formatDateTime(payment.confirmed_at)}
+                  </span>
+                </li>
+              ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="detail-section" aria-labelledby="contacts-heading">
+        <h2 id="contacts-heading" className="section-heading">Contact history</h2>
+        {contactAttempts.length === 0 ? (
+          <p className="home-subtitle">No contact attempts recorded yet.</p>
+        ) : (
+          <ul className="contact-list">
+            {contactAttempts.map((attempt) => (
+              <li key={attempt.id} className="contact-item">
+                <div className="contact-item__top">
+                  <span className="contact-item__channel">
+                    {formatChannel(attempt.channel)}
+                    {attempt.is_mock ? ' (MOCK)' : ''}
+                  </span>
+                  <AttemptStatusChip status={attempt.status} />
+                </div>
+                <p className="contact-item__reason">{attempt.reason}</p>
+                <span className="timeline-item__time num">
+                  {formatDateTime(attempt.sent_at)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className="detail-section" aria-labelledby="history-heading">
