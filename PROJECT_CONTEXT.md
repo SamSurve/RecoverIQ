@@ -1,0 +1,77 @@
+# PROJECT_CONTEXT.md (living memory. Update after every module)
+
+## Project
+RecoverIQ: AI-powered debt collections platform for banks and NBFCs.
+Event: QUASAR 5.0 hackathon, Fintech problem statement.
+Team: OBSEDIAN SQUAD, Thakur Shyamnarayan Engineering College.
+Goal: a working, demonstrable prototype. One case. One trail. Full visibility.
+
+## What we are building (plain words)
+Banks have overdue loans. The app loads the overdue accounts, gives each a risk score with reasons, sends risky ones to field agents and safe ones to digital nudges (WhatsApp/SMS payment links), tracks every payment and promise, and shows managers a live dashboard with a full audit trail.
+
+## Roles (login required)
+1. Agent: phone-size screens. Own worklist, case history, GPS check-in, voice note, payment capture.
+2. L2 Manager: own team, reassign cases, broken-promise escalations.
+3. L1 Manager: larger area, many L2 managers and teams.
+4. Executive: whole-company dashboard (collection rate, ageing, cost per recovery).
+Demo logins: agent1, l2manager, l1manager, exec (plus demo-login buttons on the login page).
+Borrower: no login. Secure one-time payment link only.
+
+## Tier 1 features (all required)
+1 Case intake via CSV, one case per account, no duplicates
+2 Risk score 0-100 with reasons, ranked queue
+3 Channel decision (high risk -> field, low risk -> digital)
+4 Allocation by pin code + DPD bucket, reassign, workload balance
+5 Agent app: worklist, case history, call and visit log
+6 GPS + time check-in
+7 Digital nudges with payment link, frequency caps, quiet hours
+8 Payments: paid ONLY after gateway confirmation, idempotency, instant receipt
+9 Promise-to-pay, broken promise auto-flag and escalation, dispute routing
+10 Role-based dashboards
+11 Offline mode with safe sync
+12 Audit log of every action
+13 RBAC + masked data
+14 Default classification, configurable rule (e.g. 3+ missed EMIs)
+15 Voice borrower notes (Hindi, Marathi, English) with timestamp
+16 City and state sentiment view
+
+## Tier 2 extras
+Hash-chained audit log, explainable score with manager override and learning loop, fair-practice guard, config panel, real leaderboard, REST APIs + webhooks.
+
+## Demo cases (seed 50 cases including these)
+Case A: Ramesh Patil, Pune 411030, Rs 48,000, DPD 92, 3 missed EMIs, 1 broken promise, score about 87, field route. GPS check-in, Marathi voice note, promise taken, promise breaks, auto-escalates to L2 manager.
+Case B: Sneha Kulkarni, Nashik 422001, Rs 6,500, DPD 12, first miss, score about 22, digital route. WhatsApp link at 10 AM, a 9 PM nudge is blocked by quiet hours, she pays, gateway confirms, case closes, receipt sent.
+
+## Tech stack
+FastAPI + SQLAlchemy + SQLite (PostgreSQL-ready), mobile-first PWA website, JWT auth, mock gateway/SMS/WhatsApp.
+
+## Module plan and status
+- [x] Module 0: project structure
+- [x] Module 1: database schema
+- [ ] Module 2: auth + roles + login/logout
+- [ ] Module 3: case intake + risk scoring
+- [ ] Module 4: allocation + routing
+- [ ] Module 5: agent screens
+- [ ] Module 6: nudges + payments
+- [ ] Module 7: promise-to-pay + escalation
+- [ ] Module 8: dashboards
+- [ ] Module 9: audit + security + masking
+- [ ] Module 10: voice notes + sentiment
+- [ ] Module 11: seed data + demo script
+- [ ] Module 12: testing checklist
+
+## Decisions made
+- Website (PWA), not a native app. Native wrapper is on the roadmap only.
+- Skills used: mattpocock-skills, gstack, hallmark (all present in `reference/skills/`); elephant-goldfish-model skipped while absent (still writing short design notes before coding per `RULES.md`).
+- Not used: appwrite, agent-memory tools. This file is the memory.
+- Module 1 DB schema: SQLAlchemy 2.x with `native_enum=False` (`validate_strings=True`) and `UTCDateTime` decorator for SQLite/PostgreSQL portability; SQLite enables `PRAGMA foreign_keys=ON` per connection.
+- Settlement invariant: `mark_case_paid_or_closed()` enforces that a `Case` can transition to `PAID` or `CLOSED` only if a `CONFIRMED` payment exists for that case.
+- `config_settings` defaults (`quiet_hours_start=20:00`, `quiet_hours_end=08:00`, `max_contacts_per_week=3`, `default_missed_emis=3`) are inserted idempotently by `init_db()`.
+
+## Known issues / TODO
+- No API routes, UI, auth logic, or demo seed rows yet (scheduled for Modules 2-11).
+
+## Last session summary
+- Module 1 complete: added SQLAlchemy database setup (`backend/app/core/database.py`), 15 ORM tables + enums + `mark_case_paid_or_closed()` (`backend/app/models/`), startup `init_db()` hook (`backend/app/main.py`), CLI init script (`backend/init_db.py`), schema tests (`backend/tests/test_schema.py`), and ER diagram + table docs (`docs/architecture.md`).
+- How to run: `python backend/init_db.py` (uses `DATABASE_URL` or defaults to `sqlite:///./recoveriq.db`) and `python -m pytest backend/tests -v`.
+- Test result: 9/9 schema tests passed; `init_db.py` verified against a temporary SQLite database. Next: Module 2 (auth + roles + login/logout).
