@@ -215,6 +215,9 @@ def test_config_settings_rbac_validation_unknown_keys_and_audit(
         "promise_max_days": 14,
         "promise_grace_hours": 24,
         "payment_link_ttl_hours": 72,
+        "cost_per_visit": "250",
+        "cost_per_nudge": "2",
+        "cost_per_call": "15",
         "is_production": False,
     }
     assert client.put("/config/settings", headers=l2_headers, json={"field_score_threshold": 60}).status_code == 403

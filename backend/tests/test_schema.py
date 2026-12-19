@@ -68,6 +68,8 @@ EXPECTED_TABLES = {
     "borrower_notes",
     "audit_logs",
     "config_settings",
+    "agent_shifts",
+    "agent_locations",
 }
 
 
@@ -144,7 +146,7 @@ def test_tables_and_default_config_created(db_engine, session: Session) -> None:
     configure_mappers()
     table_names = set(inspect(db_engine).get_table_names())
     assert EXPECTED_TABLES.issubset(table_names)
-    assert len(EXPECTED_TABLES & table_names) == 15
+    assert len(EXPECTED_TABLES & table_names) == 17
 
     # Re-running init_db must be idempotent and not duplicate config rows.
     init_db(db_engine)
@@ -453,6 +455,8 @@ def test_app_startup_initializes_db(tmp_path: Path, monkeypatch: pytest.MonkeyPa
                 "/promises",
                 "/escalations",
                 "/disputes",
+                "/dashboard",
+                "/manager",
             )
         )
         for path in custom_routes
