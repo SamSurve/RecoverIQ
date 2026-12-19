@@ -338,6 +338,11 @@ def get_case_detail(
     is_agent = current_user.role == UserRole.AGENT
     masked_email = mask_email(borrower.email) if is_agent else borrower.email
     masked_address = mask_address(borrower.city, borrower.pin_code) if is_agent else borrower.address
+    account_summary = LoanAccountSummary.model_validate(case.account)
+    if is_agent:
+        account_summary = account_summary.model_copy(
+            update={"account_number": mask_account(case.account.account_number)}
+        )
     payment_totals = get_case_payment_totals(db, case)
 
     return CaseDetailResponse(
@@ -362,7 +367,7 @@ def get_case_detail(
             pin_code=borrower.pin_code,
             preferred_language=borrower.preferred_language,
         ),
-        account=LoanAccountSummary.model_validate(case.account),
+        account=account_summary,
         amount_paid=payment_totals["amount_paid"],
         amount_due=payment_totals["amount_due"],
         payment_summary=payment_totals["payment_summary"],

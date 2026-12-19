@@ -116,6 +116,8 @@ describe('CaseDetailPage payments and contact history', () => {
     });
     expect(screen.getByText('r*****@demo.invalid')).toBeInTheDocument();
     expect(screen.getByText('Pune, 411030')).toBeInTheDocument();
+    expect(screen.getByText('XXXX-0001')).toBeInTheDocument();
+    expect(screen.queryByText('DEMO-ACC-0001')).not.toBeInTheDocument();
     expect(screen.getByText('Blocked: quiet hours')).toBeInTheDocument();
     expect(screen.getByText(/local time was 21:00/i)).toBeInTheDocument();
   });

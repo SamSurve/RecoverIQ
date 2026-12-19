@@ -475,6 +475,8 @@ def test_agent_role_masks_email_and_street_address_while_manager_keeps_full_view
     assert "ramesh.patil" not in agent_borrower["email"]
     assert agent_borrower["address"] == "Pune, 411030"
     assert "Sadashiv Peth" not in agent_borrower["address"]
+    assert agent_detail.json()["account"]["account_number"] == "XXXX-0001"
+    assert "DEMO-ACC-0001" not in json.dumps(agent_detail.json())
 
     agent_list = client.get("/cases", headers=agent1_headers)
     assert agent_list.status_code == 200

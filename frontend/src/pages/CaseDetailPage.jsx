@@ -24,6 +24,7 @@ import {
   formatPaymentSummary,
   generateIdempotencyKey,
 } from '../utils/format';
+import { maskAccount } from '../utils/masking';
 
 const VISIT_OUTCOMES = [
   'Borrower met',
@@ -463,7 +464,7 @@ export function CaseDetailPage() {
             </div>
           )}
         </dl>
-        <p className="detail-sub">Phone, email, and street address are masked for your role.</p>
+        <p className="detail-sub">Phone, email, street address, and account number are masked for your role.</p>
       </section>
 
       <section className="detail-section" aria-labelledby="account-heading">
@@ -471,7 +472,7 @@ export function CaseDetailPage() {
         <dl className="kv-list">
           <div className="kv-item kv-item--wide">
             <dt>Account number</dt>
-            <dd className="num">{account.account_number}</dd>
+            <dd className="num">{maskAccount(account.account_number)}</dd>
           </div>
           <div className="kv-item">
             <dt>Overdue amount</dt>
