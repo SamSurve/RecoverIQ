@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     lockout_minutes: int = Field(default=15, ge=1)
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     gateway_webhook_secret: str = ""
+    field_encryption_key: str = ""
+    blind_index_key: str = ""
     public_app_url: str = "http://localhost:5173"
 
     @property
@@ -59,11 +61,32 @@ class Settings(BaseSettings):
         return cleaned or "http://localhost:5173"
 
     @model_validator(mode="after")
-    def _require_webhook_secret_in_production(self) -> Settings:
-        if self.is_production and len(self.gateway_webhook_secret.strip()) < 16:
-            raise ValueError(
-                "GATEWAY_WEBHOOK_SECRET must be set to at least 16 characters in production."
-            )
+    def _require_production_secrets(self) -> Settings:
+        from app.core.encryption import is_placeholder_secret, parse_fernet_keys
+
+        if is_placeholder_secret(self.secret_key):
+            raise ValueError("SECRET_KEY must not use an example placeholder value.")
+        if is_placeholder_secret(self.gateway_webhook_secret):
+            raise ValueError("GATEWAY_WEBHOOK_SECRET must not use an example placeholder value.")
+        if is_placeholder_secret(self.field_encryption_key):
+            raise ValueError("FIELD_ENCRYPTION_KEY must not use an example placeholder value.")
+        if is_placeholder_secret(self.blind_index_key):
+            raise ValueError("BLIND_INDEX_KEY must not use an example placeholder value.")
+
+        if self.field_encryption_key.strip():
+            parse_fernet_keys(self.field_encryption_key)
+
+        if self.is_production:
+            if len(self.gateway_webhook_secret.strip()) < 16:
+                raise ValueError(
+                    "GATEWAY_WEBHOOK_SECRET must be set to at least 16 characters in production."
+                )
+            if not self.field_encryption_key.strip():
+                raise ValueError("FIELD_ENCRYPTION_KEY is required in production.")
+            if len(self.blind_index_key.strip()) < 16:
+                raise ValueError(
+                    "BLIND_INDEX_KEY must be set to at least 16 characters in production."
+                )
         return self
 
     @field_validator("database_url", mode="before")

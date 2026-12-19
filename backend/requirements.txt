@@ -10,3 +10,4 @@ PyJWT
 python-multipart
 pytest
 httpx
+cryptography>=42.0,<47.0

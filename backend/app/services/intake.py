@@ -14,6 +14,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.database import utc_now
+from app.core.encryption import compute_phone_hash
 from app.models.cases import Case
 from app.models.enums import CaseStatus
 from app.models.governance import ConfigSetting
@@ -220,10 +221,11 @@ def _validate_row(raw_row: dict[str, str | None], reference_date: date) -> tuple
 
 
 def _upsert_borrower(session: Session, row: ValidatedRow) -> Borrower:
+    phone_hash = compute_phone_hash(row.phone)
     borrower = (
         session.query(Borrower)
         .filter(
-            Borrower.phone == row.phone,
+            Borrower.phone_hash == phone_hash,
             func.lower(Borrower.full_name) == row.full_name.lower(),
         )
         .first()
@@ -232,6 +234,7 @@ def _upsert_borrower(session: Session, row: ValidatedRow) -> Borrower:
         borrower = Borrower(
             full_name=row.full_name,
             phone=row.phone,
+            phone_hash=phone_hash,
             email=row.email,
             address=row.address,
             city=row.city,
@@ -242,6 +245,8 @@ def _upsert_borrower(session: Session, row: ValidatedRow) -> Borrower:
         session.add(borrower)
         session.flush()
     else:
+        borrower.phone = row.phone
+        borrower.phone_hash = phone_hash
         borrower.email = row.email
         borrower.address = row.address
         borrower.city = row.city

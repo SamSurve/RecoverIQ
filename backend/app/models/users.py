@@ -15,11 +15,12 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
-    Text,
+    event,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, UTCDateTime
+from app.core.encryption import EncryptedString, compute_phone_hash
 from app.models.enums import UserRole
 
 
@@ -54,15 +55,23 @@ class Borrower(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     full_name: Mapped[str] = mapped_column(String(160), nullable=False)
-    phone: Mapped[str] = mapped_column(String(32), nullable=False)
-    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    phone: Mapped[str] = mapped_column(EncryptedString(), nullable=False)
+    phone_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    email: Mapped[str | None] = mapped_column(EncryptedString(), nullable=True)
+    address: Mapped[str | None] = mapped_column(EncryptedString(), nullable=True)
     city: Mapped[str] = mapped_column(String(100), nullable=False)
     state: Mapped[str] = mapped_column(String(100), nullable=False)
     pin_code: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
     preferred_language: Mapped[str] = mapped_column(String(16), nullable=False, default="en")
 
     loan_accounts: Mapped[list[LoanAccount]] = relationship(back_populates="borrower")
+
+
+@event.listens_for(Borrower, "before_insert")
+@event.listens_for(Borrower, "before_update")
+def _sync_borrower_phone_hash(_mapper: object, _connection: object, target: Borrower) -> None:
+    """Keep blind index phone_hash synchronized with normalized phone before persistence."""
+    target.phone_hash = compute_phone_hash(target.phone)
 
 
 class LoanAccount(Base):

@@ -110,6 +110,9 @@ def _ensure_optional_columns(target_engine: Engine) -> None:
     from sqlalchemy import inspect, text
 
     upgrades: dict[str, list[tuple[str, str]]] = {
+        "borrowers": [
+            ("phone_hash", "VARCHAR(64)"),
+        ],
         "payments": [
             ("payment_link_id", "INTEGER REFERENCES payment_links(id)"),
         ],
@@ -149,6 +152,12 @@ def _ensure_optional_columns(target_engine: Engine) -> None:
                 ddl = col_ddl.replace("DATETIME", "TIMESTAMP WITH TIME ZONE") if is_pg else col_ddl
                 with target_engine.begin() as conn:
                     conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {ddl}"))
+
+    if "borrowers" in table_names:
+        with target_engine.begin() as conn:
+            conn.execute(
+                text("CREATE INDEX IF NOT EXISTS ix_borrowers_phone_hash ON borrowers(phone_hash)")
+            )
 
 
 def init_db(target_engine: Engine | None = None) -> None:
