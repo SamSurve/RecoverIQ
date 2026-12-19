@@ -80,3 +80,42 @@ def render_receipt_message(
         f"toward account {masked_account} with {company_name}. "
         f"Receipt number: {receipt_number}. Demo payment, no real money. {OPT_OUT_LINE}"
     )
+
+
+def render_promise_reminder_message(
+    *,
+    channel: ContactChannel,
+    borrower_name: str,
+    promised_amount: Decimal,
+    promised_date: str,
+    payment_link: str,
+    company_name: str = COMPANY_NAME_PLACEHOLDER,
+) -> str:
+    """Render a polite, fair-practice reminder on the day before a promised payment date."""
+    first = _first_name(borrower_name)
+    amount_text = _format_inr_plain(promised_amount)
+
+    if channel == ContactChannel.EMAIL:
+        return (
+            f"[MOCK EMAIL] Subject: Friendly reminder about your {promised_date} payment plan\n\n"
+            f"Hello {first},\n\n"
+            f"This is a gentle reminder from {company_name} about your planned payment of {amount_text} "
+            f"scheduled for {promised_date}. Whenever convenient, you can complete it via this secure one-time link:\n"
+            f"{payment_link}\n\n"
+            f"If your plans have changed or you need assistance, please reach out to our team.\n"
+            f"{OPT_OUT_LINE}"
+        )
+
+    if channel == ContactChannel.SMS:
+        return (
+            f"[MOCK SMS] Hello {first}, friendly reminder from {company_name}: "
+            f"your planned payment of {amount_text} is scheduled for {promised_date}. "
+            f"Pay safely here: {payment_link} Reach out if you need help. {OPT_OUT_LINE}"
+        )
+
+    return (
+        f"[MOCK WHATSAPP] Hello {first}, this is a gentle reminder from {company_name} "
+        f"about your planned payment of {amount_text} scheduled for {promised_date}. "
+        f"You can pay at your convenience via this secure one-time link: {payment_link} "
+        f"Please reach out if you need any assistance. {OPT_OUT_LINE}"
+    )

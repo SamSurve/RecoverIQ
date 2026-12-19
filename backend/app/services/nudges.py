@@ -19,19 +19,23 @@ from app.core.config import Settings
 from app.core.database import utc_now
 from app.core.security import get_visible_user_ids
 from app.models.cases import Case
-from app.models.engagement import ContactAttempt, Payment, PaymentLink
+from app.models.engagement import ContactAttempt, Payment, PaymentLink, Promise
 from app.models.enums import (
     CaseChannel,
     CaseStatus,
     ContactChannel,
     ContactStatus,
     PaymentStatus,
+    PromiseStatus,
     UserRole,
 )
 from app.models.governance import ConfigSetting
 from app.models.users import LoanAccount, User
 from app.services.audit import log_action
-from app.services.nudge_templates import render_nudge_message
+from app.services.nudge_templates import (
+    render_nudge_message,
+    render_promise_reminder_message,
+)
 
 logger = logging.getLogger("recoveriq.nudges")
 
@@ -417,7 +421,7 @@ def send_nudge_for_case(
         has_email=has_email,
     )
 
-    # (3) Skip PAID/CLOSED cases or borrowers with no phone number.
+    # (3) Skip PAID/CLOSED/DISPUTED cases or borrowers with no phone number.
     if case.status in (CaseStatus.PAID, CaseStatus.CLOSED):
         reason = f"Skipped: case is already {case.status.value}."
         _audit_nudge_blocked(
@@ -440,6 +444,95 @@ def send_nudge_for_case(
             "amount_due": compute_amount_due(session, case),
             "payment_link": None,
         }
+
+    if case.status == CaseStatus.DISPUTED:
+        skip_channel = chosen_channel or active_rules["channels_order"][0]
+        reason = "Skipped: case is under active dispute; nudges are paused until resolved."
+        attempt = ContactAttempt(
+            case_id=case.id,
+            channel=skip_channel,
+            status=ContactStatus.SKIPPED,
+            message=reason,
+            sent_at=eval_utc,
+        )
+        session.add(attempt)
+        session.flush()
+        _audit_nudge_blocked(
+            session,
+            case_id=case.id,
+            actor=actor,
+            reason_code="case_disputed",
+            channel=skip_channel,
+            attempt_id=attempt.id,
+        )
+        if commit:
+            session.commit()
+        return {
+            "case_id": case.id,
+            "attempt_id": attempt.id,
+            "channel": skip_channel,
+            "status": "SKIPPED",
+            "reason": reason,
+            "sent_at": eval_utc,
+            "is_mock": True,
+            "amount_due": compute_amount_due(session, case),
+            "payment_link": None,
+        }
+
+    # OPEN promise guard: pause nudges before the promised date except the day-before reminder.
+    open_promise = (
+        session.query(Promise)
+        .filter(Promise.case_id == case.id, Promise.status == PromiseStatus.OPEN)
+        .order_by(Promise.id.desc())
+        .first()
+    )
+    promise_reminder_for: Promise | None = None
+    if open_promise is not None:
+        local_today = eval_utc.astimezone(active_rules["tz"]).date()
+        days_until = (open_promise.promised_date - local_today).days
+        if days_until > 1:
+            skip_channel = chosen_channel or active_rules["channels_order"][0]
+            reminder_day = open_promise.promised_date - timedelta(days=1)
+            reason = (
+                f"Skipped: open promise due {open_promise.promised_date.isoformat()}; "
+                f"reminder nudge opens on {reminder_day.isoformat()}."
+            )
+            attempt = ContactAttempt(
+                case_id=case.id,
+                channel=skip_channel,
+                status=ContactStatus.SKIPPED,
+                message=reason,
+                sent_at=eval_utc,
+            )
+            session.add(attempt)
+            session.flush()
+            _audit_nudge_blocked(
+                session,
+                case_id=case.id,
+                actor=actor,
+                reason_code="open_promise_before_due_date",
+                channel=skip_channel,
+                attempt_id=attempt.id,
+                extra={
+                    "promise_id": open_promise.id,
+                    "promised_date": open_promise.promised_date.isoformat(),
+                },
+            )
+            if commit:
+                session.commit()
+            return {
+                "case_id": case.id,
+                "attempt_id": attempt.id,
+                "channel": skip_channel,
+                "status": "SKIPPED",
+                "reason": reason,
+                "sent_at": eval_utc,
+                "is_mock": True,
+                "amount_due": compute_amount_due(session, case),
+                "payment_link": None,
+            }
+        if days_until == 1:
+            promise_reminder_for = open_promise
 
     if not has_phone:
         reason = "Skipped: borrower has no phone number."
@@ -634,14 +727,38 @@ def send_nudge_for_case(
         actor=actor,
         public_app_url=settings.public_app_url,
     )
-    message = render_nudge_message(
-        channel=chosen_channel,
-        borrower_name=borrower.full_name,
-        amount_due=amount_due,
-        payment_link=link_url,
-    )
+    if promise_reminder_for is not None:
+        message = render_promise_reminder_message(
+            channel=chosen_channel,
+            borrower_name=borrower.full_name,
+            promised_amount=Decimal(str(promise_reminder_for.promised_amount)),
+            promised_date=promise_reminder_for.promised_date.isoformat(),
+            payment_link=link_url,
+        )
+        nudge_kind = "promise_reminder"
+    else:
+        message = render_nudge_message(
+            channel=chosen_channel,
+            borrower_name=borrower.full_name,
+            amount_due=amount_due,
+            payment_link=link_url,
+        )
+        nudge_kind = "payment_reminder"
     provider = MOCK_PROVIDERS[chosen_channel]
     attempt, result = provider.send(session, case_id=case.id, message=message, sent_at=eval_utc)
+
+    audit_details: dict[str, Any] = {
+        "attempt_id": attempt.id,
+        "channel": chosen_channel.value,
+        "payment_link_id": link.id,
+        "provider": result.provider_name,
+        "is_mock": True,
+        "amount_due": str(amount_due),
+        "nudge_kind": nudge_kind,
+    }
+    if promise_reminder_for is not None:
+        audit_details["promise_id"] = promise_reminder_for.id
+        audit_details["promised_date"] = promise_reminder_for.promised_date.isoformat()
 
     log_action(
         session,
@@ -650,14 +767,7 @@ def send_nudge_for_case(
         entity_id=str(case.id),
         actor_id=actor.id,
         actor_role=actor.role.value,
-        details={
-            "attempt_id": attempt.id,
-            "channel": chosen_channel.value,
-            "payment_link_id": link.id,
-            "provider": result.provider_name,
-            "is_mock": True,
-            "amount_due": str(amount_due),
-        },
+        details=audit_details,
     )
     if commit:
         session.commit()
@@ -763,6 +873,8 @@ def _describe_contact_attempt(attempt: ContactAttempt) -> str:
         return msg or "Blocked: quiet hours."
     if attempt.status == ContactStatus.BLOCKED_FREQUENCY_CAP:
         return msg or "Blocked: frequency cap."
+    if attempt.status == ContactStatus.SKIPPED:
+        return msg or "Skipped."
     if attempt.status == ContactStatus.FAILED:
         return msg or "Delivery failed (MOCK)."
     if attempt.channel == ContactChannel.CALL:
