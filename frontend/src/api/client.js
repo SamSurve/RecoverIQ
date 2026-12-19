@@ -18,8 +18,11 @@ export function setUnauthorizedHandler(fn) {
   unauthorizedHandler = fn;
 }
 
-export async function apiRequest(path, { method = 'GET', body, token, skipAuthRedirect = false } = {}) {
-  const headers = {};
+export async function apiRequest(
+  path,
+  { method = 'GET', body, token, headers: extraHeaders, skipAuthRedirect = false } = {},
+) {
+  const headers = { ...(extraHeaders || {}) };
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
@@ -100,4 +103,45 @@ export const agentApi = {
     apiRequest(`/cases/${caseId}/visits`, { method: 'POST', token, body: payload }),
   createCall: (token, caseId, payload) =>
     apiRequest(`/cases/${caseId}/calls`, { method: 'POST', token, body: payload }),
+  getContactAttempts: (token, caseId) =>
+    apiRequest(`/cases/${caseId}/contact-attempts`, { token }),
+  getCasePayments: (token, caseId) =>
+    apiRequest(`/cases/${caseId}/payments`, { token }),
+  createOnSpotPayment: (token, caseId, amount, idempotencyKey) =>
+    apiRequest(`/cases/${caseId}/payments`, {
+      method: 'POST',
+      token,
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: { amount },
+    }),
+  getPayment: (token, paymentId) =>
+    apiRequest(`/payments/${paymentId}`, { token }),
+  getPaymentReceipt: (token, paymentId) =>
+    apiRequest(`/payments/${paymentId}/receipt`, { token }),
+};
+
+export const publicPayApi = {
+  getLink: (token) =>
+    apiRequest(`/pay/${encodeURIComponent(token)}`, { skipAuthRedirect: true }),
+  initiatePayment: (token, amount, idempotencyKey) =>
+    apiRequest(`/pay/${encodeURIComponent(token)}/initiate`, {
+      method: 'POST',
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+      body: amount !== undefined && amount !== null ? { amount } : {},
+      skipAuthRedirect: true,
+    }),
+  getPaymentStatus: (token, paymentId) =>
+    apiRequest(`/pay/${encodeURIComponent(token)}/payments/${paymentId}`, {
+      skipAuthRedirect: true,
+    }),
+  getReceipt: (token) =>
+    apiRequest(`/pay/${encodeURIComponent(token)}/receipt`, {
+      skipAuthRedirect: true,
+    }),
+  mockGatewayPay: (gatewayReference, outcome) =>
+    apiRequest('/mock-gateway/pay', {
+      method: 'POST',
+      body: { gateway_reference: gatewayReference, outcome },
+      skipAuthRedirect: true,
+    }),
 };
