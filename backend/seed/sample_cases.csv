@@ -1,0 +1,15 @@
+account_number,full_name,phone,email,address,city,state,pin_code,preferred_language,loan_amount,emi_amount,overdue_amount,missed_emis,dpd,last_payment_date,broken_promises
+DEMO-ACC-0001,Ramesh Patil,9876543210,ramesh.patil@demo.invalid,12 Sadashiv Peth,Pune,Maharashtra,411030,mr,250000,16000,48000,3,92,2026-08-21,1
+DEMO-ACC-0002,Sneha Kulkarni,9822011223,sneha.kulkarni@demo.invalid,45 College Road,Nashik,Maharashtra,422001,mr,90000,6500,6500,1,12,2026-11-04,0
+DEMO-ACC-0003,Amit Deshmukh,9890123456,amit.deshmukh@demo.invalid,88 FC Road,Pune,Maharashtra,411001,en,320000,12500,37500,3,78,2026-09-12,2
+DEMO-ACC-0004,Priya Joshi,9765432109,priya.joshi@demo.invalid,19 Gangapur Road,Nashik,Maharashtra,422001,hi,180000,9000,27000,3,64,2026-10-01,1
+DEMO-ACC-0005,Vikram Nair,9820456789,vikram.nair@demo.invalid,304 Dadar West,Mumbai,Maharashtra,400001,en,500000,22000,66000,3,110,2026-07-30,2
+DEMO-ACC-0006,Kavita Sawant,9819223344,kavita.sawant@demo.invalid,14 Bandra West,Mumbai,Maharashtra,400050,mr,140000,8000,16000,2,42,2026-10-20,0
+DEMO-ACC-0007,Suresh Gokhale,9823344556,suresh.gokhale@demo.invalid,7 Civil Lines,Nagpur,Maharashtra,440001,hi,210000,11000,44000,4,85,2026-09-02,1
+DEMO-ACC-0008,Neha Verma,9922110099,neha.verma@demo.invalid,22 Dharampeth,Nagpur,Maharashtra,440010,en,120000,5500,11000,2,28,2026-11-10,0
+DEMO-ACC-0009,Rajesh Shinde,9762001122,rajesh.shinde@demo.invalid,9 Kothrud,Pune,Maharashtra,411030,mr,160000,7500,7500,1,15,2026-11-18,0
+DEMO-ACC-0010,Meera Iyer,9867554433,meera.iyer@demo.invalid,51 Borivali East,Mumbai,Maharashtra,400068,en,400000,18000,54000,3,96,2026-08-10,0
+DEMO-ACC-0011,Deepak More,9850667788,deepak.more@demo.invalid,33 Panchavati,Nashik,Maharashtra,422001,mr,110000,6000,18000,3,51,2026-10-15,1
+DEMO-ACC-0012,Anjali Rane,9881776655,anjali.rane@demo.invalid,6 Deccan Gymkhana,Pune,Maharashtra,411001,en,85000,4500,4500,1,6,2026-12-01,0
+DEMO-BAD-0001,Invalid Pin Demo,9811223344,bad1@demo.invalid,1 Test Lane,Pune,Maharashtra,41103,en,100000,5000,-500,1,10,2026-11-20,0
+DEMO-BAD-0002,Invalid Date Demo,12345,bad2@demo.invalid,2 Test Lane,Nagpur,Maharashtra,440001,hi,100000,5000,5000,1,10,not-a-date,0
