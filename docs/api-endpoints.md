@@ -24,3 +24,24 @@ All protected endpoints expect `Authorization: Bearer <access_token>`. Access to
 - `LOGIN_FAILED` (generic reason tag; never includes passwords)
 - `ACCOUNT_LOCKED`
 - `LOGOUT` (never includes JWT token strings)
+
+---
+
+## Module 3: Case Intake, Risk Scoring & Ranked Queue
+
+All `/cases` endpoints require a valid Bearer JWT. Phones are masked (`98XXXXX210`) in all responses.
+
+| Method | Path | Auth / Roles | Description |
+|--------|------|--------------|-------------|
+| `POST` | `/cases/intake` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` | Upload a `.csv` file (`multipart/form-data`, field `file`). Validates each row (skips bad rows with row number and reason), upserts borrower (`phone + full_name`) and loan account (`account_number`), enforces one case per account (updates + re-scores existing accounts, counting `duplicates_blocked`), sets `is_default` from `config_settings.default_missed_emis`, and appends a `risk_scores` history row (`model_version="rules-v1"`). Returns `{created, updated, skipped, duplicates_blocked}`. |
+| `GET` | `/cases` | Any authenticated | Ranked case queue sorted by `risk_score DESC` (`NULLS LAST`). Query filters: `status`, `min_score` (`0-100`), `pin_code`, `is_default`, `page` (`>=1`), `page_size` (`1-100`). Visibility: `AGENT` sees own assigned cases only; `L2_MANAGER`/`L1_MANAGER` see team tree + unassigned cases; `EXECUTIVE` sees all. |
+| `GET` | `/cases/{id}` | Any authenticated (same visibility guard) | Case detail including masked borrower profile, loan account metrics, latest risk score + reasons, and append-only `score_history`. Returns `404` if missing, `403` if outside caller visibility. |
+
+### CSV Columns (`backend/seed/sample_cases.csv` — Demo Data)
+`account_number, full_name, phone, email, address, city, state, pin_code, preferred_language, loan_amount, emi_amount, overdue_amount, missed_emis, dpd, last_payment_date, broken_promises`
+
+### Audit Events Logged (Module 3, No PII)
+- `CASE_INTAKE` (summary counts only)
+- `CASE_CREATED`
+- `CASE_UPDATED`
+- `SCORE_CALCULATED` (`score`, `band`, `model_version`)

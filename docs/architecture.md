@@ -18,6 +18,14 @@ SQLAlchemy 2.x declarative models configured for **SQLite** (demo, with `PRAGMA 
 - `backend/app/services/audit.py`: `log_action()` appends SHA-256 hash-chained `audit_logs` rows with recursive redaction of sensitive keys; `verify_audit_chain()` checks chain links and digests.
 - `backend/app/routers/auth.py` & `backend/app/schemas/auth.py`: `/auth/login`, `/auth/logout`, `/auth/refresh`, `/auth/me`, and `/auth/test/{agent,manager,executive}`.
 - `backend/seed/seed_users.py`: Idempotent DEMO-ONLY seed for `exec`, `l1manager`, `l2manager`, `agent1`, and `agent2`.
+
+### Module 3: Case Intake, Risk Scoring & Ranked Queue
+- `backend/app/models/cases.py`: `cases.channel` updated to nullable (`default=None`) so new cases stay unrouted until Module 4.
+- `backend/app/utils/masking.py`: `mask_phone()` keeps only first 2 and last 3 digits (`98XXXXX210`).
+- `backend/app/services/scoring.py`: `SCORING_WEIGHTS` dict (DPD 35, missed EMIs 20, overdue amount 15, broken promises 15, days since last payment 15), `calculate_risk_score()`, `get_score_band()` (`HIGH` 60+, `MEDIUM` 35-59, `LOW` <35), and append-only `record_risk_score()` (`rules-v1`).
+- `backend/app/services/intake.py`: CSV validation, borrower/account upsert, single-case-per-account dedup/update/re-score, configurable `default_missed_emis` check, and hash-chained audit events with no PII.
+- `backend/app/routers/cases.py` & `backend/app/schemas/cases.py`: `POST /cases/intake`, `GET /cases` (ranked queue + filters + pagination + role visibility via `get_visible_user_ids`), and `GET /cases/{id}`.
+- `backend/seed/sample_cases.csv`: Demo-only CSV with 12 valid fictional rows (including Ramesh Patil & Sneha Kulkarni) plus 2 intentionally invalid rows for validation testing.
 - `backend/app/main.py`: Runs `init_db()` on FastAPI startup via lifespan (no API routes yet).
 - `backend/init_db.py`: Standalone CLI script to initialize tables and default config rows.
 
@@ -28,7 +36,7 @@ SQLAlchemy 2.x declarative models configured for **SQLite** (demo, with `PRAGMA 
 | 1 | `users` | `id`, `username` (UNIQUE), `password_hash`, `full_name`, `role` (`AGENT`, `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE`), `manager_id` (self FK), `pin_codes` (JSON), `is_active`, `failed_login_count`, `locked_until`, `last_login_at` |
 | 2 | `borrowers` | `id`, `full_name`, `phone`, `email`, `address`, `city`, `state`, `pin_code` (INDEX), `preferred_language` |
 | 3 | `loan_accounts` | `id`, `account_number` (UNIQUE), `borrower_id` (FK), `loan_amount`, `emi_amount`, `overdue_amount`, `missed_emis`, `dpd` (INDEX), `last_payment_date` |
-| 4 | `cases` | `id`, `account_id` (FK, UNIQUE), `status` (`CaseStatus`, INDEX), `channel` (`FIELD`, `DIGITAL`), `risk_score` (0-100 check), `is_default`, `assigned_agent_id` (FK, INDEX), `created_at`, `updated_at` |
+| 4 | `cases` | `id`, `account_id` (FK, UNIQUE), `status` (`CaseStatus`, INDEX), `channel` (`FIELD`, `DIGITAL`, nullable until Module 4 routing), `risk_score` (0-100 check), `is_default`, `assigned_agent_id` (FK, INDEX), `created_at`, `updated_at` |
 | 5 | `risk_scores` | `id`, `case_id` (FK), `score` (0-100 check), `reasons` (JSON list), `model_version`, `created_at` (append-only history) |
 | 6 | `allocations` | `id`, `case_id` (FK), `agent_id` (FK), `allocated_by` (FK), `reason`, `created_at` |
 | 7 | `visits` | `id`, `case_id` (FK), `agent_id` (FK), `checkin_time`, `latitude`, `longitude`, `outcome`, `notes` |
