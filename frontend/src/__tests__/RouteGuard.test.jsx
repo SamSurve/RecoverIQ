@@ -10,7 +10,7 @@ function renderWithAuth(authValue, initialEntry = '/agent') {
       <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
           <Route path="/login" element={<p>Login screen</p>} />
-          <Route path="/dashboard" element={<p>Manager placeholder</p>} />
+          <Route path="/cases" element={<p>Manager cases queue</p>} />
           <Route
             path="/agent"
             element={
@@ -41,7 +41,7 @@ describe('RouteGuard', () => {
       initializing: false,
       user: { id: 2, username: 'l2manager', role: 'L2_MANAGER' },
     });
-    expect(screen.getByText('Manager placeholder')).toBeInTheDocument();
+    expect(screen.getByText('Manager cases queue')).toBeInTheDocument();
   });
 
   it('renders protected content for an authorized AGENT', () => {
