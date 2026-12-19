@@ -28,6 +28,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
+  min-height: var(--tap-min);
   color: var(--color-ink);
   text-decoration: none;
   font-family: var(--font-display);
@@ -817,16 +818,6 @@
 
 @keyframes spin {
   to { transform: rotate(360deg); }
-}
-
-.placeholder-panel {
-  padding: var(--space-lg);
-  border: var(--border-thin) solid var(--color-rule);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
 }
 
 /* Public payment link page (/pay/:token) — standalone mobile-first, no app chrome */
