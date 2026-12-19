@@ -1,0 +1,318 @@
+"""Services for Module 5 agent visits, call logs, case timeline, and summary counts."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy.orm import Session, joinedload
+
+from app.core.database import utc_now
+from app.models.cases import Allocation, Case, RiskScore
+from app.models.engagement import ContactAttempt, Visit
+from app.models.enums import CaseStatus, ContactChannel, ContactStatus
+from app.models.users import User
+from app.services.allocation import OPEN_CASE_STATUSES
+from app.services.audit import log_action
+from app.services.scoring import get_score_band
+
+HIGH_RISK_MIN_SCORE = 60
+
+
+class AgentActionError(ValueError):
+    """Domain error carrying an HTTP status code for agent visit and call routes."""
+
+    def __init__(self, status_code: int, message: str) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.message = message
+
+
+def _get_owned_case(session: Session, *, case_id: int, agent: User) -> Case:
+    case = session.get(Case, case_id)
+    if case is None:
+        raise AgentActionError(404, "Case not found.")
+    if case.assigned_agent_id != agent.id:
+        raise AgentActionError(403, "You can only log actions for cases assigned to you.")
+    return case
+
+
+def _split_call_message(message: str | None) -> tuple[str, str | None]:
+    if not message:
+        return "Call logged", None
+    parts = message.split("\n", 1)
+    outcome = parts[0].strip() or "Call logged"
+    notes = parts[1].strip() if len(parts) > 1 and parts[1].strip() else None
+    return outcome, notes
+
+
+def record_visit(
+    session: Session,
+    *,
+    case_id: int,
+    agent: User,
+    latitude: float,
+    longitude: float,
+    outcome: str,
+    notes: str | None,
+) -> dict[str, Any]:
+    """Record a GPS-stamped field visit and move ASSIGNED -> IN_PROGRESS on first visit."""
+    case = _get_owned_case(session, case_id=case_id, agent=agent)
+    now = utc_now()
+    status_before = case.status
+
+    visit = Visit(
+        case_id=case.id,
+        agent_id=agent.id,
+        checkin_time=now,
+        latitude=latitude,
+        longitude=longitude,
+        outcome=outcome,
+        notes=notes,
+    )
+    session.add(visit)
+
+    if case.status == CaseStatus.ASSIGNED:
+        case.status = CaseStatus.IN_PROGRESS
+        case.updated_at = now
+    session.flush()
+
+    log_action(
+        session,
+        action="VISIT_CHECKIN",
+        entity_type="case",
+        entity_id=str(case.id),
+        actor_id=agent.id,
+        actor_role=agent.role.value,
+        details={
+            "visit_id": visit.id,
+            "outcome": outcome,
+            "has_gps": True,
+            "status_before": status_before.value,
+            "status_after": case.status.value,
+        },
+    )
+    session.commit()
+
+    return {
+        "id": visit.id,
+        "case_id": case.id,
+        "agent_id": agent.id,
+        "checkin_time": visit.checkin_time,
+        "latitude": visit.latitude,
+        "longitude": visit.longitude,
+        "outcome": visit.outcome,
+        "notes": visit.notes,
+        "case_status": case.status,
+    }
+
+
+def record_call(
+    session: Session,
+    *,
+    case_id: int,
+    agent: User,
+    outcome: str,
+    notes: str | None,
+) -> dict[str, Any]:
+    """Record a borrower call attempt in contact_attempts and append CALL_LOGGED audit."""
+    case = _get_owned_case(session, case_id=case_id, agent=agent)
+    now = utc_now()
+    message = f"{outcome}\n{notes}" if notes else outcome
+
+    attempt = ContactAttempt(
+        case_id=case.id,
+        channel=ContactChannel.CALL,
+        status=ContactStatus.SENT,
+        message=message,
+        sent_at=now,
+    )
+    session.add(attempt)
+    session.flush()
+
+    log_action(
+        session,
+        action="CALL_LOGGED",
+        entity_type="case",
+        entity_id=str(case.id),
+        actor_id=agent.id,
+        actor_role=agent.role.value,
+        details={
+            "contact_id": attempt.id,
+            "channel": ContactChannel.CALL.value,
+            "outcome": outcome,
+        },
+    )
+    session.commit()
+
+    return {
+        "id": attempt.id,
+        "case_id": case.id,
+        "channel": attempt.channel.value,
+        "status": attempt.status.value,
+        "outcome": outcome,
+        "notes": notes,
+        "sent_at": attempt.sent_at,
+    }
+
+
+def get_case_timeline(session: Session, *, case_id: int) -> list[dict[str, Any]]:
+    """Return allocations, visits, calls, and risk scores merged in chronological order."""
+    events: list[tuple[datetime, str, int, dict[str, Any]]] = []
+
+    scores = (
+        session.query(RiskScore)
+        .filter(RiskScore.case_id == case_id)
+        .all()
+    )
+    for row in scores:
+        reasons_text = "; ".join(row.reasons) if row.reasons else "No reasons recorded."
+        events.append(
+            (
+                row.created_at,
+                "SCORE",
+                row.id,
+                {
+                    "id": f"score-{row.id}",
+                    "event_type": "SCORE",
+                    "timestamp": row.created_at,
+                    "title": f"Risk scored {row.score} ({get_score_band(row.score)})",
+                    "detail": reasons_text,
+                    "actor": row.model_version,
+                    "latitude": None,
+                    "longitude": None,
+                    "meta": {"score": row.score, "band": get_score_band(row.score)},
+                },
+            )
+        )
+
+    allocations = (
+        session.query(Allocation)
+        .options(joinedload(Allocation.agent), joinedload(Allocation.allocator))
+        .filter(Allocation.case_id == case_id)
+        .all()
+    )
+    for row in allocations:
+        agent_name = row.agent.username if row.agent else f"agent #{row.agent_id}"
+        actor_name = row.allocator.username if row.allocator else None
+        events.append(
+            (
+                row.created_at,
+                "ALLOCATION",
+                row.id,
+                {
+                    "id": f"allocation-{row.id}",
+                    "event_type": "ALLOCATION",
+                    "timestamp": row.created_at,
+                    "title": f"Assigned to {agent_name}",
+                    "detail": row.reason,
+                    "actor": actor_name,
+                    "latitude": None,
+                    "longitude": None,
+                    "meta": {"agent_id": row.agent_id},
+                },
+            )
+        )
+
+    visits = (
+        session.query(Visit)
+        .options(joinedload(Visit.agent))
+        .filter(Visit.case_id == case_id)
+        .all()
+    )
+    for row in visits:
+        detail = f"{row.outcome} - {row.notes}" if row.notes else row.outcome
+        events.append(
+            (
+                row.checkin_time,
+                "VISIT",
+                row.id,
+                {
+                    "id": f"visit-{row.id}",
+                    "event_type": "VISIT",
+                    "timestamp": row.checkin_time,
+                    "title": "Field check-in",
+                    "detail": detail,
+                    "actor": row.agent.username if row.agent else None,
+                    "latitude": row.latitude,
+                    "longitude": row.longitude,
+                    "meta": {"outcome": row.outcome},
+                },
+            )
+        )
+
+    calls = (
+        session.query(ContactAttempt)
+        .filter(
+            ContactAttempt.case_id == case_id,
+            ContactAttempt.channel == ContactChannel.CALL,
+        )
+        .all()
+    )
+    for row in calls:
+        outcome, notes = _split_call_message(row.message)
+        detail = f"{outcome} - {notes}" if notes else outcome
+        events.append(
+            (
+                row.sent_at,
+                "CALL",
+                row.id,
+                {
+                    "id": f"call-{row.id}",
+                    "event_type": "CALL",
+                    "timestamp": row.sent_at,
+                    "title": "Call logged",
+                    "detail": detail,
+                    "actor": None,
+                    "latitude": None,
+                    "longitude": None,
+                    "meta": {"outcome": outcome, "status": row.status.value},
+                },
+            )
+        )
+
+    events.sort(key=lambda item: (item[0], item[1], item[2]))
+    return [item[3] for item in events]
+
+
+def get_agent_summary(session: Session, *, agent: User) -> dict[str, int]:
+    """Return open cases, high-risk open count, visits today, and calls today (UTC)."""
+    open_cases = (
+        session.query(Case)
+        .filter(
+            Case.assigned_agent_id == agent.id,
+            Case.status.in_(OPEN_CASE_STATUSES),
+        )
+        .all()
+    )
+    open_count = len(open_cases)
+    high_risk_count = sum(
+        1 for case in open_cases if (case.risk_score or 0) >= HIGH_RISK_MIN_SCORE
+    )
+
+    today_start = utc_now().replace(hour=0, minute=0, second=0, microsecond=0)
+    visits_today = (
+        session.query(Visit)
+        .filter(
+            Visit.agent_id == agent.id,
+            Visit.checkin_time >= today_start,
+        )
+        .count()
+    )
+    calls_today = (
+        session.query(ContactAttempt)
+        .join(Case, ContactAttempt.case_id == Case.id)
+        .filter(
+            Case.assigned_agent_id == agent.id,
+            ContactAttempt.channel == ContactChannel.CALL,
+            ContactAttempt.sent_at >= today_start,
+        )
+        .count()
+    )
+
+    return {
+        "open_cases": open_count,
+        "high_risk_count": high_risk_count,
+        "visits_today": visits_today,
+        "calls_today": calls_today,
+    }
