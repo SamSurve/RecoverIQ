@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from sqlalchemy.orm import Session, joinedload
@@ -28,7 +29,13 @@ STR_SETTING_KEYS: tuple[str, ...] = (
     "quiet_hours_end",
 )
 
-EDITABLE_SETTING_KEYS: tuple[str, ...] = INT_SETTING_KEYS + STR_SETTING_KEYS
+DECIMAL_SETTING_KEYS: tuple[str, ...] = (
+    "cost_per_visit",
+    "cost_per_nudge",
+    "cost_per_call",
+)
+
+EDITABLE_SETTING_KEYS: tuple[str, ...] = INT_SETTING_KEYS + STR_SETTING_KEYS + DECIMAL_SETTING_KEYS
 
 
 class ConfigServiceError(ValueError):
@@ -66,6 +73,17 @@ def _read_str(raw_map: dict[str, str], key: str) -> str:
     return raw or fallback
 
 
+def _read_decimal(raw_map: dict[str, str], key: str) -> Decimal:
+    fallback = Decimal(DEFAULT_CONFIG_SETTINGS[key])
+    raw = (raw_map.get(key) or "").strip()
+    if not raw:
+        return fallback
+    try:
+        return Decimal(raw)
+    except InvalidOperation:
+        return fallback
+
+
 def get_editable_settings(session: Session, *, settings: Settings) -> dict[str, Any]:
     """Return the whitelisted editable settings and runtime is_production flag."""
     raw_map = _read_config_map(session)
@@ -74,6 +92,8 @@ def get_editable_settings(session: Session, *, settings: Settings) -> dict[str, 
         result[key] = _read_int(raw_map, key)
     for key in STR_SETTING_KEYS:
         result[key] = _read_str(raw_map, key)
+    for key in DECIMAL_SETTING_KEYS:
+        result[key] = _read_decimal(raw_map, key)
     result["is_production"] = settings.is_production
     return result
 

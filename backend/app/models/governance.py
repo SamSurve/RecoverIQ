@@ -24,6 +24,11 @@ DEFAULT_CONFIG_SETTINGS: dict[str, str] = {
     "promise_max_days": "14",
     "promise_grace_hours": "24",
     "promise_check_minutes": "15",
+    "location_retention_days": "7",
+    # ILLUSTRATIVE ASSUMPTIONS (INR) for dashboard cost-per-recovery calculation.
+    "cost_per_visit": "250",
+    "cost_per_nudge": "2",
+    "cost_per_call": "15",
 }
 
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from decimal import Decimal
+
 from pydantic import BaseModel, ConfigDict, StrictInt, field_validator
 
 HH_MM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -32,7 +34,21 @@ class ConfigSettingsResponse(BaseModel):
     promise_max_days: int
     promise_grace_hours: int
     payment_link_ttl_hours: int
+    cost_per_visit: Decimal
+    cost_per_nudge: Decimal
+    cost_per_call: Decimal
     is_production: bool
+
+
+def _validate_cost(value: Decimal | int | float | None, field_name: str) -> Decimal | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"{field_name} must be a number between 0 and 100000.")
+    dec = Decimal(str(value))
+    if not dec.is_finite() or dec < 0 or dec > Decimal("100000"):
+        raise ValueError(f"{field_name} must be between 0 and 100000.")
+    return dec.quantize(Decimal("0.01"))
 
 
 class ConfigSettingsUpdateRequest(BaseModel):
@@ -49,6 +65,9 @@ class ConfigSettingsUpdateRequest(BaseModel):
     promise_max_days: StrictInt | None = None
     promise_grace_hours: StrictInt | None = None
     payment_link_ttl_hours: StrictInt | None = None
+    cost_per_visit: Decimal | int | float | None = None
+    cost_per_nudge: Decimal | int | float | None = None
+    cost_per_call: Decimal | int | float | None = None
 
     @field_validator("field_score_threshold")
     @classmethod
@@ -108,6 +127,21 @@ class ConfigSettingsUpdateRequest(BaseModel):
         if value is not None and not 1 <= value <= 720:
             raise ValueError("payment_link_ttl_hours must be between 1 and 720.")
         return value
+
+    @field_validator("cost_per_visit", mode="before")
+    @classmethod
+    def _validate_cost_per_visit(cls, value) -> Decimal | None:
+        return _validate_cost(value, "cost_per_visit")
+
+    @field_validator("cost_per_nudge", mode="before")
+    @classmethod
+    def _validate_cost_per_nudge(cls, value) -> Decimal | None:
+        return _validate_cost(value, "cost_per_nudge")
+
+    @field_validator("cost_per_call", mode="before")
+    @classmethod
+    def _validate_cost_per_call(cls, value) -> Decimal | None:
+        return _validate_cost(value, "cost_per_call")
 
 
 class ReclassifyResponse(BaseModel):

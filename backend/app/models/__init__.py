@@ -27,9 +27,12 @@ from app.models.enums import (
     UserRole,
 )
 from app.models.governance import DEFAULT_CONFIG_SETTINGS, AuditLog, ConfigSetting, RevokedToken
+from app.models.tracking import AgentLocation, AgentShift
 from app.models.users import Borrower, LoanAccount, User
 
 __all__ = [
+    "AgentLocation",
+    "AgentShift",
     "Allocation",
     "AuditLog",
     "Borrower",
