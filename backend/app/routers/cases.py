@@ -3,18 +3,19 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.database import get_db
+from app.core.database import get_db, utc_now
 from app.core.security import get_current_user, get_visible_user_ids, require_roles
 from app.models.cases import Allocation, Case, RiskScore
 from app.models.engagement import ContactAttempt, Dispute, Promise, Visit
 from app.models.enums import CaseChannel, CaseStatus, UserRole
+from app.models.governance import AuditLog
 from app.models.users import Borrower, LoanAccount, User
 from app.schemas.cases import (
     BorrowerMasked,
@@ -23,9 +24,12 @@ from app.schemas.cases import (
     CaseListResponse,
     IntakeSummaryResponse,
     LoanAccountSummary,
+    RevealContactRequest,
+    RevealContactResponse,
     RiskScoreHistoryItem,
 )
 from app.services.allocation import run_routing_and_allocation
+from app.services.audit import log_action
 from app.services.intake import IntakeFileError, process_case_intake_csv
 from app.services.payments import get_case_payment_totals
 from app.services.scoring import get_score_band
@@ -349,6 +353,15 @@ def get_case_detail(
         last_payment_date=case.account.last_payment_date,
     )
     payment_totals = get_case_payment_totals(db, case)
+    contact_reveal_count = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.action == "CONTACT_REVEALED",
+            AuditLog.entity_type == "CASE",
+            AuditLog.entity_id == str(case.id),
+        )
+        .count()
+    )
 
     response = CaseDetailResponse(
         id=case.id,
@@ -376,6 +389,7 @@ def get_case_detail(
         amount_paid=payment_totals["amount_paid"],
         amount_due=payment_totals["amount_due"],
         payment_summary=payment_totals["payment_summary"],
+        contact_reveal_count=contact_reveal_count,
         score_history=[
             RiskScoreHistoryItem(
                 id=entry.id,
@@ -391,3 +405,71 @@ def get_case_detail(
         updated_at=case.updated_at,
     )
     return CaseDetailResponse.model_validate(apply_masking(current_user.role, response))
+
+
+@router.post("/{case_id}/reveal-contact", response_model=RevealContactResponse)
+def reveal_case_contact(
+    case_id: int,
+    payload: RevealContactRequest,
+    response: Response,
+    current_user: User = Depends(require_roles(UserRole.AGENT)),
+    db: Session = Depends(get_db),
+) -> RevealContactResponse:
+    """Temporarily reveal the borrower's full phone number to the assigned agent (audited, 20/hr cap)."""
+    case = (
+        db.query(Case)
+        .options(joinedload(Case.account).joinedload(LoanAccount.borrower))
+        .filter(Case.id == case_id)
+        .first()
+    )
+    if case is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    if case.assigned_agent_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only reveal contact numbers for cases assigned to you.",
+        )
+    if case.status in (CaseStatus.PAID, CaseStatus.CLOSED):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Cannot reveal contact number on a {case.status.value} case.",
+        )
+
+    cutoff = utc_now() - timedelta(hours=1)
+    recent_reveals = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.actor_id == current_user.id,
+            AuditLog.action == "CONTACT_REVEALED",
+            AuditLog.created_at >= cutoff,
+        )
+        .count()
+    )
+    if recent_reveals >= 20:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Hourly contact reveal limit (20 per hour) reached. Try again later.",
+        )
+
+    log_action(
+        db,
+        action="CONTACT_REVEALED",
+        entity_type="CASE",
+        entity_id=str(case.id),
+        actor_id=current_user.id,
+        actor_role=current_user.role.value,
+        details={
+            "agent_id": current_user.id,
+            "case_id": case.id,
+            "reason": payload.reason,
+        },
+    )
+    db.commit()
+
+    response.headers["Cache-Control"] = "no-store"
+    return RevealContactResponse(
+        case_id=case.id,
+        phone=case.account.borrower.phone,
+        reason=payload.reason,
+        expires_in_seconds=30,
+    )

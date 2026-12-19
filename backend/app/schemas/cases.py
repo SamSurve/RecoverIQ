@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -126,6 +127,22 @@ class CaseDetailResponse(BaseModel):
     amount_paid: Decimal = Decimal("0.00")
     amount_due: Decimal = Decimal("0.00")
     payment_summary: str = "UNPAID"
+    contact_reveal_count: int = 0
     score_history: list[RiskScoreHistoryItem]
     created_at: datetime
     updated_at: datetime
+
+
+class RevealContactRequest(BaseModel):
+    """Reason code required to temporarily reveal a borrower's full phone number."""
+
+    reason: Literal["CALL_BORROWER", "VERIFY_IDENTITY"]
+
+
+class RevealContactResponse(BaseModel):
+    """One-time unmasked phone reveal payload (Cache-Control: no-store)."""
+
+    case_id: int
+    phone: str
+    reason: Literal["CALL_BORROWER", "VERIFY_IDENTITY"]
+    expires_in_seconds: int = 30
