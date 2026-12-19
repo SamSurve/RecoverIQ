@@ -8,6 +8,7 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict
 
 from app.models.enums import CaseChannel, CaseStatus
+from app.schemas.allocation import AllocationRunResponse
 
 
 class SkippedRow(BaseModel):
@@ -25,6 +26,7 @@ class IntakeSummaryResponse(BaseModel):
     updated: int
     skipped: list[SkippedRow]
     duplicates_blocked: int
+    allocation: AllocationRunResponse | None = None
 
 
 class BorrowerMasked(BaseModel):

@@ -20,6 +20,7 @@ from app.schemas.cases import (
     LoanAccountSummary,
     RiskScoreHistoryItem,
 )
+from app.services.allocation import run_routing_and_allocation
 from app.services.intake import IntakeFileError, process_case_intake_csv
 from app.services.scoring import get_score_band
 from app.utils.masking import mask_phone
@@ -41,7 +42,8 @@ def _apply_visibility_filter(query, db: Session, current_user: User):
     )
 
 
-def _can_view_case(db: Session, current_user: User, case: Case) -> bool:
+def can_view_case(db: Session, current_user: User, case: Case) -> bool:
+    """Return True if current_user is authorized to view the given case."""
     if current_user.role == UserRole.EXECUTIVE:
         return True
     if current_user.role == UserRole.AGENT:
@@ -54,6 +56,10 @@ def _can_view_case(db: Session, current_user: User, case: Case) -> bool:
 @router.post("/intake", response_model=IntakeSummaryResponse)
 async def intake_cases_csv(
     file: UploadFile = File(...),
+    auto_route: bool = Query(
+        default=False,
+        description="If true, run channel routing and allocation immediately after intake.",
+    ),
     current_user: User = Depends(
         require_roles(UserRole.L2_MANAGER, UserRole.L1_MANAGER, UserRole.EXECUTIVE)
     ),
@@ -76,7 +82,10 @@ async def intake_cases_csv(
             detail=str(exc),
         ) from exc
 
-    return IntakeSummaryResponse(**summary)
+    allocation_summary = (
+        run_routing_and_allocation(db, actor=current_user) if auto_route else None
+    )
+    return IntakeSummaryResponse(**summary, allocation=allocation_summary)
 
 
 @router.get("", response_model=CaseListResponse)
@@ -158,7 +167,7 @@ def get_case_detail(
     )
     if case is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
-    if not _can_view_case(db, current_user, case):
+    if not can_view_case(db, current_user, case):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You are not authorized to view this case.",
