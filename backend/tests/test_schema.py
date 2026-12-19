@@ -150,7 +150,7 @@ def test_tables_and_default_config_created(db_engine, session: Session) -> None:
     init_db(db_engine)
     rows = session.query(ConfigSetting).all()
     assert {r.key: r.value for r in rows} == DEFAULT_CONFIG_SETTINGS
-    assert len(rows) == 4
+    assert len(rows) == 7
 
 
 def test_required_indexes_exist(db_engine) -> None:

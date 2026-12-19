@@ -15,6 +15,9 @@ DEFAULT_CONFIG_SETTINGS: dict[str, str] = {
     "quiet_hours_end": "08:00",
     "max_contacts_per_week": "3",
     "default_missed_emis": "3",
+    "field_score_threshold": "50",
+    "max_cases_per_agent": "25",
+    "dpd_buckets": "1-30,31-60,61-90,90+",
 }
 
 
