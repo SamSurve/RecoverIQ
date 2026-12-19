@@ -33,3 +33,5 @@ When `DATABASE_URL` is unset, RecoverIQ defaults to the absolute SQLite path `ba
    ```bash
    python -m pytest backend/tests -v
    ```
+
+See [docs/SKILLS.md](docs/SKILLS.md) for the agent skills used as references during development.

@@ -5,6 +5,7 @@
 - **gstack** (`reference/skills/gstack`): Builder ethos, review checklist, and QA verification patterns.
 - **hallmark** (`reference/skills/hallmark`): UI design craft and anti-generic quality gates (to be applied in frontend modules).
 - **elephant-goldfish-model** (referenced in `RULES.md`): Design-note-first workflow pattern (not currently stored in `reference/skills`).
+- See [docs/SKILLS.md](docs/SKILLS.md) for setup instructions and how these skills are used as references.
 
 ## Third-Party Frameworks & Libraries
 - **FastAPI** & **Uvicorn**: High-performance Python web API framework and ASGI server.
