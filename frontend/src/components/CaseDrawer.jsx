@@ -46,6 +46,19 @@ function sanitizeContactReason(text) {
   return String(text).replace(/\/pay\/[A-Za-z0-9_-]+/g, '/pay/[REDACTED]');
 }
 
+function getBrokenPromisesFromReasons(reasons, fallbackCount) {
+  if (!Array.isArray(reasons) || reasons.length === 0) {
+    return fallbackCount ?? 0;
+  }
+  for (const reason of reasons) {
+    const match = String(reason).match(/^(\d+)\s+broken\s+promises?\b/i);
+    if (match) {
+      return Number(match[1]);
+    }
+  }
+  return 0;
+}
+
 export function CaseDrawer({ caseId, caseSummary, onClose }) {
   const { token } = useAuth();
   const panelRef = useRef(null);
@@ -239,7 +252,7 @@ export function CaseDrawer({ caseId, caseSummary, onClose }) {
                   </div>
                   <div className="kv-item">
                     <dt>Broken promises</dt>
-                    <dd className="num">{account?.broken_promises ?? 0}</dd>
+                    <dd className="num">{getBrokenPromisesFromReasons(detail.reasons, account?.broken_promises)}</dd>
                   </div>
                   <div className="kv-item">
                     <dt>Default flag</dt>

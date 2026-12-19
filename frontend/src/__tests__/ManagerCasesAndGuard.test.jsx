@@ -238,4 +238,77 @@ describe('Manager role guard, idle warning, Cases table, drawer, and masking', (
     expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
     expect(screen.getByText('Could not load cases')).toBeInTheDocument();
   });
+
+  it('derives drawer Broken promises from score reasons so the two never disagree', async () => {
+    managerApi.listCases.mockResolvedValueOnce({
+      total: 1,
+      page: 1,
+      page_size: 20,
+      items: [
+        {
+          id: 1,
+          case_reference: 'CASE-0001',
+          masked_account: 'XXXX-0001',
+          borrower_name: 'Ramesh Patil',
+          risk_score: 92,
+          score_band: 'HIGH',
+          status: 'IN_PROGRESS',
+          channel: 'FIELD',
+          assigned_agent_name: 'Agent One',
+          city: 'Pune',
+          pin_code: '411030',
+          overdue_amount: '48000.00',
+          dpd: 92,
+        },
+      ],
+    });
+    managerApi.getCaseDetail.mockResolvedValueOnce({
+      id: 1,
+      status: 'IN_PROGRESS',
+      channel: 'FIELD',
+      risk_score: 92,
+      score_band: 'HIGH',
+      is_default: true,
+      reasons: ['DPD 92 days (+35)', '2 broken promises (+15)'],
+      amount_paid: '0.00',
+      amount_due: '48000.00',
+      payment_summary: 'UNPAID',
+      borrower: {
+        id: 1,
+        full_name: 'Ramesh Patil',
+        phone: '98XXXXX210',
+        email: 'r*****@demo.invalid',
+        address: 'Pune, 411030',
+        city: 'Pune',
+        state: 'Maharashtra',
+        pin_code: '411030',
+      },
+      account: {
+        id: 1,
+        masked_account: 'XXXX-0001',
+        overdue_amount: '48000.00',
+        dpd: 92,
+        missed_emis: 3,
+        broken_promises: 0,
+      },
+      score_history: [],
+    });
+    managerApi.getCaseTimeline.mockResolvedValueOnce({ items: [] });
+    managerApi.getContactAttempts.mockResolvedValueOnce({ items: [] });
+    managerApi.getCasePromises.mockResolvedValueOnce({ items: [] });
+    managerApi.getCaseDisputes.mockResolvedValueOnce({ items: [] });
+
+    render(
+      <AuthContext.Provider value={MANAGER_AUTH}>
+        <MemoryRouter initialEntries={['/cases']}>
+          <CasesPage />
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open details for CASE-0001' }));
+    const brokenTerm = await screen.findByText('Broken promises');
+    expect(brokenTerm.nextElementSibling).toHaveTextContent('2');
+    expect(screen.getByText('2 broken promises (+15)')).toBeInTheDocument();
+  });
 });
