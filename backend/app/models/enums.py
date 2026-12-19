@@ -1,0 +1,99 @@
+"""Enumerations shared by RecoverIQ database models."""
+
+from __future__ import annotations
+
+import enum
+
+
+class UserRole(str, enum.Enum):
+    """System roles requiring authentication (borrowers do not log in)."""
+
+    AGENT = "AGENT"
+    L2_MANAGER = "L2_MANAGER"
+    L1_MANAGER = "L1_MANAGER"
+    EXECUTIVE = "EXECUTIVE"
+
+
+class CaseStatus(str, enum.Enum):
+    """Lifecycle states for a debt-collection case."""
+
+    NEW = "NEW"
+    ASSIGNED = "ASSIGNED"
+    IN_PROGRESS = "IN_PROGRESS"
+    PROMISE_MADE = "PROMISE_MADE"
+    DISPUTED = "DISPUTED"
+    PAID = "PAID"
+    CLOSED = "CLOSED"
+
+
+class CaseChannel(str, enum.Enum):
+    """Primary recovery route assigned to a case."""
+
+    FIELD = "FIELD"
+    DIGITAL = "DIGITAL"
+
+
+class ContactChannel(str, enum.Enum):
+    """Communication channel used for a borrower contact attempt."""
+
+    SMS = "SMS"
+    WHATSAPP = "WHATSAPP"
+    EMAIL = "EMAIL"
+    CALL = "CALL"
+    VISIT = "VISIT"
+
+
+class ContactStatus(str, enum.Enum):
+    """Delivery or compliance-guard outcome for a contact attempt."""
+
+    SENT = "SENT"
+    BLOCKED_QUIET_HOURS = "BLOCKED_QUIET_HOURS"
+    BLOCKED_FREQUENCY_CAP = "BLOCKED_FREQUENCY_CAP"
+    FAILED = "FAILED"
+
+
+class PaymentMode(str, enum.Enum):
+    """How a mock payment was collected."""
+
+    LINK = "LINK"
+    ON_SPOT = "ON_SPOT"
+
+
+class PaymentStatus(str, enum.Enum):
+    """Confirmation status returned by the payment gateway."""
+
+    INITIATED = "INITIATED"
+    CONFIRMED = "CONFIRMED"
+    FAILED = "FAILED"
+
+
+class PromiseStatus(str, enum.Enum):
+    """Tracking status for a borrower promise-to-pay."""
+
+    OPEN = "OPEN"
+    KEPT = "KEPT"
+    BROKEN = "BROKEN"
+
+
+class DisputeStatus(str, enum.Enum):
+    """Tracking status for a borrower dispute."""
+
+    OPEN = "OPEN"
+    IN_REVIEW = "IN_REVIEW"
+    RESOLVED = "RESOLVED"
+    REJECTED = "REJECTED"
+
+
+class NoteSource(str, enum.Enum):
+    """Input source for a borrower interaction note."""
+
+    TYPED = "TYPED"
+    VOICE = "VOICE"
+
+
+class NoteSentiment(str, enum.Enum):
+    """Sentiment classification attached to a borrower note."""
+
+    POSITIVE = "POSITIVE"
+    NEUTRAL = "NEUTRAL"
+    NEGATIVE = "NEGATIVE"

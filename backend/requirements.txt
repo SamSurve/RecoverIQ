@@ -1,0 +1,9 @@
+# RecoverIQ backend Python dependencies (do not install until implementation modules begin)
+fastapi
+uvicorn
+sqlalchemy
+pydantic
+python-jose
+passlib
+python-multipart
+pytest

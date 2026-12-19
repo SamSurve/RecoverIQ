@@ -1,0 +1,45 @@
+"""ORM models for hash-chained audit logs and runtime configuration settings."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import JSON, ForeignKey, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.core.database import Base, UTCDateTime, utc_now
+
+DEFAULT_CONFIG_SETTINGS: dict[str, str] = {
+    "quiet_hours_start": "20:00",
+    "quiet_hours_end": "08:00",
+    "max_contacts_per_week": "3",
+    "default_missed_emis": "3",
+}
+
+
+class AuditLog(Base):
+    """Append-only, hash-chained audit log entry recording who, what, and when."""
+
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    actor_role: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    action: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
+    entity_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    entity_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    details: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
+    prev_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+
+
+class ConfigSetting(Base):
+    """Key-value configuration row for configurable compliance and default rules."""
+
+    __tablename__ = "config_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    key: Mapped[str] = mapped_column(String(80), unique=True, nullable=False)
+    value: Mapped[str] = mapped_column(String(255), nullable=False)
