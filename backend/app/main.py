@@ -15,6 +15,7 @@ from app.core.database import SessionLocal, init_db, utc_now
 from app.routers import (
     agent_actions,
     allocation,
+    audit,
     auth,
     cases,
     config,
@@ -126,3 +127,4 @@ app.include_router(nudges.router)
 app.include_router(payments.router)
 app.include_router(promises.router)
 app.include_router(disputes.router)
+app.include_router(audit.router)
