@@ -1,0 +1,404 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { managerApi } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import {
+  formatCaseChannel,
+  formatChannel,
+  formatDate,
+  formatDateTime,
+  formatDisputeOutcome,
+  formatDisputeReason,
+  formatInr,
+  formatNextAction,
+  formatPaymentSummary,
+} from '../utils/format';
+import {
+  formatCaseReference,
+  formatMaskedArea,
+  getFirstName,
+  maskAccount,
+  maskEmail,
+  maskPhone,
+} from '../utils/masking';
+import { ApiErrorState } from './ApiErrorState';
+import { CloseIcon } from './Icons';
+import { RiskBadge } from './RiskBadge';
+import {
+  AttemptStatusChip,
+  ChannelChip,
+  DisputeStatusChip,
+  EscalationChip,
+  PromiseStatusChip,
+  StatusChip,
+} from './StatusChip';
+
+const EVENT_LABELS = {
+  SCORE: 'Risk score',
+  ALLOCATION: 'Allocation',
+  VISIT: 'Visit',
+  CALL: 'Call',
+  PROMISE: 'Promise',
+  DISPUTE: 'Dispute',
+};
+
+function sanitizeContactReason(text) {
+  if (!text) return '';
+  return String(text).replace(/\/pay\/[A-Za-z0-9_-]+/g, '/pay/[REDACTED]');
+}
+
+export function CaseDrawer({ caseId, caseSummary, onClose }) {
+  const { token } = useAuth();
+  const panelRef = useRef(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [detail, setDetail] = useState(null);
+  const [timeline, setTimeline] = useState([]);
+  const [attempts, setAttempts] = useState([]);
+  const [promises, setPromises] = useState([]);
+  const [disputes, setDisputes] = useState([]);
+
+  const loadDrawerData = useCallback(async () => {
+    if (!token || !caseId) return;
+    setLoading(true);
+    setError('');
+    try {
+      const [detailRes, timelineRes, attemptsRes, promisesRes, disputesRes] =
+        await Promise.all([
+          managerApi.getCaseDetail(token, caseId),
+          managerApi.getCaseTimeline(token, caseId),
+          managerApi.getContactAttempts(token, caseId),
+          managerApi.getCasePromises(token, caseId),
+          managerApi.getCaseDisputes(token, caseId),
+        ]);
+      setDetail(detailRes);
+      setTimeline(timelineRes?.items || []);
+      setAttempts(attemptsRes?.items || []);
+      setPromises(promisesRes?.items || []);
+      setDisputes(disputesRes?.items || []);
+    } catch (err) {
+      setError(err.message || 'Unable to load case details.');
+    } finally {
+      setLoading(false);
+    }
+  }, [token, caseId]);
+
+  useEffect(() => {
+    loadDrawerData();
+  }, [loadDrawerData]);
+
+  useEffect(() => {
+    if (!caseId) return undefined;
+    const prevFocus = document.activeElement;
+    if (panelRef.current) {
+      const closeBtn = panelRef.current.querySelector('button');
+      if (closeBtn && typeof closeBtn.focus === 'function') closeBtn.focus();
+    }
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (prevFocus && typeof prevFocus.focus === 'function') prevFocus.focus();
+    };
+  }, [caseId, onClose]);
+
+  if (!caseId) return null;
+
+  const caseRef = formatCaseReference(caseId, caseSummary?.case_reference);
+  const maskedAcc = maskAccount(detail?.account?.account_number || caseSummary?.masked_account);
+  const borrower = detail?.borrower;
+  const account = detail?.account;
+  const borrowerFirst = getFirstName(borrower?.full_name || caseSummary?.borrower_name);
+
+  return (
+    <div
+      className="drawer-backdrop"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <aside
+        ref={panelRef}
+        className="drawer-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Case ${caseRef} details`}
+      >
+        <div className="drawer-head">
+          <div className="modal-header__text">
+            <h2 className="modal-title num">{caseRef}</h2>
+            <p className="modal-subtitle">
+              {borrowerFirst}, {borrower?.city || caseSummary?.city || 'Unknown city'}
+            </p>
+            <div className="case-card__chips">
+              <RiskBadge
+                band={detail?.score_band || caseSummary?.score_band}
+                score={detail?.risk_score ?? caseSummary?.risk_score}
+              />
+              <StatusChip status={detail?.status || caseSummary?.status} />
+              <ChannelChip channel={detail?.channel || caseSummary?.channel} />
+              <EscalationChip nextAction={detail?.next_action || caseSummary?.next_action} />
+            </div>
+          </div>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Close drawer"
+            onClick={onClose}
+          >
+            <CloseIcon size={18} />
+          </button>
+        </div>
+
+        <div className="drawer-body">
+          {loading && (
+            <div className="skeleton-stack" role="status" aria-label="Loading case detail">
+              <div className="skeleton-row" />
+              <div className="skeleton-card" />
+              <div className="skeleton-card" />
+            </div>
+          )}
+
+          {!loading && error && (
+            <ApiErrorState
+              title="Could not load case"
+              message={error}
+              onRetry={loadDrawerData}
+            />
+          )}
+
+          {!loading && !error && detail && (
+            <>
+              <section className="detail-section" aria-labelledby="drawer-borrower-heading">
+                <h3 id="drawer-borrower-heading" className="section-heading">Masked borrower</h3>
+                <dl className="kv-list">
+                  <div className="kv-item">
+                    <dt>First name</dt>
+                    <dd>{borrowerFirst}</dd>
+                  </div>
+                  <div className="kv-item">
+                    <dt>Phone (masked)</dt>
+                    <dd className="num">{maskPhone(borrower?.phone)}</dd>
+                  </div>
+                  <div className="kv-item">
+                    <dt>Email (masked)</dt>
+                    <dd>{borrower?.email ? maskEmail(borrower.email) : 'Not recorded'}</dd>
+                  </div>
+                  <div className="kv-item">
+                    <dt>Language</dt>
+                    <dd>{borrower?.preferred_language || 'en'}</dd>
+                  </div>
+                  <div className="kv-item kv-item--wide">
+                    <dt>Area (city, state, pin)</dt>
+                    <dd>{formatMaskedArea(borrower?.city, borrower?.state, borrower?.pin_code)}</dd>
+                  </div>
+                </dl>
+                <p className="detail-sub">
+                  Full phone, email, street address, and account numbers are hidden in the manager console.
+                </p>
+              </section>
+
+              <section className="detail-section" aria-labelledby="drawer-account-heading">
+                <h3 id="drawer-account-heading" className="section-heading">Loan summary</h3>
+                <dl className="kv-list">
+                  <div className="kv-item">
+                    <dt>Account (masked)</dt>
+                    <dd className="num">{maskedAcc}</dd>
+                  </div>
+                  <div className="kv-item">
+                    <dt>Channel</dt>
+                    <dd>{formatCaseChannel(detail.channel)}</dd>
+                  </div>
+                  <div className="kv-item">
+                    <dt>Overdue amount</dt>
+                    <dd className="num">{formatInr(account?.overdue_amount)}</dd>
+                  </div>
+                  <div className="kv-item">
+                    <dt>Amount due</dt>
+                    <dd className="num">{formatInr(detail.amount_due)}</dd>
+                  </div>
+                  <div className="kv-item">
+                    <dt>Confirmed paid</dt>
+                    <dd className="num">{formatInr(detail.amount_paid)}</dd>
+                  </div>
+                  <div className="kv-item">
+                    <dt>Payment status</dt>
+                    <dd>{formatPaymentSummary(detail.payment_summary)}</dd>
+                  </div>
+                  <div className="kv-item">
+                    <dt>Days past due</dt>
+                    <dd className="num">{account?.dpd ?? 0}</dd>
+                  </div>
+                  <div className="kv-item">
+                    <dt>Missed EMIs</dt>
+                    <dd className="num">{account?.missed_emis ?? 0}</dd>
+                  </div>
+                  <div className="kv-item">
+                    <dt>Broken promises</dt>
+                    <dd className="num">{account?.broken_promises ?? 0}</dd>
+                  </div>
+                  <div className="kv-item">
+                    <dt>Default flag</dt>
+                    <dd>{detail.is_default ? 'Default' : 'Standard'}</dd>
+                  </div>
+                  <div className="kv-item">
+                    <dt>Next action</dt>
+                    <dd>{formatNextAction(detail.next_action) || 'None'}</dd>
+                  </div>
+                  <div className="kv-item">
+                    <dt>Last payment</dt>
+                    <dd className="num">{account?.last_payment_date ? formatDate(account.last_payment_date) : 'None recorded'}</dd>
+                  </div>
+                  {detail.next_action_note && (
+                    <div className="kv-item kv-item--wide">
+                      <dt>Manager note</dt>
+                      <dd>{detail.next_action_note}</dd>
+                    </div>
+                  )}
+                </dl>
+              </section>
+
+              <section className="detail-section" aria-labelledby="drawer-reasons-heading">
+                <h3 id="drawer-reasons-heading" className="section-heading">Risk score reasons</h3>
+                {detail.reasons?.length > 0 ? (
+                  <ul className="reason-list">
+                    {detail.reasons.map((reason) => (
+                      <li key={reason}>{reason}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="detail-sub">No risk reasons recorded yet.</p>
+                )}
+              </section>
+
+              <section className="detail-section" aria-labelledby="drawer-score-history-heading">
+                <h3 id="drawer-score-history-heading" className="section-heading">Score history</h3>
+                {detail.score_history?.length > 0 ? (
+                  <ul className="history-list">
+                    {detail.score_history.map((entry) => (
+                      <li key={entry.id} className="history-item">
+                        <div className="timeline-item__top">
+                          <RiskBadge band={entry.band} score={entry.score} />
+                          <span className="timeline-item__time num">{formatDateTime(entry.created_at)}</span>
+                        </div>
+                        <p className="timeline-item__detail">
+                          {entry.reasons?.join('; ')} ({entry.model_version})
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="detail-sub">No score history entries yet.</p>
+                )}
+              </section>
+
+              <section className="detail-section" aria-labelledby="drawer-promises-heading">
+                <h3 id="drawer-promises-heading" className="section-heading">Promises</h3>
+                {promises.length > 0 ? (
+                  <ul className="history-list">
+                    {promises.map((item) => (
+                      <li key={item.id} className="history-item">
+                        <div className="timeline-item__top">
+                          <PromiseStatusChip status={item.status} />
+                          <span className="timeline-item__title num">
+                            {formatInr(item.promised_amount)}
+                          </span>
+                        </div>
+                        <p className="timeline-item__detail num">
+                          Due {formatDate(item.promised_date)}
+                          {item.escalated_to_username ? `, escalated to ${item.escalated_to_username}` : ''}
+                        </p>
+                        {item.note && <p className="timeline-item__detail">{item.note}</p>}
+                        {item.cancel_reason && (
+                          <p className="timeline-item__detail">Cancel reason: {item.cancel_reason}</p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="detail-sub">No promises recorded for this case.</p>
+                )}
+              </section>
+
+              <section className="detail-section" aria-labelledby="drawer-contacts-heading">
+                <h3 id="drawer-contacts-heading" className="section-heading">Contact history</h3>
+                {attempts.length > 0 ? (
+                  <ul className="contact-list">
+                    {attempts.map((attempt) => (
+                      <li key={attempt.id} className="contact-item">
+                        <div className="contact-item__top">
+                          <span className="contact-item__channel">
+                            {formatChannel(attempt.channel)}
+                            {attempt.is_mock ? ' (MOCK)' : ''}
+                          </span>
+                          <AttemptStatusChip status={attempt.status} />
+                        </div>
+                        <p className="contact-item__reason">{sanitizeContactReason(attempt.reason)}</p>
+                        <span className="timeline-item__time num">{formatDateTime(attempt.sent_at)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="detail-sub">No outbound contacts or calls logged yet.</p>
+                )}
+              </section>
+
+              {disputes.length > 0 && (
+                <section className="detail-section" aria-labelledby="drawer-disputes-heading">
+                  <h3 id="drawer-disputes-heading" className="section-heading">Disputes</h3>
+                  <ul className="history-list">
+                    {disputes.map((dispute) => (
+                      <li key={dispute.id} className="history-item">
+                        <div className="contact-item__top">
+                          <span className="contact-item__channel">
+                            {formatDisputeReason(dispute.reason_code)}
+                          </span>
+                          <DisputeStatusChip status={dispute.status} />
+                        </div>
+                        <p className="timeline-item__detail">{dispute.description}</p>
+                        {dispute.resolution_outcome && (
+                          <p className="timeline-item__detail">
+                            Outcome: {formatDisputeOutcome(dispute.resolution_outcome)}
+                            {dispute.resolution_note ? ` - ${dispute.resolution_note}` : ''}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
+              <section className="detail-section" aria-labelledby="drawer-timeline-heading">
+                <h3 id="drawer-timeline-heading" className="section-heading">Merged timeline</h3>
+                {timeline.length > 0 ? (
+                  <ul className="timeline-list">
+                    {timeline.map((event) => (
+                      <li key={event.id} className="timeline-item">
+                        <div className="timeline-item__top">
+                          <span className="timeline-item__title">
+                            {EVENT_LABELS[event.event_type] || event.event_type}: {event.title}
+                          </span>
+                          <span className="timeline-item__time num">{formatDateTime(event.timestamp)}</span>
+                        </div>
+                        <p className="timeline-item__detail">{event.detail}</p>
+                        {event.actor && (
+                          <span className="timeline-item__time">By {event.actor}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="detail-sub">No timeline events recorded yet.</p>
+                )}
+              </section>
+            </>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}
