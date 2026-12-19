@@ -450,6 +450,9 @@ def test_app_startup_initializes_db(tmp_path: Path, monkeypatch: pytest.MonkeyPa
                 "/payments",
                 "/mock-gateway",
                 "/webhooks",
+                "/promises",
+                "/escalations",
+                "/disputes",
             )
         )
         for path in custom_routes
