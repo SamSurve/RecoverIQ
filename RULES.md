@@ -60,3 +60,5 @@ Runs without errors, matches the module goal, QA checklist passed, PROJECT_CONTE
 - Never create empty or fake commits just to increase the count.
 - Run the tests before committing code. Do not commit broken code.
 - Push to origin main at the end of each module.
+- Each commit must change one logical thing and its message must say what and why in plain words. No "update", "fix stuff", "wip" or "misc" messages.
+- Do not split one tiny change into many commits just to increase the count, and do not combine unrelated changes in one commit.
