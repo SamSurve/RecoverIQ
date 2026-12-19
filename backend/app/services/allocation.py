@@ -582,3 +582,36 @@ def update_routing_config(
 
     session.commit()
     return get_routing_config(session)
+
+
+def list_team_agents(session: Session, *, actor: User) -> list[dict[str, Any]]:
+    """Return agents in caller's visible team with workload and capacity (no contact details)."""
+    visible_ids = get_visible_user_ids(session, actor)
+    if not visible_ids:
+        return []
+
+    agents = (
+        session.query(User)
+        .filter(
+            User.role == UserRole.AGENT,
+            User.id.in_(visible_ids),
+        )
+        .order_by(User.id.asc())
+        .all()
+    )
+    agent_ids = [agent.id for agent in agents]
+    workload_map = _get_open_workload_map(session, agent_ids)
+    capacity = get_max_cases_per_agent(session)
+
+    return [
+        {
+            "id": agent.id,
+            "username": agent.username,
+            "full_name": agent.full_name,
+            "pin_codes": list(agent.pin_codes or []),
+            "is_active": bool(agent.is_active),
+            "open_cases": workload_map.get(agent.id, 0),
+            "capacity": capacity,
+        }
+        for agent in agents
+    ]

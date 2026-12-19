@@ -12,6 +12,8 @@ from app.models.enums import UserRole
 from app.models.users import User
 from app.routers.cases import can_view_case
 from app.schemas.allocation import (
+    AgentDirectoryItem,
+    AgentDirectoryResponse,
     AllocationHistoryItem,
     AllocationRunResponse,
     CaseAllocationsResponse,
@@ -29,6 +31,7 @@ from app.services.allocation import (
     get_routing_config,
     get_unassigned_field_cases,
     get_workload_summary,
+    list_team_agents,
     reassign_case,
     run_routing_and_allocation,
     update_routing_config,
@@ -38,6 +41,19 @@ router = APIRouter()
 
 MANAGER_ROLES = (UserRole.L2_MANAGER, UserRole.L1_MANAGER, UserRole.EXECUTIVE)
 CONFIG_ROLES = (UserRole.L1_MANAGER, UserRole.EXECUTIVE)
+
+
+@router.get("/agents", response_model=AgentDirectoryResponse, tags=["agents"])
+def read_team_agents(
+    current_user: User = Depends(require_roles(*MANAGER_ROLES)),
+    db: Session = Depends(get_db),
+) -> AgentDirectoryResponse:
+    """List agents in the caller's visible team for reassign dropdowns (no contact details)."""
+    items = list_team_agents(db, actor=current_user)
+    return AgentDirectoryResponse(
+        items=[AgentDirectoryItem(**item) for item in items],
+        total=len(items),
+    )
 
 
 @router.post("/allocation/run", response_model=AllocationRunResponse, tags=["allocation"])

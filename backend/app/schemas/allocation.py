@@ -133,3 +133,22 @@ class RoutingConfigUpdateRequest(BaseModel):
 
     field_score_threshold: int | None = Field(default=None, ge=0, le=100)
     max_cases_per_agent: int | None = Field(default=None, ge=1, le=500)
+
+
+class AgentDirectoryItem(BaseModel):
+    """Team agent summary for manager reassign dropdowns (no contact details)."""
+
+    id: int
+    username: str
+    full_name: str
+    pin_codes: list[str]
+    is_active: bool
+    open_cases: int
+    capacity: int
+
+
+class AgentDirectoryResponse(BaseModel):
+    """Response wrapper for GET /agents."""
+
+    items: list[AgentDirectoryItem]
+    total: int
