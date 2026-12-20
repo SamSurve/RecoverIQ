@@ -7,3 +7,7 @@ pin_code,city,state,lat,lng,note
 400068,Mumbai,Maharashtra,19.2470,72.8562,ILLUSTRATIVE approximate pin-code centre (Borivali / Dahisar East)
 440001,Nagpur,Maharashtra,21.1498,79.0806,ILLUSTRATIVE approximate pin-code centre (Civil Lines)
 440010,Nagpur,Maharashtra,21.1394,79.0628,ILLUSTRATIVE approximate pin-code centre (Dharampeth)
+560001,Bengaluru,Karnataka,12.9716,77.5946,ILLUSTRATIVE approximate pin-code centre (MG Road)
+560034,Bengaluru,Karnataka,12.9279,77.6271,ILLUSTRATIVE approximate pin-code centre (Koramangala)
+380001,Ahmedabad,Gujarat,23.0225,72.5714,ILLUSTRATIVE approximate pin-code centre (Central Ahmedabad)
+380009,Ahmedabad,Gujarat,23.0300,72.5620,ILLUSTRATIVE approximate pin-code centre (Navrangpura)
