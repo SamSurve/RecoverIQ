@@ -21,6 +21,7 @@ from app.routers import (
     config,
     dashboard,
     disputes,
+    learning,
     location,
     notes,
     nudges,
@@ -132,3 +133,4 @@ app.include_router(disputes.router)
 app.include_router(audit.router)
 app.include_router(notes.router)
 app.include_router(sync.router)
+app.include_router(learning.router)

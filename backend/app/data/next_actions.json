@@ -1,0 +1,106 @@
+{
+  "version": "next-actions-v1",
+  "note": "Editable rule-based next-best-action hints. Suggestions never execute automatically; a human must review and act.",
+  "rules": [
+    {
+      "id": "active_dispute",
+      "priority": "HIGH",
+      "action": "Pause collection nudges until dispute is resolved",
+      "reason": "An active dispute is open on this case and requires manager review before further digital follow-up.",
+      "conditions": {
+        "has_active_dispute": true
+      }
+    },
+    {
+      "id": "broken_promise_twice",
+      "priority": "HIGH",
+      "action": "Suggest a manager visit or reassignment",
+      "reason": "Broken promise recorded twice or more; senior follow-up can help verify repayment capacity.",
+      "conditions": {
+        "broken_promises_min": 2
+      }
+    },
+    {
+      "id": "hardship_note",
+      "priority": "MEDIUM",
+      "action": "Suggest a re-visit with a payment plan discussion",
+      "reason": "Recent borrower note indicated hardship; discuss an affordable repayment option during follow-up.",
+      "conditions": {
+        "hardship_reason_codes": ["JOB_LOSS", "MEDICAL", "BUSINESS_SLOWDOWN"],
+        "hardship_keywords": [
+          "hardship",
+          "medical",
+          "hospital",
+          "job loss",
+          "lost job",
+          "unemployed",
+          "salary delayed",
+          "no income",
+          "loss in business",
+          "बीमारी",
+          "अस्पताल",
+          "नौकरी",
+          "आजार",
+          "दवाखाना",
+          "काम गेले",
+          "पगार नाही"
+        ]
+      }
+    },
+    {
+      "id": "unanswered_digital_nudges",
+      "priority": "MEDIUM",
+      "action": "Suggest a field visit",
+      "reason": "Digital nudges were sent 3 or more times without a confirmed payment or answered contact.",
+      "conditions": {
+        "unanswered_nudges_min": 3
+      }
+    },
+    {
+      "id": "opted_out_field_only",
+      "priority": "MEDIUM",
+      "action": "Use field visit or phone call only",
+      "reason": "Borrower asked to stop digital reminders; follow-up must stay outside automated nudges.",
+      "conditions": {
+        "do_not_contact": true
+      }
+    },
+    {
+      "id": "promise_due_soon",
+      "priority": "MEDIUM",
+      "action": "Confirm payment status before promise grace expires",
+      "reason": "An open promise-to-pay is due within the next 24 hours.",
+      "conditions": {
+        "open_promise_due_within_days": 1
+      }
+    },
+    {
+      "id": "high_dpd_no_visit",
+      "priority": "MEDIUM",
+      "action": "Schedule an initial field check-in",
+      "reason": "Account is 60 or more days past due with no recorded field visit yet.",
+      "conditions": {
+        "dpd_min": 60,
+        "max_visits": 0
+      }
+    },
+    {
+      "id": "single_broken_promise",
+      "priority": "LOW",
+      "action": "Follow up by call or visit to review the repayment date",
+      "reason": "One broken promise is on record; verify a realistic next payment date with the borrower.",
+      "conditions": {
+        "broken_promises_exact": 1
+      }
+    },
+    {
+      "id": "negative_sentiment_note",
+      "priority": "LOW",
+      "action": "Review tone and consider a supportive supervisor call",
+      "reason": "Latest borrower note was labelled negative by the transparent rule-based lexicon.",
+      "conditions": {
+        "latest_sentiment": "NEGATIVE"
+      }
+    }
+  ]
+}
