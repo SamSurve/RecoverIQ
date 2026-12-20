@@ -9,6 +9,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useT } from '../../i18n';
 import { translateApiError } from '../../i18n/errorMap';
+import { csvEscape } from '../../utils/csv';
 import { maskAccount } from '../../utils/masking';
 
 const MAX_CSV_BYTES = 5 * 1024 * 1024;
@@ -40,14 +41,6 @@ const SAMPLE_CSV_TEMPLATE = [
 ].join('\n');
 
 const SAMPLE_CSV_DATA_URL = `data:text/csv;charset=utf-8,${encodeURIComponent(SAMPLE_CSV_TEMPLATE)}`;
-
-function csvEscape(value) {
-  const str = String(value ?? '');
-  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
 
 function downloadBlob(content, filename) {
   const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });

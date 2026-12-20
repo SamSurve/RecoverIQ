@@ -232,3 +232,53 @@ def test_audit_verify_clean_and_tampered_chain(
     assert tampered.json()["ok"] is False
     assert tampered.json()["total_rows_checked"] == 3
     assert tampered.json()["first_broken_row_id"] == 2
+
+
+def test_audit_csv_export_neutralises_formula_cells(
+    client: TestClient,
+    db_session_factory,
+    test_settings: Settings,
+) -> None:
+    """Audit CSV export prefixes cells starting with =, +, -, or @ with a single quote."""
+    import csv
+    import io
+
+    from app.routers.audit import _csv_safe
+
+    assert _csv_safe("=1+1") == "'=1+1"
+    assert _csv_safe("+cmd") == "'+cmd"
+    assert _csv_safe("-100") == "'-100"
+    assert _csv_safe("@SUM(A1)") == "'@SUM(A1)"
+    assert _csv_safe("NORMAL") == "NORMAL"
+    assert _csv_safe(None) == ""
+
+    SessionLocal, _engine = db_session_factory
+    with SessionLocal() as session:
+        exec_u = session.query(User).filter_by(username="exec").one()
+        for idx, val in enumerate(("=SUM(A1:A2)", "+1+2", "-500", "@evil"), start=1):
+            log_action(
+                session,
+                action=f"{val}_ACTION",
+                entity_type="CASE",
+                entity_id=f"{val}-{idx}",
+                actor_id=exec_u.id,
+                actor_role=exec_u.role.value,
+                details={"note": val},
+            )
+        session.commit()
+
+    exec_h = _headers(SessionLocal, test_settings, "exec")
+    res = client.get("/audit/export.csv", headers=exec_h)
+    assert res.status_code == 200
+    rows = list(csv.DictReader(io.StringIO(res.text)))
+    actions = {r["action"] for r in rows}
+    entity_ids = {r["entity_id"] for r in rows}
+    assert "'=SUM(A1:A2)_ACTION" in actions
+    assert "'+1+2_ACTION" in actions
+    assert "'-500_ACTION" in actions
+    assert "'@evil_ACTION" in actions
+    assert "'=SUM(A1:A2)-1" in entity_ids
+    assert "'+1+2-2" in entity_ids
+    assert "'-500-3" in entity_ids
+    assert "'@evil-4" in entity_ids
+
