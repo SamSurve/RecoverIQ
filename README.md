@@ -58,7 +58,8 @@ See [docs/SKILLS.md](docs/SKILLS.md) for the agent skills used as references dur
    uvicorn app.main:app --app-dir backend --reload
    ```
 4. Open `http://localhost:5173` on your laptop (or resize DevTools to `390px` width for the mobile agent view).
-5. **Open from a phone on the same Wi-Fi:**
+5. **Demo login not working?** If the dev-only demo login buttons return HTTP `401`, make sure `VITE_DEMO_PASSWORD` in `frontend/.env` matches `DEMO_SEED_PASSWORD` in your root `.env` (never commit real passwords). Re-run `python backend/seed/seed_users.py` if you changed the seed password on a fresh database (note: existing users keep their hashed password until updated/re-seeded), then restart the frontend (`npm run dev`).
+6. **Open from a phone on the same Wi-Fi:**
    - Find your PC's Wi-Fi IPv4 address (`ipconfig`), e.g. `192.168.1.42`.
    - In root `.env`, add that origin to `CORS_ORIGINS`:
      ```env
