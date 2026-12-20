@@ -182,3 +182,50 @@ class AgentProgressResponse(BaseModel):
     total_agents: int
     rank_label: str
     week_start_date: date
+
+
+class SentimentGroupItem(BaseModel):
+    """State or city sentiment aggregate, suppressed when below sentiment_min_notes."""
+
+    label: str
+    state: str | None = None
+    city: str | None = None
+    suppressed: bool
+    privacy_message: str | None = None
+    note_count: int | None = None
+    share_positive: float | None = None
+    share_neutral: float | None = None
+    share_negative: float | None = None
+    average_score: float | None = None
+    mood: Literal["POSITIVE", "MIXED", "NEGATIVE"] | None = None
+    lat: float | None = None
+    lng: float | None = None
+
+
+class SentimentCaseItem(BaseModel):
+    """Latest sentiment label per case in scope (first name and masked ref only, no note text)."""
+
+    case_id: int
+    case_reference: str
+    borrower_first_name: str
+    city: str | None = None
+    state: str | None = None
+    latest_sentiment: Literal["POSITIVE", "NEUTRAL", "NEGATIVE"]
+    latest_language: str
+    latest_source: Literal["TYPED", "VOICE"]
+    latest_note_at: datetime
+
+
+class DashboardSentimentResponse(BaseModel):
+    """Scoped sentiment aggregation returned by GET /dashboard/sentiment."""
+
+    level: Literal["state", "city", "case"]
+    from_date: date | None = None
+    to_date: date | None = None
+    min_notes: int
+    mood_rule: str
+    disclaimer: str
+    coord_source_note: str
+    unmapped_count: int
+    groups: list[SentimentGroupItem]
+    cases: list[SentimentCaseItem]

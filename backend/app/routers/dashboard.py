@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import date
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
@@ -18,6 +20,7 @@ from app.schemas.dashboard import (
     DashboardAgentsResponse,
     DashboardMapCasesResponse,
     DashboardPortfolioResponse,
+    DashboardSentimentResponse,
     DashboardSummaryResponse,
     CostPerRecoveryResponse,
 )
@@ -31,6 +34,7 @@ from app.services.metrics import (
     get_map_cases,
     get_portfolio_breakdown,
 )
+from app.services.sentiment_view import get_sentiment_dashboard
 
 router = APIRouter()
 
@@ -119,6 +123,31 @@ def read_dashboard_portfolio(
 ) -> DashboardPortfolioResponse:
     """Return portfolio totals by city and L2 team (L1_MANAGER and EXECUTIVE only)."""
     return DashboardPortfolioResponse(**get_portfolio_breakdown(db, caller=current_user))
+
+
+@router.get("/dashboard/sentiment", response_model=DashboardSentimentResponse, tags=["dashboard"])
+def read_dashboard_sentiment(
+    level: Literal["state", "city", "case"] = Query(default="state"),
+    from_date: date | None = Query(default=None, alias="from"),
+    to_date: date | None = Query(default=None, alias="to"),
+    current_user: User = Depends(require_roles(*MANAGER_ROLES)),
+    db: Session = Depends(get_db),
+) -> DashboardSentimentResponse:
+    """Return scoped rule-based sentiment by state, city, or case with privacy minimum floor."""
+    if from_date and to_date and from_date > to_date:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The 'from' date cannot be after the 'to' date.",
+        )
+    return DashboardSentimentResponse(
+        **get_sentiment_dashboard(
+            db,
+            caller=current_user,
+            level=level,
+            from_date=from_date,
+            to_date=to_date,
+        )
+    )
 
 
 @router.get("/agent/progress", response_model=AgentProgressResponse, tags=["agent"])
