@@ -9,8 +9,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import require_roles
-from app.models.enums import UserRole
+from app.core.security import get_sync_or_access_agent
 from app.models.users import User
 from app.schemas.sync import SyncBatchRequest, SyncBatchResponse
 from app.services.sync import MAX_SYNC_BODY_BYTES, process_sync_batch
@@ -22,7 +21,7 @@ router = APIRouter()
 async def sync_batch(
     request: Request,
     response: Response,
-    current_user: User = Depends(require_roles(UserRole.AGENT)),
+    current_user: User = Depends(get_sync_or_access_agent),
     db: Session = Depends(get_db),
 ) -> SyncBatchResponse:
     """Apply up to 50 queued offline agent actions idempotently with per-action results."""

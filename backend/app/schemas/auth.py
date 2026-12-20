@@ -35,7 +35,17 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     expires_in: int
+    sync_token: str | None = None
+    sync_expires_in: int | None = None
     user: UserSummary
+
+
+class LogoutRequest(BaseModel):
+    """Optional logout payload carrying an agent's sync token to revoke alongside logout."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sync_token: str | None = Field(default=None, max_length=2048)
 
 
 class MessageResponse(BaseModel):

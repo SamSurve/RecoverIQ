@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     secret_key: str = Field(..., min_length=16)
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = Field(default=15, ge=1)
+    sync_token_hours: int = Field(default=8, ge=1, le=24)
     idle_timeout_minutes: int = Field(default=15, ge=1)
     max_failed_logins: int = Field(default=5, ge=1)
     lockout_minutes: int = Field(default=15, ge=1)

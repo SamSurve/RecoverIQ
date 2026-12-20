@@ -5,15 +5,19 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import jwt
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_db, utc_now
 from app.core.security import (
+    TOKEN_USE_SYNC,
     create_access_token,
-    get_current_token_payload,
+    create_sync_token,
+    decode_access_token,
     get_current_user,
+    get_logout_token_payload,
     get_visible_user_ids,
     require_roles,
     revoke_token,
@@ -23,6 +27,7 @@ from app.models.enums import UserRole
 from app.models.users import User
 from app.schemas.auth import (
     LoginRequest,
+    LogoutRequest,
     MessageResponse,
     TestAccessResponse,
     TokenResponse,
@@ -139,6 +144,11 @@ def login(
     user.locked_until = None
     user.last_login_at = now
     access_token = create_access_token(user_id=user.id, role=user.role, settings=settings)
+    sync_token: str | None = None
+    sync_expires_in: int | None = None
+    if user.role == UserRole.AGENT:
+        sync_token = create_sync_token(user_id=user.id, role=user.role, settings=settings)
+        sync_expires_in = settings.sync_token_hours * 3600
 
     log_action(
         db,
@@ -155,27 +165,49 @@ def login(
     return TokenResponse(
         access_token=access_token,
         expires_in=settings.effective_token_ttl_minutes * 60,
+        sync_token=sync_token,
+        sync_expires_in=sync_expires_in,
         user=UserSummary.model_validate(user),
     )
 
 
 @router.post("/logout", response_model=MessageResponse)
 def logout(
-    payload: dict[str, Any] = Depends(get_current_token_payload),
-    current_user: User = Depends(get_current_user),
+    body: LogoutRequest | None = None,
+    payload: dict[str, Any] = Depends(get_logout_token_payload),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> MessageResponse:
-    """Revoke the caller's JWT token ID and record a LOGOUT audit event."""
+    """Revoke caller's access JWT (and optional own sync JWT) and record LOGOUT audit."""
     expires_at = datetime.fromtimestamp(int(payload["exp"]), tz=timezone.utc)
     revoke_token(db, jti=str(payload["jti"]), expires_at=expires_at)
+
+    caller_sub = str(payload["sub"])
+    caller_role = str(payload.get("role", ""))
+    caller_id: int | None = int(caller_sub) if caller_sub.isdigit() else None
+    user = db.get(User, caller_id) if caller_id is not None else None
+
+    if body and body.sync_token:
+        try:
+            sync_payload = decode_access_token(body.sync_token, settings, verify_exp=False)
+            if (
+                str(sync_payload.get("token_use", "")).lower() == TOKEN_USE_SYNC
+                and str(sync_payload.get("sub")) == caller_sub
+            ):
+                sync_exp = datetime.fromtimestamp(int(sync_payload["exp"]), tz=timezone.utc)
+                revoke_token(db, jti=str(sync_payload["jti"]), expires_at=sync_exp)
+        except jwt.PyJWTError:
+            # Ignore invalid/foreign sync tokens safely while still revoking caller's active token.
+            pass
+
     log_action(
         db,
         action="LOGOUT",
         entity_type="user",
-        entity_id=str(current_user.id),
-        actor_id=current_user.id,
-        actor_role=current_user.role.value,
-        details={"username": current_user.username},
+        entity_id=str(caller_id) if caller_id is not None else None,
+        actor_id=caller_id,
+        actor_role=user.role.value if user else caller_role,
+        details={"username": user.username} if user else {},
     )
     db.commit()
     return MessageResponse(message="Logged out successfully.")

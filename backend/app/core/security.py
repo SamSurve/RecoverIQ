@@ -27,6 +27,9 @@ PBKDF2_SCHEME = "pbkdf2_sha256"
 PBKDF2_ITERATIONS = 600_000
 PBKDF2_SALT_BYTES = 16
 
+TOKEN_USE_ACCESS = "access"
+TOKEN_USE_SYNC = "sync"
+
 ROLE_HIERARCHY: dict[UserRole, int] = {
     UserRole.AGENT: 1,
     UserRole.L2_MANAGER: 2,
@@ -77,6 +80,7 @@ def create_access_token(
     payload: dict[str, Any] = {
         "sub": str(user_id),
         "role": role.value,
+        "token_use": TOKEN_USE_ACCESS,
         "jti": jti or uuid.uuid4().hex,
         "iat": int(now.timestamp()),
         "exp": int((now + delta).timestamp()),
@@ -84,13 +88,38 @@ def create_access_token(
     return jwt.encode(payload, settings.secret_key, algorithm=settings.jwt_algorithm)
 
 
-def decode_access_token(token: str, settings: Settings) -> dict[str, Any]:
+def create_sync_token(
+    *,
+    user_id: int,
+    role: UserRole,
+    settings: Settings,
+    jti: str | None = None,
+    expires_delta: timedelta | None = None,
+) -> str:
+    """Create a narrowly scoped AGENT-only JWT accepted exclusively on POST /sync/batch."""
+    if role != UserRole.AGENT:
+        raise ValueError("Sync tokens may only be issued for AGENT accounts.")
+    now = utc_now()
+    delta = expires_delta if expires_delta is not None else timedelta(hours=settings.sync_token_hours)
+    payload: dict[str, Any] = {
+        "sub": str(user_id),
+        "role": role.value,
+        "token_use": TOKEN_USE_SYNC,
+        "scope": "sync:batch",
+        "jti": jti or uuid.uuid4().hex,
+        "iat": int(now.timestamp()),
+        "exp": int((now + delta).timestamp()),
+    }
+    return jwt.encode(payload, settings.secret_key, algorithm=settings.jwt_algorithm)
+
+
+def decode_access_token(token: str, settings: Settings, *, verify_exp: bool = True) -> dict[str, Any]:
     """Decode and validate signature, algorithm, expiration, and required JWT claims."""
     return jwt.decode(
         token,
         settings.secret_key,
         algorithms=[settings.jwt_algorithm],
-        options={"require": ["sub", "role", "jti", "iat", "exp"]},
+        options={"require": ["sub", "role", "jti", "iat", "exp"], "verify_exp": verify_exp},
     )
 
 
@@ -143,12 +172,13 @@ def _unauthorized(detail: str = "Invalid or expired authentication token.") -> H
     )
 
 
-def get_current_token_payload(
-    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
-    db: Session = Depends(get_db),
-    settings: Settings = Depends(get_settings),
+def _decode_and_check_revocation(
+    credentials: HTTPAuthorizationCredentials | None,
+    db: Session,
+    settings: Settings,
+    *,
+    allowed_uses: frozenset[str],
 ) -> dict[str, Any]:
-    """Extract, verify, and check revocation for the Bearer JWT payload."""
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise _unauthorized("Authentication credentials were not provided.")
     try:
@@ -158,17 +188,19 @@ def get_current_token_payload(
     except jwt.PyJWTError as exc:
         raise _unauthorized("Invalid authentication token.") from exc
 
+    token_use = str(payload.get("token_use", "")).strip().lower()
+    if token_use not in allowed_uses:
+        if token_use == TOKEN_USE_SYNC:
+            raise _unauthorized("Sync tokens are only valid for offline batch syncing.")
+        raise _unauthorized("Invalid authentication token type.")
+
     jti = str(payload.get("jti", ""))
     if not jti or is_token_revoked(db, jti):
         raise _unauthorized("Token has been revoked. Please log in again.")
     return payload
 
 
-def get_current_user(
-    payload: dict[str, Any] = Depends(get_current_token_payload),
-    db: Session = Depends(get_db),
-) -> User:
-    """Resolve the active, unlocked User represented by the validated JWT payload."""
+def _resolve_active_user(payload: dict[str, Any], db: Session) -> User:
     try:
         user_id = int(payload["sub"])
     except (ValueError, TypeError) as exc:
@@ -185,6 +217,63 @@ def get_current_user(
             detail="Account is temporarily locked due to repeated failed login attempts.",
         )
     return user
+
+
+def get_current_token_payload(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """Extract, verify, and check revocation for a full Bearer access JWT (rejects sync tokens)."""
+    return _decode_and_check_revocation(
+        credentials,
+        db,
+        settings,
+        allowed_uses=frozenset({TOKEN_USE_ACCESS}),
+    )
+
+
+def get_logout_token_payload(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """Validate an access or sync Bearer JWT for logout revocation."""
+    return _decode_and_check_revocation(
+        credentials,
+        db,
+        settings,
+        allowed_uses=frozenset({TOKEN_USE_ACCESS, TOKEN_USE_SYNC}),
+    )
+
+
+def get_sync_or_access_agent(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> User:
+    """Allow an AGENT using either a normal access JWT or a scoped sync JWT on /sync/batch."""
+    payload = _decode_and_check_revocation(
+        credentials,
+        db,
+        settings,
+        allowed_uses=frozenset({TOKEN_USE_ACCESS, TOKEN_USE_SYNC}),
+    )
+    user = _resolve_active_user(payload, db)
+    if user.role != UserRole.AGENT:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Role '{user.role.value}' is not authorized for this resource.",
+        )
+    return user
+
+
+def get_current_user(
+    payload: dict[str, Any] = Depends(get_current_token_payload),
+    db: Session = Depends(get_db),
+) -> User:
+    """Resolve the active, unlocked User represented by the validated access JWT payload."""
+    return _resolve_active_user(payload, db)
 
 
 def require_roles(*allowed_roles: UserRole) -> Callable[..., User]:
