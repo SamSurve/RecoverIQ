@@ -16,7 +16,6 @@ export function PayPage() {
   // States: loading | invalid | ready | processing | confirmed | failed
   const [phase, setPhase] = useState('loading');
   const [lang, setLang] = useState('en');
-  const [userPickedLang, setUserPickedLang] = useState(false);
   const [linkData, setLinkData] = useState(null);
   const [amountInput, setAmountInput] = useState('');
   const [amountError, setAmountError] = useState('');
@@ -33,6 +32,7 @@ export function PayPage() {
   const [optOutError, setOptOutError] = useState('');
 
   const submittingRef = useRef(false);
+  const userPickedLangRef = useRef(false);
   const idempotencyKeyRef = useRef(null);
   const pollTimerRef = useRef(null);
   const mountedRef = useRef(true);
@@ -68,7 +68,7 @@ export function PayPage() {
       const data = await publicPayApi.getLink(token);
       if (!mountedRef.current) return;
       setLinkData(data);
-      if (!userPickedLang && data?.preferred_language) {
+      if (!userPickedLangRef.current && data?.preferred_language) {
         setLang(resolvePayLanguage(data.preferred_language));
       }
       setAmountInput(String(Number(data.amount_due)));
@@ -82,7 +82,7 @@ export function PayPage() {
       setErrorMessage(err.message || 'Link not valid.');
       setPhase('invalid');
     }
-  }, [token, stopPolling, userPickedLang]);
+  }, [token, stopPolling]);
 
   useEffect(() => {
     loadLink();
@@ -219,7 +219,7 @@ export function PayPage() {
               lang={opt.value}
               aria-pressed={lang === opt.value}
               onClick={() => {
-                setUserPickedLang(true);
+                userPickedLangRef.current = true;
                 setLang(opt.value);
               }}
             >

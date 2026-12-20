@@ -1151,13 +1151,17 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2xs);
-  padding: 2px var(--space-xs);
+  padding: var(--space-3xs) var(--space-xs);
   border: var(--border-thin) solid var(--color-rule-2);
   border-radius: var(--radius-pill);
   background-color: var(--color-paper-2);
   color: var(--color-ink-2);
   font-size: var(--text-xs);
   font-weight: 500;
+  white-space: nowrap;
+}
+
+.btn--nowrap {
   white-space: nowrap;
 }
 
@@ -1241,7 +1245,7 @@
   padding: var(--space-2xs) var(--space-sm);
   border: var(--border-thin) solid var(--color-rule-2);
   border-radius: var(--radius-sm);
-  background-color: var(--color-surface);
+  background-color: transparent;
   color: var(--color-ink-2);
   font-size: var(--text-sm);
   font-weight: 500;

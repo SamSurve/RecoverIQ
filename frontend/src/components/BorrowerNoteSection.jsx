@@ -384,7 +384,7 @@ export function BorrowerNoteSection({
             {savedNote.stated_promise_date && typeof onPrefillPromise === 'function' && (
               <button
                 type="button"
-                className="btn btn--secondary"
+                className="btn btn--secondary btn--nowrap"
                 onClick={() => onPrefillPromise(savedNote.stated_promise_date, savedNote.text)}
               >
                 <CalendarIcon size={14} />
@@ -436,7 +436,7 @@ export function BorrowerNotesList({ notes = [], onPrefillPromise, canCreatePromi
             <div>
               <button
                 type="button"
-                className="btn btn--quiet"
+                className="btn btn--quiet btn--nowrap"
                 onClick={() => onPrefillPromise(note.stated_promise_date, note.text)}
               >
                 <CalendarIcon size={14} />

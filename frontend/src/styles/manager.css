@@ -1420,7 +1420,7 @@
   line-height: 1.1;
   text-align: center;
   white-space: nowrap;
-  padding: 2px 4px;
+  padding: var(--space-3xs) var(--space-2xs);
 }
 
 .sentiment-bubble--positive {
@@ -1451,8 +1451,8 @@
   color: var(--color-ink);
   border: var(--border-thin) solid var(--color-rule-2);
   border-radius: var(--radius-sm);
-  padding: 1px 5px;
-  margin-top: 2px;
+  padding: var(--space-3xs) var(--space-xs);
+  margin-top: var(--space-3xs);
   white-space: nowrap;
 }
 
