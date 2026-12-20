@@ -3,6 +3,11 @@ import { useParams } from 'react-router-dom';
 import { publicPayApi } from '../api/client';
 import { AlertIcon, CheckCircleIcon, ClockIcon } from '../components/Icons';
 import { ReceiptBox } from '../components/ReceiptBox';
+import {
+  PAY_LANGUAGE_OPTIONS,
+  PAY_STRINGS,
+  resolvePayLanguage,
+} from '../data/payTranslations';
 import { formatDateTime, formatInr, generateIdempotencyKey } from '../utils/format';
 
 export function PayPage() {
@@ -10,6 +15,8 @@ export function PayPage() {
 
   // States: loading | invalid | ready | processing | confirmed | failed
   const [phase, setPhase] = useState('loading');
+  const [lang, setLang] = useState('en');
+  const [userPickedLang, setUserPickedLang] = useState(false);
   const [linkData, setLinkData] = useState(null);
   const [amountInput, setAmountInput] = useState('');
   const [amountError, setAmountError] = useState('');
@@ -21,13 +28,16 @@ export function PayPage() {
   const [confirmedState, setConfirmedState] = useState(null);
   const [receipt, setReceipt] = useState(null);
   const [optingOut, setOptingOut] = useState(false);
-  const [optOutMessage, setOptOutMessage] = useState('');
+  const [optedOutDone, setOptedOutDone] = useState(false);
+  const [optOutServerMessage, setOptOutServerMessage] = useState('');
   const [optOutError, setOptOutError] = useState('');
 
   const submittingRef = useRef(false);
   const idempotencyKeyRef = useRef(null);
   const pollTimerRef = useRef(null);
   const mountedRef = useRef(true);
+
+  const t = PAY_STRINGS[lang] || PAY_STRINGS.en;
 
   const stopPolling = useCallback(() => {
     if (pollTimerRef.current) {
@@ -58,13 +68,13 @@ export function PayPage() {
       const data = await publicPayApi.getLink(token);
       if (!mountedRef.current) return;
       setLinkData(data);
+      if (!userPickedLang && data?.preferred_language) {
+        setLang(resolvePayLanguage(data.preferred_language));
+      }
       setAmountInput(String(Number(data.amount_due)));
       setOptOutError('');
-      setOptOutMessage(
-        data.do_not_contact
-          ? 'You will not receive more reminder messages. Your loan balance is unchanged and you can still pay with this link.'
-          : '',
-      );
+      setOptedOutDone(Boolean(data.do_not_contact));
+      setOptOutServerMessage('');
       setPhase('ready');
     } catch (err) {
       if (!mountedRef.current) return;
@@ -72,7 +82,7 @@ export function PayPage() {
       setErrorMessage(err.message || 'Link not valid.');
       setPhase('invalid');
     }
-  }, [token, stopPolling]);
+  }, [token, stopPolling, userPickedLang]);
 
   useEffect(() => {
     loadLink();
@@ -100,7 +110,7 @@ export function PayPage() {
 
         if (snapshot.status === 'FAILED') {
           stopPolling();
-          setErrorMessage('Payment was declined by the demo gateway. Your case status has not changed.');
+          setErrorMessage(t.failedBody);
           setPhase('failed');
           return;
         }
@@ -111,11 +121,11 @@ export function PayPage() {
       } catch (err) {
         if (!mountedRef.current) return;
         stopPolling();
-        setErrorMessage(err.message || 'Could not confirm payment status right now. Refresh to check.');
+        setErrorMessage(err.message || t.statusError);
         setPhase('failed');
       }
     },
-    [token, stopPolling],
+    [token, stopPolling, t.failedBody, t.statusError],
   );
 
   const handlePayNow = async (event) => {
@@ -125,11 +135,11 @@ export function PayPage() {
     const numeric = Number(amountInput);
     const maxDue = Number(linkData.amount_due);
     if (!Number.isFinite(numeric) || numeric <= 0) {
-      setAmountError('Enter an amount greater than 0.');
+      setAmountError(t.amountInvalidPositive);
       return;
     }
     if (numeric > maxDue) {
-      setAmountError(`Enter an amount up to ${formatInr(maxDue)}.`);
+      setAmountError(t.amountInvalidMax(formatInr(maxDue)));
       return;
     }
 
@@ -157,7 +167,7 @@ export function PayPage() {
         setErrorMessage(err.message || 'Link not valid.');
         setPhase('invalid');
       } else {
-        setErrorMessage(err.message || 'Could not start the demo payment. Try again.');
+        setErrorMessage(err.message || t.startError);
       }
     } finally {
       submittingRef.current = false;
@@ -176,7 +186,7 @@ export function PayPage() {
       }
     } catch (err) {
       if (!mountedRef.current) return;
-      setErrorMessage(err.message || 'Could not reach the mock gateway.');
+      setErrorMessage(err.message || t.gatewayError);
     } finally {
       if (mountedRef.current) setTriggeringGateway(false);
     }
@@ -193,60 +203,85 @@ export function PayPage() {
   };
 
   return (
-    <main className="pay-shell">
+    <main className="pay-shell" lang={lang}>
       <header className="pay-header">
         <div className="brand-mark">
           <span className="brand-tile" aria-hidden="true">R</span>
           <span>RecoverIQ</span>
         </div>
+
+        <div className="pay-lang-switch" role="group" aria-label={t.languageLabel}>
+          {PAY_LANGUAGE_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              className="pay-lang-btn"
+              lang={opt.value}
+              aria-pressed={lang === opt.value}
+              onClick={() => {
+                setUserPickedLang(true);
+                setLang(opt.value);
+              }}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
         <div className="notice notice--warning" role="note">
           <span className="notice__icon"><AlertIcon size={16} /></span>
-          <span>Demo payment, no real money</span>
+          <span className="pay-lang-text">{t.demoLabel}</span>
         </div>
       </header>
 
       {phase === 'loading' && (
-        <section className="pay-panel" role="status" aria-label="Loading payment link">
+        <section className="pay-panel" role="status" aria-label={t.loading}>
           <div className="skeleton-card" />
-          <p className="pay-meta">Checking your payment link…</p>
+          <p className="pay-meta pay-lang-text">{t.loading}</p>
         </section>
       )}
 
       {phase === 'invalid' && (
         <section className="pay-panel" aria-labelledby="invalid-title">
-          <h1 id="invalid-title" className="detail-title">Link not valid</h1>
+          <h1 id="invalid-title" className="detail-title pay-lang-text">{t.invalidTitle}</h1>
           <div className="notice notice--error" role="alert">
             <span className="notice__icon"><AlertIcon size={16} /></span>
-            <span>{errorMessage || 'Link not valid.'} This link may have expired or already been used.</span>
+            <span className="pay-lang-text">
+              {errorMessage || 'Link not valid.'} {t.invalidBody}
+            </span>
           </div>
-          <p className="pay-meta">Contact support if you need a fresh payment link.</p>
+          <p className="pay-meta pay-lang-text">{t.invalidHint}</p>
         </section>
       )}
 
       {phase === 'ready' && linkData && (
         <section className="pay-panel" aria-labelledby="pay-title">
           <div>
-            <h1 id="pay-title" className="detail-title">Hello {linkData.first_name}</h1>
-            <p className="pay-meta">Amount due on your account</p>
+            <h1 id="pay-title" className="detail-title pay-lang-text">
+              {t.hello(linkData.first_name)}
+            </h1>
+            <p className="pay-meta pay-lang-text">{t.amountDueSubtitle}</p>
             <p className="pay-amount">{formatInr(linkData.amount_due)}</p>
           </div>
 
           <dl className="kv-list">
             {Number(linkData.amount_paid) > 0 && (
               <div className="kv-item">
-                <dt>Already paid</dt>
+                <dt className="pay-lang-text">{t.alreadyPaid}</dt>
                 <dd className="num">{formatInr(linkData.amount_paid)}</dd>
               </div>
             )}
             <div className="kv-item kv-item--wide">
-              <dt>Link valid until</dt>
+              <dt className="pay-lang-text">{t.validUntil}</dt>
               <dd className="num">{formatDateTime(linkData.expires_at)}</dd>
             </div>
           </dl>
 
           <form className="form-stack" onSubmit={handlePayNow} noValidate>
             <div className="field">
-              <label className="field__label" htmlFor="pay-amount">Payment amount (INR)</label>
+              <label className="field__label pay-lang-text" htmlFor="pay-amount">
+                {t.paymentAmountLabel}
+              </label>
               <input
                 id="pay-amount"
                 type="number"
@@ -267,17 +302,17 @@ export function PayPage() {
               />
               <span
                 id="pay-amount-helper"
-                className={`field__helper ${amountError ? 'field__helper--error' : ''}`}
+                className={`field__helper pay-lang-text ${amountError ? 'field__helper--error' : ''}`}
                 role={amountError ? 'alert' : undefined}
               >
-                {amountError || `Pay up to ${formatInr(linkData.amount_due)}. Partial payments keep this link active until paid.`}
+                {amountError || t.amountHelper(formatInr(linkData.amount_due))}
               </span>
             </div>
 
             {errorMessage && (
               <div className="notice notice--error" role="alert">
                 <span className="notice__icon"><AlertIcon size={16} /></span>
-                <span>{errorMessage}</span>
+                <span className="pay-lang-text">{errorMessage}</span>
               </div>
             )}
 
@@ -288,20 +323,22 @@ export function PayPage() {
               aria-busy={initiating}
             >
               {initiating && <span className="spinner" aria-hidden="true" />}
-              <span>{initiating ? 'Starting demo payment…' : 'Pay now (demo gateway)'}</span>
+              <span className="pay-lang-text">{initiating ? t.payButtonBusy : t.payButton}</span>
             </button>
           </form>
 
           <div className="optout-footer">
-            {optOutMessage ? (
+            {optedOutDone ? (
               <div className="notice notice--success" role="status">
                 <span className="notice__icon"><CheckCircleIcon size={16} /></span>
-                <span>{optOutMessage}</span>
+                <span className="pay-lang-text">
+                  {lang === 'en' && optOutServerMessage ? optOutServerMessage : t.optOutConfirmed}
+                </span>
               </div>
             ) : (
               <button
                 type="button"
-                className="optout-link"
+                className="optout-link pay-lang-text"
                 onClick={async () => {
                   if (optingOut || !token) return;
                   setOptingOut(true);
@@ -309,27 +346,25 @@ export function PayPage() {
                   try {
                     const res = await publicPayApi.optOut(token);
                     if (!mountedRef.current) return;
-                    setOptOutMessage(
-                      res?.message ||
-                        'You will not receive more reminder messages. Your loan balance is unchanged and you can still pay with this link.',
-                    );
+                    setOptedOutDone(true);
+                    setOptOutServerMessage(res?.message || '');
                     setLinkData((prev) => (prev ? { ...prev, do_not_contact: true } : prev));
                   } catch (err) {
                     if (!mountedRef.current) return;
-                    setOptOutError(err?.message || 'Unable to update reminder preference right now.');
+                    setOptOutError(err?.message || t.optOutError);
                   } finally {
                     if (mountedRef.current) setOptingOut(false);
                   }
                 }}
                 disabled={optingOut}
               >
-                {optingOut ? 'Updating preference…' : 'Stop reminder messages'}
+                {optingOut ? t.stopRemindersBusy : t.stopReminders}
               </button>
             )}
             {optOutError && (
               <div className="notice notice--error" role="alert">
                 <span className="notice__icon"><AlertIcon size={16} /></span>
-                <span>{optOutError}</span>
+                <span className="pay-lang-text">{optOutError}</span>
               </div>
             )}
           </div>
@@ -338,18 +373,15 @@ export function PayPage() {
 
       {phase === 'processing' && activePayment && (
         <section className="pay-panel" aria-labelledby="processing-title">
-          <h1 id="processing-title" className="detail-title">Waiting for confirmation</h1>
+          <h1 id="processing-title" className="detail-title pay-lang-text">{t.processingTitle}</h1>
           <div className="notice notice--warning" role="status">
             <span className="notice__icon"><ClockIcon size={16} /></span>
-            <span>
-              Your payment of {formatInr(activePayment.amount)} is initiated and waiting for gateway confirmation.
-              Your account is not marked paid yet.
-            </span>
+            <span className="pay-lang-text">{t.processingBody(formatInr(activePayment.amount))}</span>
           </div>
 
           <dl className="kv-list">
             <div className="kv-item kv-item--wide">
-              <dt>Mock gateway reference</dt>
+              <dt className="pay-lang-text">{t.gatewayRefLabel}</dt>
               <dd className="num">{activePayment.gateway_reference}</dd>
             </div>
           </dl>
@@ -357,7 +389,7 @@ export function PayPage() {
           {errorMessage && (
             <div className="notice notice--error" role="alert">
               <span className="notice__icon"><AlertIcon size={16} /></span>
-              <span>{errorMessage}</span>
+              <span className="pay-lang-text">{errorMessage}</span>
             </div>
           )}
 
@@ -370,7 +402,7 @@ export function PayPage() {
               aria-busy={triggeringGateway}
             >
               {triggeringGateway && <span className="spinner" aria-hidden="true" />}
-              <span>Confirm (MOCK)</span>
+              <span>{t.confirmMock}</span>
             </button>
             <button
               type="button"
@@ -378,7 +410,7 @@ export function PayPage() {
               onClick={() => handleMockGateway('FAILED')}
               disabled={triggeringGateway}
             >
-              Fail (MOCK)
+              {t.failMock}
             </button>
           </div>
         </section>
@@ -386,13 +418,13 @@ export function PayPage() {
 
       {phase === 'confirmed' && confirmedState && (
         <section className="pay-panel" aria-labelledby="confirmed-title">
-          <h1 id="confirmed-title" className="detail-title">Payment confirmed</h1>
+          <h1 id="confirmed-title" className="detail-title pay-lang-text">{t.confirmedTitle}</h1>
           <div className="notice notice--success" role="status">
             <span className="notice__icon"><CheckCircleIcon size={16} /></span>
-            <span>
+            <span className="pay-lang-text">
               {Number(confirmedState.amount_due) === 0
-                ? 'Your account is now marked Paid. Thank you.'
-                : `Partial payment confirmed. Remaining balance: ${formatInr(confirmedState.amount_due)}.`}
+                ? t.confirmedFull
+                : t.confirmedPartial(formatInr(confirmedState.amount_due))}
             </span>
           </div>
 
@@ -400,7 +432,7 @@ export function PayPage() {
 
           {Number(confirmedState.amount_due) > 0 && (
             <button type="button" className="btn btn--secondary btn--full" onClick={handleTryAgain}>
-              Pay remaining balance
+              <span className="pay-lang-text">{t.payRemaining}</span>
             </button>
           )}
         </section>
@@ -408,13 +440,13 @@ export function PayPage() {
 
       {phase === 'failed' && (
         <section className="pay-panel" aria-labelledby="failed-title">
-          <h1 id="failed-title" className="detail-title">Payment failed</h1>
+          <h1 id="failed-title" className="detail-title pay-lang-text">{t.failedTitle}</h1>
           <div className="notice notice--error" role="alert">
             <span className="notice__icon"><AlertIcon size={16} /></span>
-            <span>{errorMessage || 'Payment failed. Your case status has not changed.'}</span>
+            <span className="pay-lang-text">{errorMessage || t.failedBody}</span>
           </div>
           <button type="button" className="btn btn--full" onClick={handleTryAgain}>
-            Try again
+            <span className="pay-lang-text">{t.tryAgain}</span>
           </button>
         </section>
       )}
