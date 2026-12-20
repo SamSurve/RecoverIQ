@@ -517,7 +517,7 @@ export function SettingsPage() {
                         <span>{reclassifying ? 'Reclassifying…' : 'Reclassify defaults'}</span>
                       </button>
                     ) : (
-                      <span className="settings-range">Changes are audited without personal data.</span>
+                      <span className="settings-range">{t('settings.auditedHint')}</span>
                     )}
 
                     <button

@@ -11,7 +11,6 @@ import {
   formatDateTime,
   formatOutcomeLabel,
   formatRatioPercent,
-  pluralize,
 } from '../../utils/format';
 
 const OUTCOME_COLUMNS = [
@@ -26,7 +25,7 @@ const OUTCOME_COLUMNS = [
 
 export function LearningPage() {
   const { token, user } = useAuth();
-  const { t, lang } = useT();
+  const { t } = useT();
   const isReadOnly = user?.role === 'L2_MANAGER';
 
   const [outcomes, setOutcomes] = useState(null);
@@ -81,14 +80,14 @@ export function LearningPage() {
       setConfirmRunOpen(false);
       setActionBanner({
         type: result.enough_data ? 'success' : 'warning',
-        text: result.message || 'Learning recomputation finished.',
+        text: result.message || t('learning.recomputeDone'),
       });
       await loadData();
     } catch (err) {
       setConfirmRunOpen(false);
       setActionBanner({
         type: 'error',
-        text: err?.message || 'Unable to recompute suggestions.',
+        text: err?.message || t('learning.recomputeError'),
       });
     } finally {
       setRunning(false);
@@ -106,14 +105,19 @@ export function LearningPage() {
       setRescoreSummary(result);
       setActionBanner({
         type: 'success',
-        text: `Rescored ${pluralize(result.rescored_count, 'open case')} using ${result.model_version}. Skipped ${pluralize(result.skipped_closed_count, 'paid/closed case')}. ${pluralize(result.moved_bands_count, 'case')} moved bands.`,
+        text: t('learning.rescoreSummaryBanner', {
+          rescored: result.rescored_count,
+          version: result.model_version,
+          skipped: result.skipped_closed_count,
+          moved: result.moved_bands_count,
+        }),
       });
       await loadData();
     } catch (err) {
       setConfirmRescoreOpen(false);
       setActionBanner({
         type: 'error',
-        text: err?.message || 'Unable to rescore open cases.',
+        text: err?.message || t('learning.rescoreError'),
       });
     } finally {
       setRescoring(false);
@@ -125,7 +129,7 @@ export function LearningPage() {
     if (!decisionTarget || deciding || isReadOnly) return;
     const cleaned = decisionNote.trim();
     if (cleaned.length < 3) {
-      setDecisionError('Enter a decision note (at least 3 characters).');
+      setDecisionError(t('learning.decisionNoteError'));
       return;
     }
     setDeciding(true);
@@ -135,19 +139,20 @@ export function LearningPage() {
         decision: decisionTarget.decision,
         note: cleaned,
       });
-      const verb = decisionTarget.decision === 'APPROVE' ? 'Approved' : 'Rejected';
-      const extra = res.weights_changed
-        ? ` Active model version is now ${res.model_version}. Existing open cases are unchanged until you run Rescore open cases.`
-        : ' No weights or model versions changed.';
+      const text = res.weights_changed
+        ? t('learning.decisionSavedApproved', {
+            factor: decisionTarget.suggestion.factor_label,
+            version: res.model_version,
+          })
+        : t('learning.decisionSavedRejected', {
+            factor: decisionTarget.suggestion.factor_label,
+          });
       setDecisionTarget(null);
       setDecisionNote('');
-      setActionBanner({
-        type: 'success',
-        text: `${verb} ${decisionTarget.suggestion.factor_label}.${extra}`,
-      });
+      setActionBanner({ type: 'success', text });
       await loadData();
     } catch (err) {
-      setDecisionError(err?.message || 'Unable to save decision.');
+      setDecisionError(err?.message || t('learning.saveDecisionError'));
     } finally {
       setDeciding(false);
     }
@@ -238,7 +243,7 @@ export function LearningPage() {
       )}
 
       {loading && (
-        <section className="mgr-panel mgr-panel--padded" role="status" aria-label="Loading learning loop">
+        <section className="mgr-panel mgr-panel--padded" role="status" aria-label={t('learning.loadingAria')}>
           <div className="skeleton-stack">
             <div className="skeleton-row" />
             <div className="skeleton-row" />
@@ -249,7 +254,7 @@ export function LearningPage() {
 
       {!loading && error && (
         <ApiErrorState
-          title="Could not load learning data"
+          title={t('learning.loadErrorTitle')}
           message={error}
           onRetry={loadData}
         />
@@ -257,7 +262,7 @@ export function LearningPage() {
 
       {!loading && !error && outcomes && (
         <>
-          <section className="mgr-stat-strip" aria-label="Active scoring model summary">
+          <section className="mgr-stat-strip" aria-label={t('learning.modelSummaryAria')}>
             <div className="mgr-stat">
               <span className="mgr-stat__label">{t('learning.modelVersion')}</span>
               <span className="mgr-stat__value num">{outcomes.model_version}</span>
@@ -282,30 +287,30 @@ export function LearningPage() {
             <section className="mgr-panel" aria-labelledby="rescore-moves-heading">
               <div className="mgr-panel__head">
                 <h2 id="rescore-moves-heading" className="mgr-panel__title">
-                  Last rescore band changes ({rescoreSummary.model_version})
+                  {t('learning.lastRescoreHeading', { version: rescoreSummary.model_version })}
                 </h2>
                 <span className="mgr-panel__meta num">
-                  {pluralize(rescoreSummary.moved_bands_count, 'case')} moved
+                  {t('learning.casesMoved', { count: rescoreSummary.moved_bands_count })}
                 </span>
               </div>
               <div className="table-scroll">
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th scope="col">Case reference</th>
-                      <th scope="col" className="data-table__num">Previous score</th>
-                      <th scope="col" className="data-table__num">New score</th>
-                      <th scope="col">Band change</th>
+                      <th scope="col">{t('learning.colCaseRef')}</th>
+                      <th scope="col" className="data-table__num">{t('learning.colPrevScore')}</th>
+                      <th scope="col" className="data-table__num">{t('learning.colNewScore')}</th>
+                      <th scope="col">{t('learning.colBandChange')}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {rescoreSummary.band_moves.map((move) => (
                       <tr key={move.case_reference}>
                         <td className="num">{move.case_reference}</td>
-                        <td className="data-table__num">{move.old_score ?? 'Unscored'}</td>
+                        <td className="data-table__num">{move.old_score ?? t('learning.unscored')}</td>
                         <td className="data-table__num">{move.new_score}</td>
                         <td>
-                          {move.old_band} to {move.new_band}
+                          {t('learning.bandMoveText', { oldBand: move.old_band, newBand: move.new_band })}
                         </td>
                       </tr>
                     ))}
@@ -318,21 +323,21 @@ export function LearningPage() {
           <section className="mgr-panel" aria-labelledby="pending-suggestions-heading">
             <div className="mgr-panel__head">
               <h2 id="pending-suggestions-heading" className="mgr-panel__title">
-                Pending suggestions
+                {t('learning.pendingHeading')}
               </h2>
               <span className="mgr-panel__meta num">
-                {pluralize(pendingSuggestions.length, 'pending suggestion')}
+                {pendingSuggestions.length}
               </span>
             </div>
 
             {pendingSuggestions.length === 0 ? (
               <div className="empty-state">
                 <h3 className="empty-state__title">
-                  {outcomes.enough_data ? 'No pending suggestions' : 'Not enough data yet'}
+                  {outcomes.enough_data ? t('learning.noPending') : t('learning.notEnoughData')}
                 </h3>
                 <p className="empty-state__body">
                   {outcomes.enough_data
-                    ? 'No rule-weight changes are waiting for review. Run Recompute suggestions to check current outcomes.'
+                    ? t('learning.noPendingBody')
                     : outcomes.message}
                 </p>
               </div>
@@ -341,12 +346,12 @@ export function LearningPage() {
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th scope="col">Factor</th>
-                      <th scope="col" className="data-table__num">Current</th>
-                      <th scope="col" className="data-table__num">Proposed</th>
-                      <th scope="col">Status</th>
-                      <th scope="col">Evidence</th>
-                      <th scope="col">Review</th>
+                      <th scope="col">{t('learning.colFactor')}</th>
+                      <th scope="col" className="data-table__num">{t('learning.colCurrent')}</th>
+                      <th scope="col" className="data-table__num">{t('learning.colProposed')}</th>
+                      <th scope="col">{t('learning.colStatus')}</th>
+                      <th scope="col">{t('learning.colEvidence')}</th>
+                      <th scope="col">{t('learning.colReview')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -367,11 +372,13 @@ export function LearningPage() {
                           <SuggestionStatusChip status={item.status} />
                         </td>
                         <td className="audit-details">
-                          <span>{item.evidence?.rationale || 'Outcome separation exceeded threshold.'}</span>
+                          <span>{item.evidence?.rationale || t('learning.defaultRationale')}</span>
                           <span className="data-table__secondary num">
-                            Sample n={item.evidence?.decided_cases ?? outcomes.decided_cases}
-                            {' '}
-                            (high n={item.evidence?.high_count ?? 0}, low n={item.evidence?.low_count ?? 0})
+                            {t('learning.sampleMeta', {
+                              total: item.evidence?.decided_cases ?? outcomes.decided_cases,
+                              high: item.evidence?.high_count ?? 0,
+                              low: item.evidence?.low_count ?? 0,
+                            })}
                           </span>
                         </td>
                         <td>
@@ -415,7 +422,7 @@ export function LearningPage() {
               <h2 id="outcome-table-heading" className="mgr-panel__title">
                 {t('learning.outcomeTableHeading')}
               </h2>
-              <div className="sentiment-tabs" role="group" aria-label="Outcome breakdown view">
+              <div className="sentiment-tabs" role="group" aria-label={t('learning.breakdownAria')}>
                 <button
                   type="button"
                   className="sentiment-tab"
@@ -440,9 +447,9 @@ export function LearningPage() {
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th scope="col">Score band</th>
-                      <th scope="col" className="data-table__num">Sample</th>
-                      <th scope="col" className="data-table__num">Decided</th>
+                      <th scope="col">{t('learning.colScoreBand')}</th>
+                      <th scope="col" className="data-table__num">{t('learning.colSample')}</th>
+                      <th scope="col" className="data-table__num">{t('learning.colDecided')}</th>
                       {OUTCOME_COLUMNS.map((col) => (
                         <th key={col} scope="col" className="data-table__num">
                           {formatOutcomeLabel(col)}
@@ -456,7 +463,7 @@ export function LearningPage() {
                         <td>
                           <span className="data-table__primary">{row.band}</span>
                           {!row.has_min_sample && (
-                            <span className="data-table__secondary">Below minimum sample</span>
+                            <span className="data-table__secondary">{t('learning.belowMinSample')}</span>
                           )}
                         </td>
                         <td className="data-table__num">{row.sample_size}</td>
@@ -481,14 +488,14 @@ export function LearningPage() {
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th scope="col">Factor</th>
-                      <th scope="col" className="data-table__num">Weight / cap</th>
-                      <th scope="col">Exposure group</th>
-                      <th scope="col" className="data-table__num">Sample</th>
-                      <th scope="col" className="data-table__num">Good</th>
-                      <th scope="col" className="data-table__num">Broken / no contact</th>
-                      <th scope="col" className="data-table__num">Bad rate</th>
-                      <th scope="col" className="data-table__num">Separation</th>
+                      <th scope="col">{t('learning.colFactor')}</th>
+                      <th scope="col" className="data-table__num">{t('learning.colWeightCap')}</th>
+                      <th scope="col">{t('learning.colExposureGroup')}</th>
+                      <th scope="col" className="data-table__num">{t('learning.colSample')}</th>
+                      <th scope="col" className="data-table__num">{t('learning.colGood')}</th>
+                      <th scope="col" className="data-table__num">{t('learning.colBrokenNoContact')}</th>
+                      <th scope="col" className="data-table__num">{t('learning.colBadRate')}</th>
+                      <th scope="col" className="data-table__num">{t('learning.colSeparation')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -512,13 +519,13 @@ export function LearningPage() {
                           <td className="data-table__num">
                             {bucket.bad_rate !== null && bucket.bad_rate !== undefined
                               ? formatRatioPercent(bucket.bad_rate)
-                              : 'No data'}
+                              : t('learning.noData')}
                           </td>
                           <td className="data-table__num">
                             {idx === 0
                               ? factorRow.separation !== null && factorRow.separation !== undefined
                                 ? `${factorRow.separation >= 0 ? '+' : ''}${(factorRow.separation * 100).toFixed(1)}%`
-                                : 'Too few'
+                                : t('learning.tooFew')
                               : ''}
                           </td>
                         </tr>
@@ -533,18 +540,18 @@ export function LearningPage() {
           <section className="mgr-panel" aria-labelledby="decision-history-heading">
             <div className="mgr-panel__head">
               <h2 id="decision-history-heading" className="mgr-panel__title">
-                Decision history
+                {t('learning.decisionHistory')}
               </h2>
               <span className="mgr-panel__meta num">
-                {pluralize(decidedSuggestions.length, 'decision')}
+                {decidedSuggestions.length}
               </span>
             </div>
 
             {decidedSuggestions.length === 0 ? (
               <div className="empty-state">
-                <h3 className="empty-state__title">No past decisions yet</h3>
+                <h3 className="empty-state__title">{t('learning.noDecisionsTitle')}</h3>
                 <p className="empty-state__body">
-                  Approved and rejected suggestions will appear here with who decided, when, and why.
+                  {t('learning.noDecisionsBody')}
                 </p>
               </div>
             ) : (
@@ -552,11 +559,11 @@ export function LearningPage() {
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th scope="col">Factor</th>
-                      <th scope="col" className="data-table__num">Change</th>
-                      <th scope="col">Status</th>
-                      <th scope="col">Decided by</th>
-                      <th scope="col">Note</th>
+                      <th scope="col">{t('learning.colFactor')}</th>
+                      <th scope="col" className="data-table__num">{t('learning.colChange')}</th>
+                      <th scope="col">{t('learning.colStatus')}</th>
+                      <th scope="col">{t('learning.colDecidedBy')}</th>
+                      <th scope="col">{t('learning.colNote')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -564,18 +571,21 @@ export function LearningPage() {
                       <tr key={item.id}>
                         <td>{item.factor_label}</td>
                         <td className="data-table__num">
-                          {item.current_weight} to {item.proposed_weight}
+                          {t('learning.weightMoveText', {
+                            oldWeight: item.current_weight,
+                            newWeight: item.proposed_weight,
+                          })}
                         </td>
                         <td>
                           <SuggestionStatusChip status={item.status} />
                         </td>
                         <td>
-                          <span className="data-table__primary">{item.decided_by_name || 'System'}</span>
+                          <span className="data-table__primary">{item.decided_by_name || t('learning.systemActor')}</span>
                           <span className="data-table__secondary num">
                             {formatDateTime(item.decided_at || item.created_at)}
                           </span>
                         </td>
-                        <td className="audit-details">{item.decision_note || 'None'}</td>
+                        <td className="audit-details">{item.decision_note || t('learning.noneValue')}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -588,8 +598,8 @@ export function LearningPage() {
 
       <ModalDialog
         open={confirmRunOpen}
-        title="Confirm recompute suggestions"
-        description="Evaluates confirmed case outcomes against current rule weights and proposes +/-20% adjustments when minimum sample size is met. Does not alter scores or weights."
+        title={t('learning.confirmRecomputeTitle')}
+        description={t('learning.confirmRecomputeDesc')}
         onClose={() => setConfirmRunOpen(false)}
         busy={running}
       >
@@ -600,7 +610,7 @@ export function LearningPage() {
             disabled={running}
             onClick={() => setConfirmRunOpen(false)}
           >
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -609,15 +619,15 @@ export function LearningPage() {
             aria-busy={running}
             onClick={handleRunLearning}
           >
-            {running ? 'Computing…' : 'Confirm recompute'}
+            {running ? t('learning.computing') : t('learning.confirmRecomputeBtn')}
           </button>
         </div>
       </ModalDialog>
 
       <ModalDialog
         open={confirmRescoreOpen}
-        title="Confirm rescore open cases"
-        description={`Appends new risk score history rows for open cases using active model version ${outcomes?.model_version || 'rules-v1'}. Paid and closed cases are never rescored.`}
+        title={t('learning.confirmRescoreTitle')}
+        description={t('learning.confirmRescoreDesc', { version: outcomes?.model_version || 'rules-v1' })}
         onClose={() => setConfirmRescoreOpen(false)}
         busy={rescoring}
       >
@@ -628,7 +638,7 @@ export function LearningPage() {
             disabled={rescoring}
             onClick={() => setConfirmRescoreOpen(false)}
           >
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -637,7 +647,7 @@ export function LearningPage() {
             aria-busy={rescoring}
             onClick={handleRescore}
           >
-            {rescoring ? 'Rescoring…' : 'Confirm rescore'}
+            {rescoring ? t('learning.rescoring') : t('learning.confirmRescoreBtn')}
           </button>
         </div>
       </ModalDialog>
@@ -646,16 +656,21 @@ export function LearningPage() {
         open={Boolean(decisionTarget)}
         title={
           decisionTarget?.decision === 'APPROVE'
-            ? 'Approve weight suggestion'
-            : 'Reject weight suggestion'
+            ? t('learning.approveTitle')
+            : t('learning.rejectTitle')
         }
         description={
           decisionTarget
-            ? `${decisionTarget.suggestion.factor_label}: ${decisionTarget.suggestion.current_weight} to ${decisionTarget.suggestion.proposed_weight}. ${
+            ? t(
                 decisionTarget.decision === 'APPROVE'
-                  ? 'Updates config and bumps model version without rescoring existing cases.'
-                  : 'Keeps current scoring weights and model version unchanged.'
-              }`
+                  ? 'learning.confirmDescApprove'
+                  : 'learning.confirmDescReject',
+                {
+                  factor: decisionTarget.suggestion.factor_label,
+                  oldWeight: decisionTarget.suggestion.current_weight,
+                  newWeight: decisionTarget.suggestion.proposed_weight,
+                },
+              )
             : ''
         }
         onClose={() => {
@@ -666,12 +681,12 @@ export function LearningPage() {
         <form className="form-stack" onSubmit={handleDecideSubmit} noValidate>
           <div className="field">
             <label className="field__label" htmlFor="learning-decision-note">
-              Decision note (required)
+              {t('learning.decisionNoteLabel')}
             </label>
             <textarea
               id="learning-decision-note"
               className="field__control field__textarea"
-              placeholder="Explain why you approved or rejected this change (no personal data)"
+              placeholder={t('learning.decisionNotePlaceholder')}
               value={decisionNote}
               onChange={(e) => {
                 setDecisionNote(e.target.value);
@@ -693,14 +708,14 @@ export function LearningPage() {
               disabled={deciding}
               onClick={() => setDecisionTarget(null)}
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button type="submit" className="btn" disabled={deciding} aria-busy={deciding}>
               {deciding
-                ? 'Saving…'
+                ? t('learning.saving')
                 : decisionTarget?.decision === 'APPROVE'
-                  ? 'Confirm approve'
-                  : 'Confirm reject'}
+                  ? t('learning.confirmApprove')
+                  : t('learning.confirmReject')}
             </button>
           </div>
         </form>

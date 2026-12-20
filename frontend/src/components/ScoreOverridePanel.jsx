@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { managerApi } from '../api/client';
+import { useT } from '../i18n';
 import { formatDateTime } from '../utils/format';
 import { AlertIcon, CheckCircleIcon } from './Icons';
 import { OverrideChip } from './StatusChip';
@@ -20,6 +21,7 @@ export function ScoreOverridePanel({
   activeOverride,
   onUpdated,
 }) {
+  const { t } = useT();
   const isClosed = caseStatus === 'PAID' || caseStatus === 'CLOSED';
   const isL2 = userRole === 'L2_MANAGER';
   const [formOpen, setFormOpen] = useState(false);
@@ -38,13 +40,13 @@ export function ScoreOverridePanel({
 
     const cleanedReason = reason.trim();
     if (cleanedReason.length < 10) {
-      setFeedback({ type: 'error', text: 'Reason must be at least 10 characters.' });
+      setFeedback({ type: 'error', text: t('override.reasonMinError') });
       return;
     }
 
     const daysNum = Number(expiresInDays);
     if (!Number.isInteger(daysNum) || daysNum < 1 || daysNum > 30) {
-      setFeedback({ type: 'error', text: 'Expiry must be a whole number between 1 and 30 days.' });
+      setFeedback({ type: 'error', text: t('override.expiryError') });
       return;
     }
 
@@ -55,7 +57,7 @@ export function ScoreOverridePanel({
     } else {
       const parsed = Number(newScore);
       if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100 || String(newScore).trim() === '') {
-        setFeedback({ type: 'error', text: 'Score must be a whole number between 0 and 100.' });
+        setFeedback({ type: 'error', text: t('override.scoreRangeError') });
         return;
       }
       targetScore = parsed;
@@ -65,7 +67,7 @@ export function ScoreOverridePanel({
     if (isL2 && typeof originalScore === 'number' && Math.abs(targetScore - originalScore) > 30) {
       setFeedback({
         type: 'error',
-        text: `L2 Managers can override a score by at most 30 points (computed: ${originalScore}, requested: ${targetScore}).`,
+        text: t('override.l2DeltaError', { computed: originalScore, requested: targetScore }),
       });
       return;
     }
@@ -76,15 +78,12 @@ export function ScoreOverridePanel({
       await managerApi.setScoreOverride(token, caseId, payload);
       setFormOpen(false);
       setReason('');
-      setFeedback({
-        type: 'success',
-        text: 'Score override saved. Original computed score and history remain unchanged.',
-      });
+      setFeedback({ type: 'success', text: t('override.savedSuccess') });
       if (typeof onUpdated === 'function') await onUpdated();
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err?.message || 'Unable to save score override.',
+        text: err?.message || t('override.saveError'),
       });
     } finally {
       setSaving(false);
@@ -98,15 +97,12 @@ export function ScoreOverridePanel({
     try {
       await managerApi.revokeScoreOverride(token, caseId);
       setConfirmRevoke(false);
-      setFeedback({
-        type: 'success',
-        text: 'Override revoked. Queue ordering and routing now use the computed score.',
-      });
+      setFeedback({ type: 'success', text: t('override.revokedSuccess') });
       if (typeof onUpdated === 'function') await onUpdated();
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err?.message || 'Unable to revoke score override.',
+        text: err?.message || t('override.revokeError'),
       });
     } finally {
       setSaving(false);
@@ -117,19 +113,19 @@ export function ScoreOverridePanel({
     <section className="detail-section" aria-labelledby="drawer-override-heading">
       <div className="note-item__head">
         <h3 id="drawer-override-heading" className="section-heading">
-          Score override
+          {t('override.heading')}
         </h3>
         <OverrideChip activeOverride={activeOverride} />
       </div>
 
       <dl className="kv-list">
         <div className="kv-item">
-          <dt>Computed score</dt>
-          <dd className="num">{originalScore ?? 'Unscored'}</dd>
+          <dt>{t('override.computedScore')}</dt>
+          <dd className="num">{originalScore ?? t('override.unscored')}</dd>
         </div>
         <div className="kv-item">
-          <dt>Effective score</dt>
-          <dd className="num">{effectiveScore ?? originalScore ?? 'Unscored'}</dd>
+          <dt>{t('override.effectiveScore')}</dt>
+          <dd className="num">{effectiveScore ?? originalScore ?? t('override.unscored')}</dd>
         </div>
       </dl>
 
@@ -138,12 +134,16 @@ export function ScoreOverridePanel({
           <span className="notice__icon"><AlertIcon size={16} /></span>
           <div className="form-stack">
             <span>
-              Overridden from <strong className="num">{activeOverride.original_score}</strong> ({activeOverride.original_band})
-              to <strong className="num">{activeOverride.override_score}</strong> ({activeOverride.override_band})
-              by {activeOverride.created_by_name || 'Manager'} until{' '}
-              <span className="num">{formatDateTime(activeOverride.expires_at)}</span>.
+              {t('override.activeBanner', {
+                orig: activeOverride.original_score,
+                origBand: activeOverride.original_band,
+                next: activeOverride.override_score,
+                nextBand: activeOverride.override_band,
+                by: activeOverride.created_by_name || t('override.managerFallback'),
+                until: formatDateTime(activeOverride.expires_at),
+              })}
             </span>
-            <span>Reason: {activeOverride.reason}</span>
+            <span>{t('override.reasonLine', { reason: activeOverride.reason })}</span>
           </div>
         </div>
       )}
@@ -161,14 +161,11 @@ export function ScoreOverridePanel({
       )}
 
       {isClosed ? (
-        <p className="detail-sub">Score overrides are disabled on paid or closed cases.</p>
+        <p className="detail-sub">{t('override.closedDisabled')}</p>
       ) : (
         <>
           <p className="detail-sub">
-            {isL2
-              ? 'L2 Manager limit: own team only, up to +/-30 points from computed score.'
-              : 'L1 Manager / Executive limit: full range 0 to 100.'}{' '}
-            Computed score history is never overwritten.
+            {isL2 ? t('override.l2LimitHint') : t('override.l1ExecHint')}
           </p>
 
           {!formOpen && (
@@ -184,7 +181,7 @@ export function ScoreOverridePanel({
                   setFormOpen(true);
                 }}
               >
-                {activeOverride?.active ? 'Replace override' : 'Set score override'}
+                {activeOverride?.active ? t('override.replaceBtn') : t('override.setBtn')}
               </button>
               {activeOverride?.active && !confirmRevoke && (
                 <button
@@ -196,19 +193,19 @@ export function ScoreOverridePanel({
                     setConfirmRevoke(true);
                   }}
                 >
-                  Revoke override
+                  {t('override.revokeBtn')}
                 </button>
               )}
             </div>
           )}
 
           {confirmRevoke && activeOverride?.active && (
-            <div className="notice" role="region" aria-label="Confirm revoke override">
+            <div className="notice" role="region" aria-label={t('override.confirmRevokeAria')}>
               <div className="form-stack">
-                <span>Revoke this override and return to computed score {originalScore}?</span>
+                <span>{t('override.confirmRevokeText', { score: originalScore })}</span>
                 <div className="drawer-pref-actions">
                   <button type="button" className="btn" disabled={saving} onClick={handleRevoke}>
-                    {saving ? 'Revoking…' : 'Confirm revoke'}
+                    {saving ? t('override.revokingBtn') : t('override.confirmRevokeBtn')}
                   </button>
                   <button
                     type="button"
@@ -216,7 +213,7 @@ export function ScoreOverridePanel({
                     disabled={saving}
                     onClick={() => setConfirmRevoke(false)}
                   >
-                    Cancel
+                    {t('common.cancel')}
                   </button>
                 </div>
               </div>
@@ -226,7 +223,9 @@ export function ScoreOverridePanel({
           {formOpen && (
             <form className="drawer-pref-form" onSubmit={handleSave} noValidate>
               <div className="field">
-                <label className="field__label" htmlFor="override-mode-select">Override type</label>
+                <label className="field__label" htmlFor="override-mode-select">
+                  {t('override.modeLabel')}
+                </label>
                 <select
                   id="override-mode-select"
                   className="field__control"
@@ -234,14 +233,16 @@ export function ScoreOverridePanel({
                   onChange={(e) => setMode(e.target.value)}
                   disabled={saving}
                 >
-                  <option value="band">Risk band (HIGH 75, MEDIUM 47, LOW 20)</option>
-                  <option value="score">Exact score (0 to 100)</option>
+                  <option value="band">{t('override.modeBand')}</option>
+                  <option value="score">{t('override.modeScore')}</option>
                 </select>
               </div>
 
               {mode === 'band' ? (
                 <div className="field">
-                  <label className="field__label" htmlFor="override-band-select">New risk band</label>
+                  <label className="field__label" htmlFor="override-band-select">
+                    {t('override.newBandLabel')}
+                  </label>
                   <select
                     id="override-band-select"
                     className="field__control"
@@ -249,14 +250,16 @@ export function ScoreOverridePanel({
                     onChange={(e) => setNewBand(e.target.value)}
                     disabled={saving}
                   >
-                    <option value="HIGH">High risk (maps to 75)</option>
-                    <option value="MEDIUM">Medium risk (maps to 47)</option>
-                    <option value="LOW">Low risk (maps to 20)</option>
+                    <option value="HIGH">{t('override.bandHigh')}</option>
+                    <option value="MEDIUM">{t('override.bandMedium')}</option>
+                    <option value="LOW">{t('override.bandLow')}</option>
                   </select>
                 </div>
               ) : (
                 <div className="field">
-                  <label className="field__label" htmlFor="override-score-input">New score (0 to 100)</label>
+                  <label className="field__label" htmlFor="override-score-input">
+                    {t('override.newScoreLabel')}
+                  </label>
                   <input
                     id="override-score-input"
                     type="number"
@@ -272,7 +275,9 @@ export function ScoreOverridePanel({
               )}
 
               <div className="field">
-                <label className="field__label" htmlFor="override-expiry-input">Expires in days (1 to 30)</label>
+                <label className="field__label" htmlFor="override-expiry-input">
+                  {t('override.expiryLabel')}
+                </label>
                 <input
                   id="override-expiry-input"
                   type="number"
@@ -288,12 +293,12 @@ export function ScoreOverridePanel({
 
               <div className="field">
                 <label className="field__label" htmlFor="override-reason-input">
-                  Reason (required, at least 10 characters)
+                  {t('override.reasonLabel')}
                 </label>
                 <textarea
                   id="override-reason-input"
                   className="field__control field__textarea"
-                  placeholder="Explain why the queue priority is temporarily adjusted"
+                  placeholder={t('override.reasonPlaceholder')}
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   disabled={saving}
@@ -303,7 +308,7 @@ export function ScoreOverridePanel({
 
               <div className="drawer-pref-actions">
                 <button type="submit" className="btn" disabled={saving}>
-                  {saving ? 'Saving…' : 'Save override'}
+                  {saving ? t('override.savingBtn') : t('override.saveBtn')}
                 </button>
                 <button
                   type="button"
@@ -315,7 +320,7 @@ export function ScoreOverridePanel({
                     setFeedback(null);
                   }}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
               </div>
             </form>

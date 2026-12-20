@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { managerApi } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useT } from '../i18n';
 import { formatDateTime } from '../utils/format';
 import { formatCaseReference } from '../utils/masking';
 import { ApiErrorState } from './ApiErrorState';
@@ -8,6 +9,7 @@ import { ModalDialog } from './ModalDialog';
 
 export function AllocationHistoryDialog({ caseItem, onClose }) {
   const { token } = useAuth();
+  const { t } = useT();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [items, setItems] = useState([]);
@@ -22,11 +24,11 @@ export function AllocationHistoryDialog({ caseItem, onClose }) {
       const response = await managerApi.getCaseAllocations(token, caseId);
       setItems(response?.items || []);
     } catch (err) {
-      setError(err.message || 'Could not load allocation history.');
+      setError(err.message || t('allocation.historyDialog.loadError'));
     } finally {
       setLoading(false);
     }
-  }, [token, caseId]);
+  }, [token, caseId, t]);
 
   useEffect(() => {
     loadHistory();
@@ -39,13 +41,13 @@ export function AllocationHistoryDialog({ caseItem, onClose }) {
   return (
     <ModalDialog
       open={Boolean(caseItem)}
-      title={`Allocation history for ${caseRef}`}
-      description="Immutable append-only record of assignments and reassignments."
+      title={t('allocation.historyDialog.title', { ref: caseRef })}
+      description={t('allocation.historyDialog.description')}
       onClose={onClose}
       size="lg"
     >
       {loading && (
-        <div className="skeleton-stack" role="status" aria-label="Loading allocation history">
+        <div className="skeleton-stack" role="status" aria-label={t('allocation.historyDialog.loadingAria')}>
           <div className="skeleton-row" />
           <div className="skeleton-row" />
         </div>
@@ -53,14 +55,14 @@ export function AllocationHistoryDialog({ caseItem, onClose }) {
 
       {!loading && error && (
         <ApiErrorState
-          title="Could not load history"
+          title={t('allocation.historyDialog.loadErrorTitle')}
           message={error}
           onRetry={loadHistory}
         />
       )}
 
       {!loading && !error && items.length === 0 && (
-        <p className="empty-state__body">No allocation entries have been recorded for this case yet.</p>
+        <p className="empty-state__body">{t('allocation.historyDialog.empty')}</p>
       )}
 
       {!loading && !error && items.length > 0 && (
@@ -69,13 +71,17 @@ export function AllocationHistoryDialog({ caseItem, onClose }) {
             <li key={entry.id} className="timeline-item">
               <div className="timeline-item__top">
                 <span className="timeline-item__title">
-                  Assigned to {entry.agent_username || `Agent #${entry.agent_id}`}
+                  {t('allocation.historyDialog.assignedTo', {
+                    agent: entry.agent_username || `#${entry.agent_id}`,
+                  })}
                 </span>
                 <span className="timeline-item__time num">{formatDateTime(entry.created_at)}</span>
               </div>
               <p className="timeline-item__detail">{entry.reason}</p>
               {entry.allocated_by_username && (
-                <span className="timeline-item__time">By {entry.allocated_by_username}</span>
+                <span className="timeline-item__time">
+                  {t('allocation.historyDialog.by', { actor: entry.allocated_by_username })}
+                </span>
               )}
             </li>
           ))}

@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { managerApi } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useT } from '../i18n';
 import { formatCaseReference } from '../utils/masking';
 import { AlertIcon } from './Icons';
 import { ModalDialog } from './ModalDialog';
 
 export function ReassignDialog({ caseItem, agents, onClose, onReassigned }) {
   const { token } = useAuth();
+  const { t } = useT();
   const [agentId, setAgentId] = useState('');
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
@@ -34,11 +36,11 @@ export function ReassignDialog({ caseItem, agents, onClose, onReassigned }) {
     event.preventDefault();
     setError('');
     if (!agentId) {
-      setError('Select an active agent to assign this case.');
+      setError(t('allocation.reassignDialog.selectAgentError'));
       return;
     }
     if (!reason.trim()) {
-      setError('Enter a reason for the reassignment.');
+      setError(t('allocation.reassignDialog.reasonError'));
       return;
     }
     setConfirming(true);
@@ -56,7 +58,7 @@ export function ReassignDialog({ caseItem, agents, onClose, onReassigned }) {
       onClose();
     } catch (err) {
       setConfirming(false);
-      setError(err.message || 'Could not reassign this case.');
+      setError(err.message || t('allocation.reassignDialog.saveError'));
     } finally {
       setSaving(false);
     }
@@ -65,15 +67,19 @@ export function ReassignDialog({ caseItem, agents, onClose, onReassigned }) {
   return (
     <ModalDialog
       open={Boolean(caseItem)}
-      title={`Reassign ${caseRef}`}
-      description={`Pin code ${caseItem.pin_code || 'unknown'}. Reassignment appends to the case allocation history.`}
+      title={t('allocation.reassignDialog.title', { ref: caseRef })}
+      description={t('allocation.reassignDialog.description', {
+        pin: caseItem.pin_code || t('allocation.reassignDialog.unknownPin'),
+      })}
       onClose={onClose}
       busy={saving}
     >
       {!confirming ? (
         <form className="form-stack" onSubmit={handleReview} noValidate>
           <div className="field">
-            <label className="field__label" htmlFor="reassign-agent">Target agent</label>
+            <label className="field__label" htmlFor="reassign-agent">
+              {t('allocation.reassignDialog.targetAgent')}
+            </label>
             <select
               id="reassign-agent"
               className="field__control"
@@ -85,26 +91,36 @@ export function ReassignDialog({ caseItem, agents, onClose, onReassigned }) {
               aria-required="true"
               aria-invalid={Boolean(error) && !agentId}
             >
-              <option value="">Choose an agent</option>
+              <option value="">{t('allocation.reassignDialog.chooseAgent')}</option>
               {activeAgents.map((agent) => (
                 <option key={agent.id} value={agent.id}>
-                  {agent.full_name} ({agent.open_cases}/{agent.capacity} open)
+                  {t('allocation.reassignDialog.openOption', {
+                    name: agent.full_name,
+                    open: agent.open_cases,
+                    cap: agent.capacity,
+                  })}
                 </option>
               ))}
             </select>
             {chosenAgent && (
               <span className="field__helper num">
-                Covers pins: {chosenAgent.pin_codes?.length ? chosenAgent.pin_codes.join(', ') : 'none listed'}
+                {t('allocation.reassignDialog.coversPins', {
+                  pins: chosenAgent.pin_codes?.length
+                    ? chosenAgent.pin_codes.join(', ')
+                    : t('allocation.reassignDialog.noneListed'),
+                })}
               </span>
             )}
           </div>
 
           <div className="field">
-            <label className="field__label" htmlFor="reassign-reason">Reason (required)</label>
+            <label className="field__label" htmlFor="reassign-reason">
+              {t('allocation.reassignDialog.reasonLabel')}
+            </label>
             <textarea
               id="reassign-reason"
               className="field__control field__textarea"
-              placeholder="Balancing workload or covering pin code"
+              placeholder={t('allocation.reassignDialog.reasonPlaceholder')}
               value={reason}
               onChange={(e) => {
                 setReason(e.target.value);
@@ -125,10 +141,10 @@ export function ReassignDialog({ caseItem, agents, onClose, onReassigned }) {
 
           <div className="modal-actions">
             <button type="button" className="btn btn--secondary" onClick={onClose}>
-              Cancel
+              {t('common.cancel')}
             </button>
             <button type="submit" className="btn">
-              Review reassignment
+              {t('allocation.reassignDialog.reviewBtn')}
             </button>
           </div>
         </form>
@@ -137,9 +153,13 @@ export function ReassignDialog({ caseItem, agents, onClose, onReassigned }) {
           <div className="notice notice--warning" role="status">
             <span className="notice__icon"><AlertIcon size={16} /></span>
             <span>
-              Confirm reassigning <strong>{caseRef}</strong> to{' '}
-              <strong>{chosenAgent?.full_name}</strong> ({chosenAgent?.open_cases}/
-              {chosenAgent?.capacity} open). Reason: {reason.trim()}
+              {t('allocation.reassignDialog.confirmText', {
+                ref: caseRef,
+                name: chosenAgent?.full_name || '',
+                open: chosenAgent?.open_cases ?? 0,
+                cap: chosenAgent?.capacity ?? 0,
+                reason: reason.trim(),
+              })}
             </span>
           </div>
 
@@ -157,7 +177,7 @@ export function ReassignDialog({ caseItem, agents, onClose, onReassigned }) {
               disabled={saving}
               onClick={() => setConfirming(false)}
             >
-              Back
+              {t('allocation.reassignDialog.backBtn')}
             </button>
             <button
               type="button"
@@ -167,7 +187,11 @@ export function ReassignDialog({ caseItem, agents, onClose, onReassigned }) {
               onClick={handleConfirm}
             >
               {saving && <span className="spinner" aria-hidden="true" />}
-              <span>{saving ? 'Reassigning…' : 'Confirm reassignment'}</span>
+              <span>
+                {saving
+                  ? t('allocation.reassignDialog.savingBtn')
+                  : t('allocation.reassignDialog.confirmBtn')}
+              </span>
             </button>
           </div>
         </div>

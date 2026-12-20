@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { useT } from '../i18n';
 import { AlertIcon } from './Icons';
 
 const DEFAULT_CENTER = [19.4, 74.8];
@@ -73,8 +74,10 @@ export function LeafletMap({
   trailVisits = [],
   focusTarget = null,
   autoFitKey = 'default',
-  ariaLabel = 'Field operations map',
+  ariaLabel,
 }) {
+  const { t } = useT();
+  const effectiveAriaLabel = ariaLabel || t('map.ariaLabel');
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const layerGroupRef = useRef(null);
@@ -140,9 +143,9 @@ export function LeafletMap({
         marker.bindPopup(
           `<div><strong>${escapeHtml(item.case_reference)}</strong><br/>` +
             `${escapeHtml(item.borrower_first_name)} (${escapeHtml(item.city)} ${escapeHtml(item.pin_code)})<br/>` +
-            `Risk: ${escapeHtml(item.risk_band || 'Unscored')} ${escapeHtml(item.risk_score ?? '')}<br/>` +
-            `Status: ${escapeHtml(item.status)}<br/>` +
-            `<em>Approximate pin-code centre</em></div>`,
+            `${escapeHtml(t('map.riskLine', { band: item.risk_band || t('override.unscored'), score: item.risk_score ?? '' }))}<br/>` +
+            `${escapeHtml(t('map.statusLine', { status: item.status }))}<br/>` +
+            `<em>${escapeHtml(t('map.approxPinCentre'))}</em></div>`,
         );
         marker.addTo(group);
         bounds.push([item.lat, item.lng]);
@@ -158,12 +161,12 @@ export function LeafletMap({
         });
         const statusText =
           agent.state === 'LIVE'
-            ? `Live (${agent.last_seen_label})`
-            : `Stale (${agent.last_seen_label})`;
+            ? `${t('map.live')} (${agent.last_seen_label})`
+            : `${t('map.stale')} (${agent.last_seen_label})`;
         marker.bindPopup(
           `<div><strong>${escapeHtml(agent.agent_name)}</strong><br/>` +
             `${escapeHtml(statusText)}<br/>` +
-            `Open cases: ${escapeHtml(agent.open_cases)}</div>`,
+            `${escapeHtml(t('map.openCasesLine', { count: agent.open_cases }))}</div>`,
         );
         marker.addTo(group);
         bounds.push([agent.latitude, agent.longitude]);
@@ -183,7 +186,7 @@ export function LeafletMap({
           title: `Ping ${idx + 1}`,
         });
         marker.bindPopup(
-          `<div><strong>Ping #${idx + 1}</strong><br/>${escapeHtml(p.recorded_at)}</div>`,
+          `<div><strong>${escapeHtml(t('map.pingTitle', { num: idx + 1 }))}</strong><br/>${escapeHtml(p.recorded_at)}</div>`,
         );
         marker.addTo(group);
         bounds.push([p.latitude, p.longitude]);
@@ -197,8 +200,8 @@ export function LeafletMap({
           title: `Visit ${v.case_reference}`,
         });
         marker.bindPopup(
-          `<div><strong>Visit: ${escapeHtml(v.case_reference)}</strong><br/>` +
-            `Outcome: ${escapeHtml(v.outcome)}<br/>${escapeHtml(v.checkin_time)}</div>`,
+          `<div><strong>${escapeHtml(t('map.visitTitle', { ref: v.case_reference }))}</strong><br/>` +
+            `${escapeHtml(t('map.outcomeLine', { outcome: v.outcome }))}<br/>${escapeHtml(v.checkin_time)}</div>`,
         );
         marker.addTo(group);
         bounds.push([v.latitude, v.longitude]);
@@ -213,7 +216,7 @@ export function LeafletMap({
         // Ignore fitBounds errors in minimal test viewports.
       }
     }
-  }, [agents, cases, showAgents, showCases, trailPings, trailVisits, autoFitKey]);
+  }, [agents, cases, showAgents, showCases, trailPings, trailVisits, autoFitKey, t]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -232,16 +235,14 @@ export function LeafletMap({
       {tileError && (
         <div className="notice notice--warning" role="status">
           <span className="notice__icon"><AlertIcon size={16} /></span>
-          <span>
-            Map tiles could not load (check internet connectivity). Marker coordinates and the side list remain available.
-          </span>
+          <span>{t('map.tileLoadError')}</span>
         </div>
       )}
       <div
         ref={containerRef}
         className="leaflet-canvas"
         role="region"
-        aria-label={ariaLabel}
+        aria-label={effectiveAriaLabel}
       />
     </div>
   );

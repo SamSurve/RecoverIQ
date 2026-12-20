@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { useT } from '../i18n';
 import { AlertIcon } from './Icons';
 
 const DEFAULT_CENTER = [20.2, 75.5];
@@ -15,19 +16,19 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
-function moodGlyphAndText(mood) {
+function moodGlyphAndText(mood, t) {
   const key = String(mood || '').toUpperCase();
   if (key === 'POSITIVE') {
-    return { cls: 'sentiment-bubble--positive', symbol: '+', text: 'Positive' };
+    return { cls: 'sentiment-bubble--positive', symbol: '+', text: t('sentiment.moodPositive') };
   }
   if (key === 'NEGATIVE') {
-    return { cls: 'sentiment-bubble--negative', symbol: '−', text: 'Negative' };
+    return { cls: 'sentiment-bubble--negative', symbol: '−', text: t('sentiment.moodNegative') };
   }
-  return { cls: 'sentiment-bubble--mixed', symbol: '~', text: 'Mixed' };
+  return { cls: 'sentiment-bubble--mixed', symbol: '~', text: t('sentiment.moodMixed') };
 }
 
-function createMoodBubbleIcon(group) {
-  const { cls, symbol, text } = moodGlyphAndText(group.mood);
+function createMoodBubbleIcon(group, t) {
+  const { cls, symbol, text } = moodGlyphAndText(group.mood, t);
   const count = Number(group.note_count || 0);
   const diameter = Math.min(72, Math.max(42, 34 + count * 4));
   const label = escapeHtml(group.city || group.state || group.label);
@@ -46,6 +47,7 @@ function createMoodBubbleIcon(group) {
 }
 
 export function SentimentMap({ groups = [], level = 'state' }) {
+  const { t } = useT();
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const layerGroupRef = useRef(null);
@@ -100,9 +102,9 @@ export function SentimentMap({ groups = [], level = 'state' }) {
     const bounds = [];
 
     visibleGroups.forEach((group) => {
-      const { text } = moodGlyphAndText(group.mood);
+      const { text } = moodGlyphAndText(group.mood, t);
       const marker = L.marker([group.lat, group.lng], {
-        icon: createMoodBubbleIcon(group),
+        icon: createMoodBubbleIcon(group, t),
         title: `${group.label}: ${text}`,
       });
       const posPct = `${((group.share_positive ?? 0) * 100).toFixed(0)}%`;
@@ -110,11 +112,11 @@ export function SentimentMap({ groups = [], level = 'state' }) {
       const negPct = `${((group.share_negative ?? 0) * 100).toFixed(0)}%`;
       marker.bindPopup(
         `<div><strong>${escapeHtml(group.label)}</strong><br/>` +
-          `Mood: ${text}<br/>` +
-          `Notes: ${escapeHtml(group.note_count)}<br/>` +
-          `Positive: ${posPct}, Neutral: ${neuPct}, Negative: ${negPct}<br/>` +
-          `Avg score: ${escapeHtml(group.average_score)}<br/>` +
-          `<em>Mean of matching pin-code centres</em></div>`,
+          `${escapeHtml(t('sentiment.moodLine', { mood: text }))}<br/>` +
+          `${escapeHtml(t('sentiment.notesLine', { count: group.note_count }))}<br/>` +
+          `${escapeHtml(t('sentiment.breakdownLine', { pos: posPct, neu: neuPct, neg: negPct }))}<br/>` +
+          `${escapeHtml(t('sentiment.avgScoreLine', { score: group.average_score }))}<br/>` +
+          `<em>${escapeHtml(t('sentiment.meanPinCentres'))}</em></div>`,
       );
       marker.addTo(layer);
       bounds.push([group.lat, group.lng]);
@@ -127,23 +129,21 @@ export function SentimentMap({ groups = [], level = 'state' }) {
         // Ignore fitBounds failures inside minimal test viewports.
       }
     }
-  }, [visibleGroups, level]);
+  }, [visibleGroups, level, t]);
 
   return (
     <div className="map-wrapper">
       {tileError && (
         <div className="notice notice--warning" role="status">
           <span className="notice__icon"><AlertIcon size={16} /></span>
-          <span>
-            Map tiles could not load (check internet connectivity). Sentiment counts remain visible in the table below.
-          </span>
+          <span>{t('sentiment.tileLoadError')}</span>
         </div>
       )}
       <div
         ref={containerRef}
         className="sentiment-map-canvas"
         role="region"
-        aria-label={`Sentiment map by ${level}`}
+        aria-label={t('sentiment.mapAria', { level })}
       />
     </div>
   );

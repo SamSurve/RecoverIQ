@@ -72,7 +72,19 @@ const unusedKeys = [...enKeys].filter((key) => {
 
 // Heuristic JSX text-node detector (reports likely English prose left in JSX).
 const HARDCODED_RE = />([A-Za-z][A-Za-z0-9 ,.'?!-]{3,})</g;
-const ALLOWLIST = new Set(['RecoverIQ', 'MOCK', 'DPD', 'GPS', 'CSV', 'INR', 'EMI', 'SMS', 'WhatsApp', 'Email']);
+const ALLOWLIST = new Set([
+  'RecoverIQ',
+  'MOCK',
+  'DPD',
+  'GPS',
+  'CSV',
+  'INR',
+  'EMI',
+  'SMS',
+  'WhatsApp',
+  'Email',
+  'OpenStreetMap',
+]);
 const hardcodedHits = [];
 
 for (const file of files) {
