@@ -90,3 +90,21 @@ python backend/migrate_encrypt_pii.py  # safe to run twice; reports already_encr
 - **No audio recording or storage:** RecoverIQ never records, uploads, or stores audio clips (`MediaRecorder` is never used). Voice input runs solely through the browser's built-in `SpeechRecognition` / `webkitSpeechRecognition` API, places the transcript in an editable textarea, and submits only the text the agent explicitly confirms.
 - **Browser vendor speech service caveat:** In Chrome or Edge, the browser's `SpeechRecognition` implementation may stream speech audio to Google's or Microsoft's speech service over the internet while listening. Browsers without that API (for example Brave or Firefox) or with microphone permission denied show `"Voice input is not available in this browser. Type the note instead."` while typing stays fully functional.
 - **Sentiment privacy floor & starter lexicon disclaimer:** `GET /dashboard/sentiment` hides any state or city group with fewer than `sentiment_min_notes` (default `3`) notes and returns `"Not enough notes to show (privacy minimum)"` with zero counts, shares, scores, or map coordinates. `level=case` exposes first name and masked `CASE-XXXX` only, never note text. The lexicon (`backend/app/data/sentiment_lexicon.json`) is a starter lexicon drafted for demo, to be reviewed by native speakers before real use; sentiment is a transparent rule-based label, not a verdict about a person.
+
+## 5. Offline Device Cache & Sync Controls (Module 5B)
+- **What is cached in IndexedDB (`recoveriq-offline-v1`, agent only):**
+  - `worklist`: masked worklist items and summary counts for the logged-in agent only.
+  - `cases`: masked case details the agent explicitly opened, with `notes` filtered strictly to `note.agent_id === current_user.id` (notes authored by other agents are never cached), raw `/pay/<token>` URLs redacted, and sensitive keys stripped.
+  - `outbox` & `sync_log`: pending/rejected queued `VISIT`, `CALL`, `NOTE`, and `PROMISE` payloads (with UUID `client_action_id` and `captured_at`) and non-PII confirmation summaries.
+- **What is NEVER cached in IndexedDB or the Service Worker:**
+  - Revealed full phone numbers (memory-only for 30 seconds).
+  - JWT access tokens or passwords (token stays in `sessionStorage` only).
+  - Notes belonging to other agents.
+  - Payments, payment links/tokens, disputes, or shift live GPS pings.
+  - Any API response in the Service Worker (`frontend/public/sw.js` caches static app-shell assets only and bypasses cross-origin requests, `Authorization` headers, and all API prefixes).
+- **When offline data is cleared:**
+  - **Manual logout:** Warns the agent if pending/rejected items exist (allowing Cancel); confirming clears **all 4 stores** (`worklist`, `cases`, `outbox`, `sync_log`) and `sessionStorage`.
+  - **Idle auto-logout (15 min):** Automatically clears **all 4 stores** and `sessionStorage` (idle warning modal notifies the agent when unsynced items exist).
+  - **Different user logs in:** `ensureOwnerOrClear(newUser.id)` wipes the entire IndexedDB immediately if any record belongs to another user.
+  - **Expired JWT (`401`) while syncing or calling API:** Immediately clears borrower caches (`worklist`, `cases`) and `sessionStorage` while keeping `owner_user_id`-scoped `outbox` items so the **same** agent can sign back in and sync without data loss.
+- **Server-side protections on `POST /sync/batch`:** `AGENT` role required (`403` otherwise), 50-item max (`422`), 256 KB body limit (`413`), strict JSON parser rejecting `NaN`/`Infinity` (`400`), per-item allowlisted action types and payload keys (no `PAYMENT`/`DISPUTE`/`status` overrides), cross-agent `client_action_id` probes return `REJECTED` without leaking data, server UTC stays audit truth, and `SYNC_BATCH_APPLIED` audits counts only.

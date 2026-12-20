@@ -123,6 +123,53 @@ sequenceDiagram
 - **Multilingual templates & UI (`data/nudge_templates.json`, `services/nudge_templates.py`, `data/payTranslations.js`):** Templates for `en`, `hi`, `mr` (fallback `en`) carrying fair-practice tone, mock label, payment link, and `STOP` opt-out; Hindi/Marathi drafted for demo pending native-speaker review. Agent UI (`BorrowerNoteSection.jsx`) uses browser `SpeechRecognition` with editable transcript and no audio recording; Manager UI (`SentimentPage.jsx`, `SentimentMap.jsx`, `CaseDrawer.jsx`) renders shape+text Leaflet mood bubbles; system Devanagari font fallback stack avoids external font downloads.
 - **Demo seed:** `backend/seed/demo_notes.py` (refuses production, `--cleanup`) adds sample notes across Pune, Nashik, Mumbai, Nagpur, Bengaluru (Karnataka), and Ahmedabad (Gujarat, intentionally below privacy floor) via normal intake (`DEMO-M10-*`).
 
+### Module 5B: Offline Mode & Safe Sync (Agent App)
+- **Backend additions:** Nullable unique `client_action_id` (`VARCHAR(64)`, unique index) and nullable `captured_at` (`UTCDateTime`) upgraded idempotently in `init_db()` on `visits`, `contact_attempts`, `borrower_notes`, and `promises`. Shared helpers live in `backend/app/utils/offline.py`. Existing online services gain idempotency + `IntegrityError` rollback/re-query + `recorded_offline` detection (`>120s` behind server UTC). `backend/app/routers/sync.py` + `services/sync.py` + `schemas/sync.py` expose `POST /sync/batch` (`AGENT` only, max 50 items, 256 KB body limit, per-item validation, counts-only `SYNC_BATCH_APPLIED` audit). `get_case_timeline()` adds deterministic `TIMELINE_EVENT_PRIORITY` secondary sorting.
+- **Frontend offline layer (zero new packages):** Hand-written `frontend/public/sw.js` (production-only via `src/offline/registerSW.js`, precache manifest injected by a tiny Vite `writeBundle` plugin, never caches API responses), `src/offline/privacy.js` (masking + token/password/other-agent-note stripping), `src/offline/idb.js` (IndexedDB stores `worklist`, `cases`, `outbox`, `sync_log`), `src/offline/syncEngine.js` (batching, exponential backoff `2s..60s`, atomic confirm-before-delete), and `src/context/OfflineContext.jsx` (online/offline listeners, mutex, auto-refresh).
+- **Offline UI:** `SyncStatusChip`, `OfflineBanner`, `LogoutConfirmModal`, `SyncPage` (`/agent/sync`), `ScrollToTop`, offline-disabled payments/phone reveal/disputes/start-shift/voice controls (`"Needs a connection"`), and immediate `"Waiting to sync"` display on queued visits, calls, notes, and promises.
+
+### Offline & Safe Sync Flow
+
+```mermaid
+sequenceDiagram
+    participant Ag as Agent Device (390px PWA)
+    participant SW as Service Worker (app shell only)
+    participant IDB as IndexedDB (masked cache + outbox)
+    participant API as FastAPI Backend (/sync/batch)
+    participant DB as SQLite / PostgreSQL
+
+    Ag->>API: Load worklist & case detail (online)
+    API-->>Ag: Masked responses (no raw account / revealed phone)
+    Ag->>IDB: Sanitize & cache (own notes only)
+    SW-->>SW: Cache static JS/CSS/HTML/icons only (no API)
+
+    Note over Ag,SW: Network drops (Offline)
+    Ag->>SW: Reload /agent
+    SW-->>Ag: Serve cached /index.html + /assets/*
+    Ag->>IDB: Read worklist & case cache ("Showing saved data from [time]")
+    Ag->>IDB: Save VISIT / CALL / NOTE / PROMISE with UUID client_action_id + captured_at
+    IDB-->>Ag: Show "Waiting to sync" immediately (payments/reveal/disputes/shift disabled)
+
+    Note over Ag,API: Connection returns (online event / backoff retry / Sync now)
+    Ag->>API: POST /sync/batch (up to 50 items, Bearer JWT)
+    loop Per item (independent validation)
+        API->>DB: Lookup client_action_id & verify case ownership
+        alt Already applied for same agent/case
+            API-->>API: DUPLICATE_IGNORED (no new row)
+        else Unassigned / stale promise / forbidden type
+            API-->>API: REJECTED + safe reason
+        else Valid
+            API->>DB: Reuse record_visit / record_call / create_borrower_note / create_promise
+            API-->>API: APPLIED (server UTC truth, recorded_offline flag)
+        end
+    end
+    API->>DB: Append SYNC_BATCH_APPLIED audit (counts only, no PII)
+    API-->>Ag: Per-action results list (Cache-Control: no-store)
+    Ag->>IDB: Move APPLIED/DUPLICATE_IGNORED to sync_log, then remove from outbox
+    Ag->>IDB: Keep REJECTED with reason until agent clicks Dismiss
+    Ag->>API: Refresh cached worklist & case detail
+```
+
 ### Promise Lifecycle
 
 ```mermaid
@@ -146,13 +193,13 @@ stateDiagram-v2
 | 4 | `cases` | `id`, `account_id` (FK, UNIQUE), `status` (`CaseStatus`, INDEX), `channel` (`FIELD`, `DIGITAL`, nullable until Module 4 routing), `risk_score` (0-100 check), `is_default`, `assigned_agent_id` (FK, INDEX), `next_action`, `next_action_note`, `created_at`, `updated_at` |
 | 5 | `risk_scores` | `id`, `case_id` (FK), `score` (0-100 check), `reasons` (JSON list), `model_version`, `created_at` (append-only history) |
 | 6 | `allocations` | `id`, `case_id` (FK), `agent_id` (FK), `allocated_by` (FK), `reason`, `created_at` |
-| 7 | `visits` | `id`, `case_id` (FK), `agent_id` (FK), `checkin_time`, `latitude`, `longitude`, `outcome`, `notes` |
-| 8 | `contact_attempts` | `id`, `case_id` (FK), `channel` (`SMS`, `WHATSAPP`, `EMAIL`, `CALL`, `VISIT`), `status` (`SENT`, `BLOCKED_QUIET_HOURS`, `BLOCKED_FREQUENCY_CAP`, `SKIPPED`, `FAILED`), `message`, `language` (nullable), `sent_at` |
+| 7 | `visits` | `id`, `case_id` (FK), `agent_id` (FK), `checkin_time`, `latitude`, `longitude`, `outcome`, `notes`, `client_action_id` (nullable UNIQUE), `captured_at` (UTC, nullable) |
+| 8 | `contact_attempts` | `id`, `case_id` (FK), `channel` (`SMS`, `WHATSAPP`, `EMAIL`, `CALL`, `VISIT`), `status` (`SENT`, `BLOCKED_QUIET_HOURS`, `BLOCKED_FREQUENCY_CAP`, `SKIPPED`, `FAILED`), `message`, `language` (nullable), `sent_at`, `client_action_id` (nullable UNIQUE), `captured_at` (UTC, nullable) |
 | 9 | `payments` | `id`, `case_id` (FK), `payment_link_id` (FK, nullable), `amount` (> 0 check), `mode` (`LINK`, `ON_SPOT`), `idempotency_key` (UNIQUE), `gateway_reference`, `status` (`INITIATED`, `CONFIRMED`, `FAILED`), `confirmed_at` |
 | 10 | `payment_links` | `id`, `case_id` (FK), `token` (UNIQUE), `expires_at`, `used_at` |
-| 11 | `promises` | `id`, `case_id` (FK), `promised_date`, `promised_amount` (> 0 check), `note`, `status` (`OPEN`, `KEPT`, `BROKEN`, `CANCELLED`), `cancel_reason`, `escalated_to` (FK), `created_by` (FK), `created_at`, `resolved_at` |
+| 11 | `promises` | `id`, `case_id` (FK), `promised_date`, `promised_amount` (> 0 check), `note`, `status` (`OPEN`, `KEPT`, `BROKEN`, `CANCELLED`), `cancel_reason`, `escalated_to` (FK), `created_by` (FK), `created_at`, `resolved_at`, `client_action_id` (nullable UNIQUE), `captured_at` (UTC, nullable) |
 | 12 | `disputes` | `id`, `case_id` (FK), `reason_code`, `reason`, `status` (`OPEN`, `IN_REVIEW`, `RESOLVED`, `REJECTED`), `owner_id` (FK), `created_by` (FK), `resolution_outcome`, `resolution_note`, `resolved_by` (FK), `created_at`, `resolved_at` |
-| 13 | `borrower_notes` | `id`, `case_id` (FK), `agent_id` (FK), `text` (encrypted `enc:v1:`), `language`, `source` (`TYPED`, `VOICE`), `reason_code`, `stated_promise_date` (informational only), `sentiment` (`POSITIVE`, `NEUTRAL`, `NEGATIVE`), `sentiment_score`, `sentiment_matches` (JSON), `sentiment_original`, `sentiment_original_score`, `sentiment_override_reason`, `sentiment_overridden_by`, `sentiment_overridden_at`, `created_at` |
+| 13 | `borrower_notes` | `id`, `case_id` (FK), `agent_id` (FK), `text` (encrypted `enc:v1:`), `language`, `source` (`TYPED`, `VOICE`), `reason_code`, `stated_promise_date` (informational only), `sentiment` (`POSITIVE`, `NEUTRAL`, `NEGATIVE`), `sentiment_score`, `sentiment_matches` (JSON), `sentiment_original`, `sentiment_original_score`, `sentiment_override_reason`, `sentiment_overridden_by`, `sentiment_overridden_at`, `created_at`, `client_action_id` (nullable UNIQUE), `captured_at` (UTC, nullable) |
 | 14 | `audit_logs` | `id`, `actor_id` (FK), `actor_role`, `action`, `entity_type`, `entity_id`, `details` (JSON), `created_at`, `prev_hash`, `hash` (UNIQUE) |
 | 15 | `config_settings` | `id`, `key` (UNIQUE), `value` (defaults: `quiet_hours_start=20:00`, `quiet_hours_end=08:00`, `timezone=Asia/Kolkata`, `max_contacts_per_week=3`, `nudge_channels_order=WHATSAPP,SMS,EMAIL`, `payment_link_ttl_hours=72`, `default_missed_emis=3`, `field_score_threshold=50`, `max_cases_per_agent=25`, `dpd_buckets=1-30,31-60,61-90,90+`, `promise_max_days=14`, `promise_grace_hours=24`, `promise_check_minutes=15`) |
 | 16 | `revoked_tokens` | `id`, `jti` (UNIQUE), `expires_at` (UTC), `revoked_at` (UTC) (added in Module 2 for logout revocation) |

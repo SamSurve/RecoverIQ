@@ -269,3 +269,23 @@ There is **no** `POST`, `PUT`, `PATCH`, or `DELETE` endpoint for `/audit`.
 - `NOTE_CAPTURED` (`note_id`, `case_id`, `agent_id`, `language`, `source`, `sentiment`)
 - `NOTE_SENTIMENT_OVERRIDDEN` (`note_id`, `case_id`, `original_sentiment`, `previous_sentiment`, `new_sentiment`, scrubbed `reason`)
 - `NUDGE_SENT` (now also records resolved `language`)
+
+---
+
+## Module 5B: Offline Sync & Idempotency (`AGENT` Only)
+
+> **Safety Invariant:** Offline sync supports `VISIT`, `CALL`, `NOTE`, and `PROMISE` only. Payments, phone reveals, disputes, and shift location updates are never accepted offline. No offline action may mark a case `PAID` or `CLOSED`. Server UTC time remains the audit truth; `recorded_offline: true` is flagged when `server_time - captured_at > 120s` (future device timestamps never override server UTC and return `false`).
+
+| Method | Path | Auth / Roles | Description |
+|--------|------|--------------|-------------|
+| `POST` | `/sync/batch` | `AGENT` only (non-agents -> `403`, missing/expired/revoked JWT -> `401`) | Body `{"actions": [{client_action_id, type: VISIT\|CALL\|NOTE\|PROMISE, case_id, payload, captured_at?}]}` (max `50` items -> `422`, max `256 KB` body -> `413`, invalid JSON / `NaN` / `Infinity` -> `400`). Each action is validated independently so one bad item never fails the batch. Reuses `record_visit`, `record_call`, `create_borrower_note`, and `create_promise`. Returns `Cache-Control: no-store` and `{total, applied, duplicate_ignored, rejected, results: [{client_action_id, type, case_id, status: APPLIED\|DUPLICATE_IGNORED\|REJECTED, entity_id, server_time, captured_at, recorded_offline, case_status, reason}]}`. |
+
+### Idempotency on Existing Online Endpoints (Module 5B)
+- `POST /cases/{id}/visits`, `POST /cases/{id}/calls`, `POST /cases/{id}/notes`, and `POST /cases/{id}/promises` now accept optional `client_action_id` (UUID, canonicalized lowercase) and `captured_at` (ISO-8601 UTC timestamp).
+- Replaying the same `client_action_id` for the same agent/case returns the existing record with `duplicate: true` (`200 OK`, including `POST /cases/{id}/notes` which returns `201` on create and `200` on replay). Reusing another agent's/case's `client_action_id` returns `409` (or `REJECTED` in `/sync/batch`) with no data leak.
+- Responses include `client_action_id`, `captured_at`, `recorded_offline`, and `duplicate`.
+- `GET /cases/{id}/timeline` now sorts same-tick events deterministically using `TIMELINE_EVENT_PRIORITY` (`SCORE < ALLOCATION < VISIT < CALL < PROMISE < DISPUTE`) then row `id`, and includes `captured_at` and `recorded_offline` in `meta` for `VISIT`, `CALL`, and `PROMISE` entries.
+
+### Audit Events Logged (Module 5B, Hash-Chained, Counts Only)
+- `SYNC_BATCH_APPLIED` (`total`, `applied`, `duplicate_ignored`, `rejected`, `applied_by_type` — zero PII, zero note text, zero GPS coordinates)
+- Normal per-action rows (`VISIT_CHECKIN`, `CALL_LOGGED`, `NOTE_CAPTURED`, `PROMISE_CREATED`) now also record boolean `recorded_offline`.
