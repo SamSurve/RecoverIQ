@@ -31,7 +31,7 @@ async def sync_batch(
         try:
             if int(content_length) > MAX_SYNC_BODY_BYTES:
                 raise HTTPException(
-                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    status_code=status.HTTP_413_CONTENT_TOO_LARGE,
                     detail="Sync batch payload exceeds the 256 KB limit.",
                 )
         except ValueError:
@@ -43,7 +43,7 @@ async def sync_batch(
     raw_body = await request.body()
     if len(raw_body) > MAX_SYNC_BODY_BYTES:
         raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail="Sync batch payload exceeds the 256 KB limit.",
         )
 
@@ -60,7 +60,7 @@ async def sync_batch(
 
     if not isinstance(parsed, dict):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Request body must be a JSON object with an 'actions' list.",
         )
 
@@ -68,7 +68,7 @@ async def sync_batch(
         envelope = SyncBatchRequest.model_validate(parsed)
     except ValidationError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=[
                 {"loc": err.get("loc"), "msg": err.get("msg"), "type": err.get("type")}
                 for err in exc.errors()
