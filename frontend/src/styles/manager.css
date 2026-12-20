@@ -345,6 +345,11 @@
   color: var(--color-muted);
 }
 
+.mgr-panel__body {
+  padding: var(--space-md) var(--space-lg);
+  border-bottom: var(--border-thin) solid var(--color-rule);
+}
+
 /* Summary strip (hairline divided, no icon tiles, no box soup) */
 .mgr-stat-strip {
   display: grid;

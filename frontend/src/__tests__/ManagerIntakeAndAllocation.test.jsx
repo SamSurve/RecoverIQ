@@ -61,6 +61,12 @@ describe('IntakePage, AllocationPage, and ReassignDialog', () => {
     );
 
     const fileInput = container.querySelector('#intake-csv-input');
+    const sampleLink = screen.getByRole('link', { name: 'Download sample CSV' });
+    expect(sampleLink).toHaveAttribute('download', 'recoveriq-sample-template.csv');
+    expect(sampleLink.getAttribute('href')).toContain('data:text/csv;charset=utf-8,');
+    expect(screen.getByText(/recoveriq-sample-template\.csv/i)).toBeInTheDocument();
+    expect(screen.getByText(/Unique loan account ID/i)).toBeInTheDocument();
+
     const badFile = new File(['hello'], 'notes.txt', { type: 'text/plain' });
     fireEvent.change(fileInput, { target: { files: [badFile] } });
     expect(await screen.findByText(/Only \.csv files are accepted/i)).toBeInTheDocument();

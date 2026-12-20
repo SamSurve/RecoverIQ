@@ -13,29 +13,33 @@ import { maskAccount } from '../../utils/masking';
 
 const MAX_CSV_BYTES = 5 * 1024 * 1024;
 
-const CSV_COLUMNS = [
-  { name: 'account_number', note: 'Unique loan account ID (duplicates update and re-score).' },
-  { name: 'full_name', note: 'Borrower full name (masked in manager views).' },
-  { name: 'phone', note: '10-digit Indian phone number (optional +91 prefix).' },
-  { name: 'email', note: 'Optional email address.' },
-  { name: 'address', note: 'Optional street address (never shown in manager UI).' },
-  { name: 'city', note: 'City name.' },
-  { name: 'state', note: 'State name.' },
-  { name: 'pin_code', note: '6-digit postal code used for agent matching.' },
-  { name: 'preferred_language', note: 'Language code: en, hi, or mr.' },
-  { name: 'loan_amount', note: 'Total loan principal (non-negative number).' },
-  { name: 'emi_amount', note: 'Monthly installment amount.' },
-  { name: 'overdue_amount', note: 'Current overdue balance in INR.' },
-  { name: 'missed_emis', note: 'Whole number of missed EMIs.' },
-  { name: 'dpd', note: 'Days past due (whole number).' },
-  { name: 'last_payment_date', note: 'YYYY-MM-DD or blank.' },
-  { name: 'broken_promises', note: 'Prior broken promise count (never lowered on re-intake).' },
+const CSV_COLUMN_NAMES = [
+  'account_number',
+  'full_name',
+  'phone',
+  'email',
+  'address',
+  'city',
+  'state',
+  'pin_code',
+  'preferred_language',
+  'loan_amount',
+  'emi_amount',
+  'overdue_amount',
+  'missed_emis',
+  'dpd',
+  'last_payment_date',
+  'broken_promises',
 ];
 
+const SAMPLE_CSV_FILENAME = 'recoveriq-sample-template.csv';
+
 const SAMPLE_CSV_TEMPLATE = [
-  CSV_COLUMNS.map((c) => c.name).join(','),
-  'DEMO-SAMPLE-0001,Asha Kulkarni,9800001122,asha@demo.invalid,10 Sample Road,Pune,Maharashtra,411030,mr,200000,10000,30000,3,65,2026-10-01,0',
+  CSV_COLUMN_NAMES.join(','),
+  'DEMO-SAMPLE-0001,Asha Kulkarni,9000001122,asha@demo.invalid,10 Demo Street,Pune,Maharashtra,411030,mr,200000,10000,30000,3,65,2026-10-01,0',
 ].join('\n');
+
+const SAMPLE_CSV_DATA_URL = `data:text/csv;charset=utf-8,${encodeURIComponent(SAMPLE_CSV_TEMPLATE)}`;
 
 function csvEscape(value) {
   const str = String(value ?? '');
@@ -139,10 +143,6 @@ export function IntakePage() {
     downloadBlob(lines.join('\n'), 'skipped-intake-rows.csv');
   };
 
-  const handleDownloadSample = () => {
-    downloadBlob(SAMPLE_CSV_TEMPLATE, 'recoveriq-sample-template.csv');
-  };
-
   return (
     <>
       <header className="mgr-page-head">
@@ -153,14 +153,14 @@ export function IntakePage() {
           </p>
         </div>
         <div className="mgr-page-actions">
-          <button
-            type="button"
+          <a
+            href={SAMPLE_CSV_DATA_URL}
+            download={SAMPLE_CSV_FILENAME}
             className="btn btn--secondary"
-            onClick={handleDownloadSample}
           >
             <DownloadIcon size={16} />
             <span>{t('intake.sampleCsv')}</span>
-          </button>
+          </a>
         </div>
       </header>
 
@@ -333,6 +333,11 @@ export function IntakePage() {
           <h2 id="sample-columns-heading" className="mgr-panel__title">{t('intake.sampleFormatHeading')}</h2>
           <span className="mgr-panel__meta">{t('intake.sampleFormatMeta')}</span>
         </div>
+        <div className="mgr-panel__body">
+          <div className="notice" role="note">
+            <span>{t('intake.sampleFileNote', { filename: SAMPLE_CSV_FILENAME })}</span>
+          </div>
+        </div>
         <div className="table-scroll">
           <table className="data-table">
             <thead>
@@ -342,10 +347,10 @@ export function IntakePage() {
               </tr>
             </thead>
             <tbody>
-              {CSV_COLUMNS.map((col) => (
-                <tr key={col.name}>
-                  <td className="data-table__primary num">{col.name}</td>
-                  <td>{col.note}</td>
+              {CSV_COLUMN_NAMES.map((name) => (
+                <tr key={name}>
+                  <td className="data-table__primary num">{name}</td>
+                  <td>{t(`intake.columns.${name}`)}</td>
                 </tr>
               ))}
             </tbody>

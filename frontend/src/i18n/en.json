@@ -840,7 +840,7 @@
   "intake": {
     "title": "Case intake",
     "subtitle": "Upload overdue accounts from CSV. Duplicate account numbers are blocked from creating second cases.",
-    "sampleCsv": "Sample CSV",
+    "sampleCsv": "Download sample CSV",
     "formAria": "CSV upload form",
     "dropTitle": "Drop a CSV file here",
     "selectedMeta": "{kb} KB selected",
@@ -869,7 +869,26 @@
     "sampleFormatHeading": "Sample file format",
     "sampleFormatMeta": "16 required columns (UTF-8 CSV header row)",
     "colName": "Column name",
-    "colDesc": "Description"
+    "colDesc": "Description",
+    "sampleFileNote": "Download file: {filename} (matches the 16 required columns in backend/seed/sample_cases.csv; 1 fictional row).",
+    "columns": {
+      "account_number": "Unique loan account ID (duplicates update and re-score).",
+      "full_name": "Borrower full name (masked in manager views).",
+      "phone": "10-digit Indian phone number (optional +91 prefix).",
+      "email": "Optional email address.",
+      "address": "Optional street address (never shown in manager UI).",
+      "city": "City name.",
+      "state": "State name.",
+      "pin_code": "6-digit postal code used for agent matching.",
+      "preferred_language": "Language code: en, hi, or mr.",
+      "loan_amount": "Total loan principal (non-negative number).",
+      "emi_amount": "Monthly installment amount.",
+      "overdue_amount": "Current overdue balance in INR.",
+      "missed_emis": "Whole number of missed EMIs.",
+      "dpd": "Days past due (whole number).",
+      "last_payment_date": "YYYY-MM-DD or blank.",
+      "broken_promises": "Prior broken promise count (never lowered on re-intake)."
+    }
   },
   "allocation": {
     "title": "Allocation",
