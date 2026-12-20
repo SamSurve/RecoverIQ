@@ -177,3 +177,29 @@ Use this walkthrough to run the entire manager workflow in the browser at `http:
    - Open **Live map** (`/map`): watch `Agent One Demo` appear with a green **Live** marker (and `Agent Three Demo` as **Stale** if `demo_activity.py` ran). Click an agent in the side list to focus the map, toggle **Agents**/**Cases** layers, and open **Agent trail** to view the chronological timeline + map polyline (audited as `LOCATION_VIEWED` without coordinates).
    - Open **Agents** (`/agents`): review the real leaderboard (`"Ranked by confirmed collections. Idle agents show zero."`) and sort by different columns.
 4. **Cleanup:** Tap **End shift** in Window 1 to immediately stop location sharing.
+
+---
+
+## Security & Privacy Demo (Module 9A)
+
+1. **Login as `agent1` and reveal a phone number:**
+   - Open `http://localhost:5173/login` (mobile `390px` view) and sign in as `agent1`.
+   - Open Ramesh Patil (`CASE-0001`). Confirm phone (`98XXXXX210`), email (`r*****@demo.invalid`), area (`Pune, 411030`), and account (`XXXX-0001`) are all masked.
+   - Tap **Show phone number**, confirm the notice `"This is logged."`, pick **Call borrower**, and tap **Confirm reveal**.
+   - Show the `tel:` link and 30-second auto-hide countdown (DevTools confirms `Cache-Control: no-store` and nothing written to `localStorage`/`sessionStorage`/URL). Wait 30 seconds (or observe it count down) to confirm it hides back to `98XXXXX210`.
+2. **Inspect the Audit page and reveal count:**
+   - Sign in as `l2manager` (laptop `1280px` view), open **Cases** -> Ramesh (`CASE-0001`), and confirm **Contact reveals** shows `"Contact revealed 1 time"` (never the full phone).
+   - Open **Audit** (`/audit`): confirm the read-only note (`"Audit rows are append-only and hash-chained. This screen is read-only."`), filter by `CONTACT_REVEALED`, and show `details` contains `agent_id`, `case_id`, and `reason` only — never the phone number. *(Note: `GET /audit` is scoped to the L2 manager's team; **Verify chain** and **Export CSV** require `l1manager` or `exec` per RBAC.)*
+   - Sign in as `l1manager` (or `exec`), open **Audit** (`/audit`), and click **Verify chain** -> green banner with icon + text confirming row count and check time.
+3. **Prove the audit trail cannot be edited (tamper demo):**
+   - From the project root (non-production only), run:
+     ```powershell
+     python scripts/tamper_demo.py
+     ```
+   - Point out that it copies the DB to a temporary directory, modifies row `id=1` in the **copy only**, detects the broken hash chain (`TAMPER DETECTED: hash chain verification failed at row id=1!`), and deletes the temporary copy.
+   - Click **Verify chain** in the UI again -> still green (real database untouched).
+4. **Borrower opt-out & skipped nudge:**
+   - Send a mock nudge to Sneha (`CASE-0002`) from **Allocation** (or `POST /cases/{sneha_id}/nudges` with `at: "2026-12-19T10:00:00+05:30"`).
+   - Open the returned `/pay/{token}` link in a browser and click **Stop reminder messages**.
+   - Show the confirmation: `"You will not receive more reminder messages. Your loan balance is unchanged and you can still pay with this link."` (and confirm **Pay now** stays active).
+   - Send another nudge to Sneha (`POST /cases/{sneha_id}/nudges`) -> confirm response is `SKIPPED` with `DO_NOT_CONTACT`, visible in Sneha's **Contact history** inside the case drawer (with `Opted out (BORROWER_LINK)` and manager set/clear control).

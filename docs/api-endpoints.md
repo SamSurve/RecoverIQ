@@ -214,3 +214,31 @@ Cases never call external geocoding APIs or expose street-level coordinates. To 
 ### Audit Events Logged (Module 8B, Hash-Chained, No Coordinates)
 - `SHIFT_STARTED`, `SHIFT_ENDED`, `LOCATION_VIEWED`, `LOCATIONS_PRUNED`
 - `CONFIG_CHANGED` (now also covers `cost_per_visit`, `cost_per_nudge`, `cost_per_call`)
+
+---
+
+## Module 9A: Masking Policy, Audited Reveal, Encryption at Rest, Audit Screen & Borrower Opt-Out
+
+> **API Masking Invariant:** Every borrower-returning endpoint routes through `apply_masking(role, data)` (`backend/app/utils/masking.py`). All internal roles (`AGENT`, `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE`) receive masked `phone` (`98XXXXX210`), `email` (`a*****@domain`), `address` (city and pin code only), and `masked_account` (`XXXX-1234`). The raw `account_number` key is removed from **all** API responses (including `GET /cases`, `GET /cases/{id}`, `POST /cases/intake` skipped rows, `GET /disputes`, `GET /promises`, and `GET /escalations`).
+
+| Method | Path | Auth / Roles | Description |
+|--------|------|--------------|-------------|
+| `POST` | `/cases/{id}/reveal-contact` | `AGENT` only (own assigned open case) | Body `{reason: CALL_BORROWER\|VERIFY_IDENTITY}`. Returns `{case_id, phone, reason, expires_in_seconds: 30}` once with `Cache-Control: no-store`. Never returns email or address. Rate-limited to 20 reveals per hour per agent (`429`). Refuses `PAID`/`CLOSED` (`409`) and other agents' cases (`403`). Audits `CONTACT_REVEALED` with IDs and reason code only (never the number). |
+| `POST` | `/cases/{id}/contact-preference` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` (`AGENT` -> `403`) | Body `{do_not_contact: bool, reason: string (3-255 chars)}`. Sets or clears `borrowers.do_not_contact` (`source=MANAGER`). Audits `CONTACT_PREFERENCE_CHANGED` with phone/email redacted from `reason`. |
+| `POST` | `/pay/{token}/opt-out` | Public (valid, unused, unexpired token on open case) | Sets `borrowers.do_not_contact=true` (`source=BORROWER_LINK`), leaves payment link payable, audits `BORROWER_OPTED_OUT` with IDs only, and returns confirmation message. Invalid/used/expired tokens return generic `404` (`"Link not valid."`). |
+| `GET` | `/audit` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` (`AGENT` -> `403`) | Read-only, newest-first, paginated audit log scoped to actors in caller's visible team (`EXECUTIVE` sees all). Filters: `action`, `actor`, `actor_id`, `entity_type`, `entity_id`, `date_from`, `date_to`, `page`, `page_size`. |
+| `GET` | `/audit/verify` | `L1_MANAGER`, `EXECUTIVE` only (`L2_MANAGER`/`AGENT` -> `403`) | Recomputes SHA-256 hash chain across `audit_logs` and returns `{ok, total_rows_checked, first_broken_row_id, checked_at}`. |
+| `GET` | `/audit/export.csv` | `L1_MANAGER`, `EXECUTIVE` only (`L2_MANAGER`/`AGENT` -> `403`) | Same filters as `GET /audit`. Downloads CSV with formula-injection escaping and no personal data. |
+
+There is **no** `POST`, `PUT`, `PATCH`, or `DELETE` endpoint for `/audit`.
+
+### Updated Existing Responses (Module 9A)
+- `GET /cases/{id}`: adds `contact_reveal_count` and `borrower.do_not_contact`, `borrower.do_not_contact_at`, `borrower.do_not_contact_source`. Replaces `account.account_number` with `account.masked_account`.
+- `GET /pay/{token}`: adds `do_not_contact` boolean (still minimal: first name only, zero sensitive PII).
+- `POST /cases/{id}/nudges` & `POST /nudges/run`: skip opted-out borrowers with stored `ContactStatus.SKIPPED` (`DO_NOT_CONTACT`) and audit `NUDGE_BLOCKED`.
+
+### Audit Events Logged (Module 9A, Hash-Chained, No PII)
+- `CONTACT_REVEALED` (`agent_id`, `case_id`, `reason`)
+- `BORROWER_OPTED_OUT` (`borrower_id`, `case_id`, `payment_link_id`, `source`)
+- `CONTACT_PREFERENCE_CHANGED` (`borrower_id`, `case_id`, `previous_do_not_contact`, `previous_source`, `do_not_contact`, `source`, scrubbed `reason`)
+- `NUDGE_BLOCKED` (`reason_code: "DO_NOT_CONTACT"`)

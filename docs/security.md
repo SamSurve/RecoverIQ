@@ -1,0 +1,84 @@
+# RecoverIQ Security & Privacy
+
+> **Scope note:** This document describes controls that are implemented in Module 9A. Module 9B items (learning loop, score override, retention anonymization, global rate limiting) are not yet built.
+
+## 1. Role-Based API Masking
+A single central policy function `apply_masking(role, data)` in `backend/app/utils/masking.py` runs across every borrower-returning router:
+- **Phone:** `98XXXXX210` (first 2 and last 3 digits only; idempotent if already masked)
+- **Email:** `a*****@domain` (first character + domain only)
+- **Address:** `City, PIN` only (street address never returned)
+- **Account number:** raw `account_number` is removed from ALL API responses (replaced by `masked_account` as `XXXX-1234` and `case_reference` as `CASE-0001`). Intake CSV still accepts `account_number` as input and uses it internally for uniqueness and deduplication.
+- **Same mask for internal roles:** `AGENT`, `L2_MANAGER`, `L1_MANAGER`, and `EXECUTIVE` receive the same masked values, never more.
+- **Public payment link (`/pay/:token`):** first name, amount due/paid, status, expiry, `do_not_contact` flag, and mock demo label only.
+
+The sole exception is the audited phone reveal endpoint (`POST /cases/{id}/reveal-contact`): `AGENT` only, own assigned open case only, required reason (`CALL_BORROWER` or `VERIFY_IDENTITY`), 20 reveals per hour per agent (`429` afterwards), `Cache-Control: no-store`, phone number only (never email or address), and audited as `CONTACT_REVEALED` with IDs and reason code only (never the number). On the frontend, the number displays for 30 seconds with a `tel:` link in React memory only (never `localStorage`, `sessionStorage`, `IndexedDB`, or the URL).
+
+## 2. Encryption at Rest (`Fernet` / `MultiFernet`)
+Implemented in `backend/app/core/encryption.py` using the `cryptography` library and a SQLAlchemy `TypeDecorator` (`EncryptedString`), storing values with the `enc:v1:` prefix.
+
+### What is encrypted
+- `borrowers.phone`
+- `borrowers.email`
+- `borrowers.address`
+
+### What is NOT encrypted (plain text, honest disclosure)
+- `borrowers.full_name` (needed for case search and UI display)
+- `borrowers.city`, `borrowers.state`, `borrowers.pin_code` (needed for routing, allocation, and map lookups)
+- `borrowers.preferred_language`
+- `loan_accounts.account_number` (needed for unique constraint and last-4 search; stripped from all API responses)
+- Financial figures, dates, statuses, case/visit notes, and `agent_locations` coordinates
+
+### Blind index for deduplication
+Because Fernet uses a random IV per encryption, ciphertext cannot be matched in SQL `WHERE` clauses. `borrowers.phone_hash` stores `HMAC-SHA256(BLIND_INDEX_KEY, normalized_phone)` (indexed). Intake upserts match on `phone_hash` plus case-insensitive `full_name`.
+
+### Where keys live
+- Local development: gitignored root `.env` (`FIELD_ENCRYPTION_KEY`, `BLIND_INDEX_KEY`).
+- Template only: `.env.example` documents variable names and generation commands, never real keys.
+- Startup guards (`backend/app/core/config.py`):
+  - Example placeholder values are rejected in every environment.
+  - `ENVIRONMENT=production` refuses to start without valid `FIELD_ENCRYPTION_KEY` (valid Fernet key) and `BLIND_INDEX_KEY` (16+ chars), plus `GATEWAY_WEBHOOK_SECRET`.
+  - Wrong or corrupted keys raise `EncryptionError` cleanly instead of silently returning garbage.
+
+### Generating keys
+```powershell
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+### Rotating `FIELD_ENCRYPTION_KEY` (`MultiFernet`)
+1. Generate a new Fernet key (`<new_key>`).
+2. Set `FIELD_ENCRYPTION_KEY=<new_key>,<old_key>` in `.env` (comma-separated, **new key first**).
+3. Restart/stop writers and run the idempotent rotation migration:
+   ```powershell
+   python backend/migrate_encrypt_pii.py --dry-run --rotate
+   python backend/migrate_encrypt_pii.py --rotate
+   ```
+4. Once `rotated` confirms all rows were re-encrypted with `<new_key>`, remove `<old_key>` from `FIELD_ENCRYPTION_KEY` and restart the app.
+
+### Initial migration (existing plaintext DB)
+Always back up the database first (for example `backend/recoveriq.pre-9a.db`, gitignored) and stop dev servers while migrating:
+```powershell
+python backend/migrate_encrypt_pii.py --dry-run
+python backend/migrate_encrypt_pii.py
+python backend/migrate_encrypt_pii.py  # safe to run twice; reports already_encrypted
+```
+
+### What encryption at rest does NOT protect against
+- **A running server with the keys:** If an attacker compromises the live application process or `.env`/secret store, they can read plaintext through the app or decrypt ciphertext directly.
+- **Plaintext columns listed above** (`full_name`, `city`, `state`, `pin_code`, `account_number`, notes).
+- **Backup files taken before migration** (such as `backend/recoveriq.pre-9a.db`), which must be protected or securely deleted once verified.
+- **Application-level abuse** by an authorized account (mitigated separately by RBAC, team scoping, masking, reveal rate limit, and audit logging).
+
+## 3. Append-Only Hash-Chained Audit Trail
+- All audit entries are written solely through `log_action()` in `backend/app/services/audit.py`.
+- Each row stores `prev_hash` and `hash` (`SHA-256` over canonical JSON including `prev_hash`).
+- Sensitive keys (`password`, `secret`, `token`, `jwt`, etc.) are recursively redacted; freeform `contact-preference` reasons scrub phone numbers and email addresses before persisting.
+- `GET /audit` (`L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE`) is read-only and team-scoped (`EXECUTIVE` sees all). `GET /audit/verify` and `GET /audit/export.csv` require `L1_MANAGER` or `EXECUTIVE`. No `POST`/`PUT`/`PATCH`/`DELETE` endpoint exists on `/audit`.
+- `scripts/tamper_demo.py` demonstrates tamper detection on a **temporary copy** of the SQLite DB, refuses to run in production, and deletes the copy afterwards.
+
+## 4. Borrower Opt-Out (`do_not_contact`)
+- Borrowers can click **Stop reminder messages** on `/pay/:token` (`POST /pay/{token}/opt-out`). Only valid, unused, unexpired tokens on open cases succeed; invalid tokens return the same generic `404` as `GET /pay/{token}`.
+- Opt-out sets `borrowers.do_not_contact = true`, `do_not_contact_at`, and `do_not_contact_source = 'BORROWER_LINK'`, and audits `BORROWER_OPTED_OUT` with IDs only.
+- Digital nudges and reminders skip opted-out borrowers and store a `SKIPPED` `ContactAttempt` with reason `DO_NOT_CONTACT`.
+- Opt-out stops digital reminder messages only: the debt balance is unchanged, the payment link remains payable, and field visits remain possible (agents see `"Borrower asked to stop reminder messages"` on the case detail screen).
+- Managers (`L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE`) can set or clear the flag with a required reason via `POST /cases/{id}/contact-preference` (audited as `CONTACT_PREFERENCE_CHANGED`). Agents cannot clear it (`403`).
