@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.database import get_db, utc_now
 from app.core.security import get_current_user, get_visible_user_ids, require_roles
 from app.models.cases import Allocation, Case, RiskScore
-from app.models.engagement import ContactAttempt, Dispute, Promise, Visit
+from app.models.engagement import BorrowerNote, ContactAttempt, Dispute, Promise, Visit
 from app.models.enums import CaseChannel, CaseStatus, UserRole
 from app.models.governance import AuditLog
 from app.models.users import Borrower, LoanAccount, User
@@ -117,6 +117,12 @@ def _get_last_activity_map(db: Session, case_ids: list[int]) -> dict[int, dateti
         db.query(Dispute.case_id, func.max(Dispute.resolved_at))
         .filter(Dispute.case_id.in_(case_ids))
         .group_by(Dispute.case_id)
+        .all()
+    )
+    _record(
+        db.query(BorrowerNote.case_id, func.max(BorrowerNote.created_at))
+        .filter(BorrowerNote.case_id.in_(case_ids))
+        .group_by(BorrowerNote.case_id)
         .all()
     )
     return latest

@@ -22,6 +22,7 @@ from app.routers import (
     dashboard,
     disputes,
     location,
+    notes,
     nudges,
     payments,
     promises,
@@ -128,3 +129,4 @@ app.include_router(payments.router)
 app.include_router(promises.router)
 app.include_router(disputes.router)
 app.include_router(audit.router)
+app.include_router(notes.router)
