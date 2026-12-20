@@ -1,38 +1,40 @@
 import { Link } from 'react-router-dom';
 import { useOffline } from '../context/OfflineContext';
+import { useT } from '../i18n';
 import { AlertIcon, CheckCircleIcon, ClockIcon, RefreshIcon, WifiOffIcon } from './Icons';
 
 export function SyncStatusChip() {
   const { isOnline, isSyncing, pendingCount, rejectedCount } = useOffline();
+  const { t } = useT();
 
   let toneClass = 'sync-chip--online';
   let Icon = CheckCircleIcon;
-  let label = 'Online';
-  let ariaLabel = 'Connection status: Online. Open sync screen.';
+  let label = t('offline.online');
+  let ariaLabel = t('offline.ariaOnline');
 
   if (isSyncing) {
     toneClass = 'sync-chip--syncing';
     Icon = RefreshIcon;
-    label = pendingCount > 0 ? `Syncing (${pendingCount})` : 'Syncing…';
-    ariaLabel = `Syncing ${pendingCount} waiting actions. Open sync screen.`;
+    label = pendingCount > 0 ? t('offline.syncingCount', { count: pendingCount }) : t('offline.syncing');
+    ariaLabel = t('offline.ariaSyncing', { count: pendingCount });
   } else if (!isOnline) {
     toneClass = 'sync-chip--offline';
     Icon = WifiOffIcon;
-    label = pendingCount > 0 ? `Offline · ${pendingCount}` : 'Offline';
+    label = pendingCount > 0 ? t('offline.offlineCount', { count: pendingCount }) : t('offline.offline');
     ariaLabel =
       pendingCount > 0
-        ? `Offline with ${pendingCount} waiting actions. Open sync screen.`
-        : 'Offline. Open sync screen.';
+        ? t('offline.ariaOfflineCount', { count: pendingCount })
+        : t('offline.ariaOffline');
   } else if (rejectedCount > 0) {
     toneClass = 'sync-chip--error';
     Icon = AlertIcon;
-    label = `${rejectedCount} rejected`;
-    ariaLabel = `${rejectedCount} actions rejected. Open sync screen to review.`;
+    label = t('offline.rejectedCount', { count: rejectedCount });
+    ariaLabel = t('offline.ariaRejected', { count: rejectedCount });
   } else if (pendingCount > 0) {
     toneClass = 'sync-chip--waiting';
     Icon = ClockIcon;
-    label = `${pendingCount} waiting`;
-    ariaLabel = `${pendingCount} actions waiting to sync. Open sync screen.`;
+    label = t('offline.waitingCount', { count: pendingCount });
+    ariaLabel = t('offline.ariaWaiting', { count: pendingCount });
   }
 
   return (

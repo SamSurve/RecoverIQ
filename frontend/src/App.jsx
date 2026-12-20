@@ -5,6 +5,7 @@ import { RouteGuard } from './components/RouteGuard';
 import { ScrollToTop } from './components/ScrollToTop';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { OfflineProvider } from './context/OfflineContext';
+import { LanguageProvider, useT } from './i18n';
 import { AgentHomePage } from './pages/AgentHomePage';
 import { AgentProgressPage } from './pages/AgentProgressPage';
 import { CaseDetailPage } from './pages/CaseDetailPage';
@@ -39,10 +40,11 @@ function ManagerPage({ children }) {
 
 function RootRedirect() {
   const { isAuthenticated, initializing, user } = useAuth();
+  const { t } = useT();
   if (initializing) {
     return (
       <main className="login-shell">
-        <p className="home-subtitle" role="status">Checking session…</p>
+        <p className="home-subtitle" role="status">{t('common.checkingSession')}</p>
       </main>
     );
   }
@@ -54,11 +56,12 @@ function RootRedirect() {
 
 export function App() {
   return (
-    <AuthProvider>
-      <OfflineProvider>
-      <BrowserRouter>
-        <ScrollToTop />
-        <Routes>
+    <LanguageProvider>
+      <AuthProvider>
+        <OfflineProvider>
+        <BrowserRouter>
+          <ScrollToTop />
+          <Routes>
           <Route path="/" element={<RootRedirect />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/pay/:token" element={<PayPage />} />
@@ -139,9 +142,10 @@ export function App() {
 
           <Route path="*" element={<RootRedirect />} />
         </Routes>
-      </BrowserRouter>
-      </OfflineProvider>
-    </AuthProvider>
+        </BrowserRouter>
+        </OfflineProvider>
+      </AuthProvider>
+    </LanguageProvider>
   );
 }
 

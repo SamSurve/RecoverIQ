@@ -1,28 +1,30 @@
+import { useT } from '../i18n';
 import { AlertIcon, CheckCircleIcon, DiamondIcon } from './Icons';
 
 const BAND_CONFIG = {
   HIGH: {
     className: 'risk-badge risk-badge--high',
-    label: 'High risk',
+    labelKey: 'status.riskBand.HIGH',
     Icon: AlertIcon,
   },
   MEDIUM: {
     className: 'risk-badge risk-badge--medium',
-    label: 'Medium risk',
+    labelKey: 'status.riskBand.MEDIUM',
     Icon: DiamondIcon,
   },
   LOW: {
     className: 'risk-badge risk-badge--low',
-    label: 'Low risk',
+    labelKey: 'status.riskBand.LOW',
     Icon: CheckCircleIcon,
   },
 };
 
 export function RiskBadge({ band, score }) {
+  const { t } = useT();
   const normalized = typeof band === 'string' ? band.toUpperCase() : '';
   const cfg = BAND_CONFIG[normalized] || {
     className: 'risk-badge',
-    label: 'Unscored',
+    labelKey: 'status.riskBand.UNSCORED',
     Icon: DiamondIcon,
   };
   const { Icon } = cfg;
@@ -31,7 +33,7 @@ export function RiskBadge({ band, score }) {
     <span className={cfg.className}>
       <Icon />
       <span>
-        {cfg.label}
+        {t(cfg.labelKey)}
         {typeof score === 'number' ? ` ${score}` : ''}
       </span>
     </span>

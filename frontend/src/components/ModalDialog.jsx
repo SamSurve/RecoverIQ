@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useT } from '../i18n';
 import { CloseIcon } from './Icons';
 
 export function ModalDialog({
@@ -10,6 +11,7 @@ export function ModalDialog({
   busy = false,
   size = 'md',
 }) {
+  const { t } = useT();
   const panelRef = useRef(null);
   const titleId = `modal-title-${String(title || 'dialog').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 
@@ -69,7 +71,7 @@ export function ModalDialog({
           <button
             type="button"
             className="icon-btn"
-            aria-label="Close dialog"
+            aria-label={t('modal.closeDialog')}
             onClick={onClose}
             disabled={busy}
           >

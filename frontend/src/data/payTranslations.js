@@ -1,136 +1,21 @@
 /**
- * Public payment page strings in English, Hindi, and Marathi.
+ * Public payment page language helpers.
+ * Shares the main i18n JSON catalogs (`src/i18n/en.json`, `hi.json`, `mr.json`)
+ * under the `pay.*` namespace.
  * NOTE: Hindi and Marathi translations are drafted for demo, must be reviewed
  * by a native speaker before use with real borrowers.
  */
+import { createTranslator, resolveLanguage, SUPPORTED_LANGUAGES } from '../i18n';
 
-export const PAY_LANGUAGE_OPTIONS = [
-  { value: 'en', label: 'English' },
-  { value: 'hi', label: 'हिन्दी' },
-  { value: 'mr', label: 'मराठी' },
-];
-
-export const PAY_STRINGS = {
-  en: {
-    languageLabel: 'Language',
-    demoLabel: 'Demo payment, no real money',
-    loading: 'Checking your payment link…',
-    invalidTitle: 'Link not valid',
-    invalidBody: 'This link may have expired or already been used.',
-    invalidHint: 'Contact support if you need a fresh payment link.',
-    hello: (name) => `Hello ${name}`,
-    amountDueSubtitle: 'Amount due on your account',
-    alreadyPaid: 'Already paid',
-    validUntil: 'Link valid until',
-    paymentAmountLabel: 'Payment amount (INR)',
-    amountHelper: (max) => `Pay up to ${max}. Partial payments keep this link active until paid.`,
-    amountInvalidPositive: 'Enter an amount greater than 0.',
-    amountInvalidMax: (max) => `Enter an amount up to ${max}.`,
-    payButton: 'Pay now (demo gateway)',
-    payButtonBusy: 'Starting demo payment…',
-    startError: 'Could not start the demo payment. Try again.',
-    stopReminders: 'Stop reminder messages',
-    stopRemindersBusy: 'Updating preference…',
-    optOutConfirmed:
-      'You will not receive more reminder messages. Your loan balance is unchanged and you can still pay with this link.',
-    optOutError: 'Unable to update reminder preference right now.',
-    processingTitle: 'Waiting for confirmation',
-    processingBody: (amt) =>
-      `Your payment of ${amt} is initiated and waiting for gateway confirmation. Your account is not marked paid yet.`,
-    gatewayRefLabel: 'Mock gateway reference',
-    confirmMock: 'Confirm (MOCK)',
-    failMock: 'Fail (MOCK)',
-    confirmedTitle: 'Payment confirmed',
-    confirmedFull: 'Your account is now marked Paid. Thank you.',
-    confirmedPartial: (due) => `Partial payment confirmed. Remaining balance: ${due}.`,
-    payRemaining: 'Pay remaining balance',
-    failedTitle: 'Payment failed',
-    failedBody: 'Payment was declined by the demo gateway. Your case status has not changed.',
-    tryAgain: 'Try again',
-    gatewayError: 'Could not reach the mock gateway.',
-    statusError: 'Could not confirm payment status right now. Refresh to check.',
-  },
-  hi: {
-    languageLabel: 'भाषा',
-    demoLabel: 'डेमो भुगतान, असली पैसा नहीं',
-    loading: 'आपका भुगतान लिंक जांचा जा रहा है…',
-    invalidTitle: 'लिंक मान्य नहीं है',
-    invalidBody: 'यह लिंक समाप्त हो चुका है या पहले ही उपयोग किया जा चुका है।',
-    invalidHint: 'नए भुगतान लिंक के लिए सहायता टीम से संपर्क करें।',
-    hello: (name) => `नमस्ते ${name}`,
-    amountDueSubtitle: 'आपके खाते की बकाया राशि',
-    alreadyPaid: 'पहले ही भुगतान किया गया',
-    validUntil: 'लिंक की वैधता',
-    paymentAmountLabel: 'भुगतान राशि (INR)',
-    amountHelper: (max) => `${max} तक भुगतान करें। आंशिक भुगतान के बाद भी यह लिंक सक्रिय रहेगा।`,
-    amountInvalidPositive: '0 से अधिक राशि दर्ज करें।',
-    amountInvalidMax: (max) => `${max} या उससे कम राशि दर्ज करें।`,
-    payButton: 'अभी भुगतान करें (डेमो गेटवे)',
-    payButtonBusy: 'डेमो भुगतान शुरू हो रहा है…',
-    startError: 'डेमो भुगतान शुरू नहीं हो सका। फिर से प्रयास करें।',
-    stopReminders: 'रिमाइंडर संदेश बंद करें',
-    stopRemindersBusy: 'प्राथमिकता अपडेट हो रही है…',
-    optOutConfirmed:
-      'अब आपको और रिमाइंडर संदेश नहीं मिलेंगे। आपकी बकाया राशि में कोई बदलाव नहीं है और आप इस लिंक से भुगतान कर सकते हैं।',
-    optOutError: 'रिमाइंडर प्राथमिकता अभी अपडेट नहीं हो सकी।',
-    processingTitle: 'पुष्टि की प्रतीक्षा',
-    processingBody: (amt) =>
-      `${amt} का भुगतान शुरू किया गया है और गेटवे पुष्टि की प्रतीक्षा है। आपका खाता अभी भुगतान किया हुआ चिह्नित नहीं है।`,
-    gatewayRefLabel: 'मॉक गेटवे संदर्भ',
-    confirmMock: 'पुष्टि करें (MOCK)',
-    failMock: 'असफल करें (MOCK)',
-    confirmedTitle: 'भुगतान की पुष्टि हुई',
-    confirmedFull: 'आपका खाता अब भुगतान किया हुआ चिह्नित है। धन्यवाद।',
-    confirmedPartial: (due) => `आंशिक भुगतान की पुष्टि हुई। शेष राशि: ${due}।`,
-    payRemaining: 'शेष राशि का भुगतान करें',
-    failedTitle: 'भुगतान असफल रहा',
-    failedBody: 'डेमो गेटवे द्वारा भुगतान अस्वीकार किया गया। आपके खाते की स्थिति नहीं बदली है।',
-    tryAgain: 'फिर से प्रयास करें',
-    gatewayError: 'मॉक गेटवे से संपर्क नहीं हो सका।',
-    statusError: 'भुगतान की स्थिति अभी जांची नहीं जा सकी। रिफ्रेश करके देखें।',
-  },
-  mr: {
-    languageLabel: 'भाषा',
-    demoLabel: 'डेमो पेमेंट, खरे पैसे नाहीत',
-    loading: 'तुमची पेमेंट लिंक तपासली जात आहे…',
-    invalidTitle: 'लिंक वैध नाही',
-    invalidBody: 'ही लिंक कालबाह्य झाली आहे किंवा आधीच वापरली गेली आहे.',
-    invalidHint: 'नवीन पेमेंट लिंकसाठी सहाय्य टीमशी संपर्क साधा.',
-    hello: (name) => `नमस्कार ${name}`,
-    amountDueSubtitle: 'आपल्या खात्यावरील थकीत रक्कम',
-    alreadyPaid: 'आधीच भरलेले',
-    validUntil: 'लिंक वैधता',
-    paymentAmountLabel: 'पेमेंट रक्कम (INR)',
-    amountHelper: (max) => `${max} पर्यंत पेमेंट करा. अर्धवट पेमेंटनंतरही ही लिंक सुरू राहते.`,
-    amountInvalidPositive: '0 पेक्षा जास्त रक्कम भरा.',
-    amountInvalidMax: (max) => `${max} पर्यंतची रक्कम भरा.`,
-    payButton: 'आत्ता पेमेंट करा (डेमो गेटवे)',
-    payButtonBusy: 'डेमो पेमेंट सुरू होत आहे…',
-    startError: 'डेमो पेमेंट सुरू होऊ शकले नाही. पुन्हा प्रयत्न करा.',
-    stopReminders: 'स्मरणपत्र संदेश बंद करा',
-    stopRemindersBusy: 'प्राधान्य अद्ययावत होत आहे…',
-    optOutConfirmed:
-      'तुम्हाला यापुढे स्मरणपत्र संदेश येणार नाहीत. तुमच्या कर्जाची शिल्लक कायम आहे आणि तुम्ही या लिंकवरून पेमेंट करू शकता.',
-    optOutError: 'स्मरणपत्र प्राधान्य आत्ता अद्ययावत होऊ शकले नाही.',
-    processingTitle: 'पुष्टीची प्रतीक्षा',
-    processingBody: (amt) =>
-      `${amt} चे पेमेंट सुरू झाले आहे आणि गेटवे पुष्टीची प्रतीक्षा आहे. तुमचे खाते अद्याप पूर्ण भरलेले चिन्हांकित नाही.`,
-    gatewayRefLabel: 'मॉक गेटवे संदर्भ',
-    confirmMock: 'पुष्टी करा (MOCK)',
-    failMock: 'अयशस्वी करा (MOCK)',
-    confirmedTitle: 'पेमेंटची पुष्टी झाली',
-    confirmedFull: 'तुमचे खाते आता भरलेले (Paid) म्हणून चिन्हांकित आहे. धन्यवाद.',
-    confirmedPartial: (due) => `अंशतः पेमेंटची पुष्टी झाली. उर्वरित रक्कम: ${due}.`,
-    payRemaining: 'उर्वरित रक्कम भरा',
-    failedTitle: 'पेमेंट अयशस्वी झाले',
-    failedBody: 'डेमो गेटवेकडून पेमेंट नाकारले गेले. तुमच्या खात्याची स्थिती बदललेली नाही.',
-    tryAgain: 'पुन्हा प्रयत्न करा',
-    gatewayError: 'मॉक गेटवेशी संपर्क होऊ शकला नाही.',
-    statusError: 'पेमेंटची स्थिती आत्ता तपासता आली नाही. रिफ्रेश करून पहा.',
-  },
-};
+export const PAY_LANGUAGE_OPTIONS = SUPPORTED_LANGUAGES.map((opt) => ({
+  value: opt.code,
+  label: opt.label,
+}));
 
 export function resolvePayLanguage(code) {
-  const key = String(code || 'en').trim().toLowerCase().split(/[-_]/)[0];
-  return PAY_STRINGS[key] ? key : 'en';
+  return resolveLanguage(code) || 'en';
+}
+
+export function getPayTranslator(code) {
+  return createTranslator(resolvePayLanguage(code));
 }

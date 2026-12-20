@@ -1,24 +1,26 @@
-import { pluralize } from '../utils/format';
+import { useT } from '../i18n';
 import { AlertIcon } from './Icons';
 import { ModalDialog } from './ModalDialog';
 
 export function LogoutConfirmModal({ open, pendingCount, rejectedCount, onCancel, onConfirm }) {
+  const { t, lang } = useT();
   if (!open) return null;
 
   const parts = [];
   if (pendingCount > 0) {
-    parts.push(`${pluralize(pendingCount, 'action')} waiting to sync`);
+    parts.push(t('logout.waitingPart', { countLabel: t('common.actionCount', { count: pendingCount }) }));
   }
   if (rejectedCount > 0) {
-    parts.push(`${pluralize(rejectedCount, 'rejected action')} to review`);
+    parts.push(t('logout.rejectedPart', { countLabel: t('common.rejectedActionCount', { count: rejectedCount }) }));
   }
-  const summaryText = parts.join(' and ');
+  const joiner = lang === 'hi' ? ' और ' : lang === 'mr' ? ' आणि ' : ' and ';
+  const summaryText = parts.join(joiner);
 
   return (
     <ModalDialog
       open={open}
-      title="Unsynced offline actions"
-      description="Logging out clears the offline cache and outbox on this device for privacy."
+      title={t('logout.title')}
+      description={t('logout.description')}
       onClose={onCancel}
     >
       <div className="form-stack">
@@ -26,17 +28,14 @@ export function LogoutConfirmModal({ open, pendingCount, rejectedCount, onCancel
           <span className="notice__icon">
             <AlertIcon size={16} />
           </span>
-          <span>
-            You have <strong className="num">{summaryText}</strong>. If you log out now, those
-            local records will be permanently removed and will not sync.
-          </span>
+          <span>{t('logout.body', { summary: summaryText })}</span>
         </div>
         <div className="modal-actions">
           <button type="button" className="btn btn--secondary" onClick={onCancel}>
-            Cancel
+            {t('common.cancel')}
           </button>
           <button type="button" className="btn btn--danger" onClick={onConfirm}>
-            Log out and clear
+            {t('logout.confirm')}
           </button>
         </div>
       </div>

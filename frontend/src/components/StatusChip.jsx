@@ -1,3 +1,4 @@
+import { useT } from '../i18n';
 import {
   formatAttemptStatus,
   formatCaseChannel,
@@ -53,11 +54,12 @@ export function StatusChip({ status }) {
 }
 
 export function EscalationChip({ nextAction }) {
+  const { t } = useT();
   if (nextAction !== 'ESCALATED_TO_MANAGER') return null;
   return (
     <span className="status-chip status-chip--error">
       <AlertIcon size={12} />
-      <span>Escalated</span>
+      <span>{t('common.escalated')}</span>
     </span>
   );
 }
@@ -255,11 +257,12 @@ export function SentimentChip({ sentiment }) {
 }
 
 export function OverrideChip({ activeOverride }) {
+  const { t } = useT();
   if (!activeOverride || !activeOverride.active) return null;
   return (
     <span className="status-chip status-chip--warning">
       <SlidersIcon size={12} />
-      <span>Manager override</span>
+      <span>{t('common.managerOverride')}</span>
     </span>
   );
 }

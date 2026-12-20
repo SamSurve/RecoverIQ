@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { AlertIcon } from '../components/Icons';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { useAuth } from '../context/AuthContext';
+import { useT } from '../i18n';
+import { translateApiError } from '../i18n/errorMap';
 import { getHomePathForRole } from '../utils/format';
 
 const DEMO_USERS = ['agent1', 'agent2', 'l2manager', 'l1manager', 'exec'];
@@ -13,6 +16,7 @@ const DEMO_ENABLED =
 
 export function LoginPage() {
   const { isAuthenticated, user, login, authNotice, clearAuthNotice } = useAuth();
+  const { t } = useT();
   const navigate = useNavigate();
 
   const [username, setUsername] = useState('');
@@ -38,13 +42,11 @@ export function LoginPage() {
     } catch (err) {
       if (err.status === 423) {
         setIsLocked(true);
-        setErrorMessage(
-          err.message || 'Account is temporarily locked after repeated failed sign-in attempts.',
-        );
+        setErrorMessage(translateApiError(err, t, 'auth.accountLocked'));
       } else if (err.status === 401) {
-        setErrorMessage(err.message || 'Invalid username or password.');
+        setErrorMessage(translateApiError(err, t, 'auth.invalidCredentials'));
       } else {
-        setErrorMessage(err.message || 'Could not sign in right now. Please try again.');
+        setErrorMessage(translateApiError(err, t, 'auth.signInError'));
       }
     } finally {
       setSubmitting(false);
@@ -55,7 +57,7 @@ export function LoginPage() {
   const handleSubmit = (event) => {
     event.preventDefault();
     if (!username.trim() || !password) {
-      setErrorMessage('Enter both your username and password to continue.');
+      setErrorMessage(t('auth.missingCredentials'));
       return;
     }
     performLogin(username, password);
@@ -68,16 +70,20 @@ export function LoginPage() {
 
   return (
     <main className="login-shell">
+      <div className="login-lang-row">
+        <LanguageSwitcher id="login-lang-switcher" />
+      </div>
+
       <header className="login-header">
         <div className="brand-mark">
           <span className="brand-tile" aria-hidden="true">R</span>
-          <span>RecoverIQ</span>
+          <span>{t('common.appName')}</span>
         </div>
-        <h1 className="login-title">Sign in to field ops</h1>
-        <p className="login-subtitle">One case. One trail. Full visibility.</p>
+        <h1 className="login-title">{t('auth.signInTitle')}</h1>
+        <p className="login-subtitle">{t('common.motto')}</p>
       </header>
 
-      <section className="login-panel" aria-label="Account sign in">
+      <section className="login-panel" aria-label={t('auth.accountSignInLabel')}>
         {authNotice && (
           <div className="notice notice--warning" role="status">
             <span className="notice__icon"><AlertIcon size={16} /></span>
@@ -97,14 +103,14 @@ export function LoginPage() {
 
         <form className="form-stack" onSubmit={handleSubmit} noValidate>
           <div className="field">
-            <label className="field__label" htmlFor="login-username">Username</label>
+            <label className="field__label" htmlFor="login-username">{t('auth.username')}</label>
             <input
               id="login-username"
               name="username"
               type="text"
               autoComplete="username"
               className="field__control"
-              placeholder="agent1"
+              placeholder={t('auth.usernamePlaceholder')}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               disabled={submitting}
@@ -114,7 +120,7 @@ export function LoginPage() {
           </div>
 
           <div className="field">
-            <label className="field__label" htmlFor="login-password">Password</label>
+            <label className="field__label" htmlFor="login-password">{t('auth.password')}</label>
             <input
               id="login-password"
               name="password"
@@ -128,7 +134,7 @@ export function LoginPage() {
               aria-invalid={Boolean(errorMessage) && !isLocked}
             />
             <span className="field__helper">
-              Five failed attempts lock the account for 15 minutes.
+              {t('auth.lockoutHelper')}
             </span>
           </div>
 
@@ -139,13 +145,13 @@ export function LoginPage() {
             aria-busy={submitting && !busyDemoUser}
           >
             {submitting && !busyDemoUser && <span className="spinner" aria-hidden="true" />}
-            <span>{submitting && !busyDemoUser ? 'Signing in…' : 'Sign in'}</span>
+            <span>{submitting && !busyDemoUser ? t('auth.signingIn') : t('auth.signIn')}</span>
           </button>
         </form>
 
         {DEMO_ENABLED && (
           <div className="demo-section">
-            <p className="demo-title">Demo login (development only)</p>
+            <p className="demo-title">{t('auth.demoLoginTitle')}</p>
             <div className="demo-grid">
               {DEMO_USERS.map((demoUser) => (
                 <button

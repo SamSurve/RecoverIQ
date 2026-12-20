@@ -1,6 +1,8 @@
+import { useT } from '../i18n';
 import { formatInr, pluralize } from '../utils/format';
 
 export function AgeingBarChart({ buckets = [] }) {
+  const { t, lang } = useT();
   const safeBuckets = buckets.length > 0 ? buckets : [];
   const maxAmount = Math.max(
     1,
@@ -24,7 +26,7 @@ export function AgeingBarChart({ buckets = [] }) {
         className="chart-svg"
         viewBox={`0 0 ${svgWidth} ${svgHeight}`}
         role="img"
-        aria-label="DPD ageing overdue amount bar chart"
+        aria-label={t('charts.ageingAria')}
       >
         {ticks.map((ratio) => {
           const y = padTop + plotH - plotH * ratio;
@@ -88,9 +90,9 @@ export function AgeingBarChart({ buckets = [] }) {
         <table className="data-table data-table--compact">
           <thead>
             <tr>
-              <th scope="col">DPD bucket</th>
-              <th scope="col" className="data-table__num">Cases</th>
-              <th scope="col" className="data-table__num">Overdue amount</th>
+              <th scope="col">{t('charts.dpdBucket')}</th>
+              <th scope="col" className="data-table__num">{t('charts.cases')}</th>
+              <th scope="col" className="data-table__num">{t('charts.overdueAmount')}</th>
             </tr>
           </thead>
           <tbody>
@@ -98,7 +100,7 @@ export function AgeingBarChart({ buckets = [] }) {
               <tr key={item.bucket}>
                 <td className="num">{item.bucket}</td>
                 <td className="data-table__num">{item.count}</td>
-                <td className="data-table__num">{formatInr(item.overdue_amount)}</td>
+                <td className="data-table__num">{formatInr(item.overdue_amount, lang)}</td>
               </tr>
             ))}
           </tbody>
