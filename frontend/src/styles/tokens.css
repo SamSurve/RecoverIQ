@@ -53,9 +53,9 @@
 
   --color-backdrop: oklch(21% 0.028 262 / 0.08);
 
-  /* Typography */
-  --font-display: "Familjen Grotesk", system-ui, -apple-system, sans-serif;
-  --font-body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  /* Typography (includes system Devanagari fallbacks for Hindi & Marathi; no external download) */
+  --font-display: "Familjen Grotesk", "Noto Sans Devanagari", "Nirmala UI", "Mangal", system-ui, -apple-system, sans-serif;
+  --font-body: "IBM Plex Sans", "Noto Sans Devanagari", "Nirmala UI", "Mangal", system-ui, -apple-system, sans-serif;
 
   /* Fixed app scale (ratio ~1.15-1.2, readable outdoors at 390px) */
   --text-xs: 0.75rem;    /* 12px */

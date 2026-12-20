@@ -3,6 +3,7 @@ import {
   formatCaseChannel,
   formatDisputeStatus,
   formatPromiseStatus,
+  formatSentimentLabel,
   formatStatus,
   formatUnassignedReason,
 } from '../utils/format';
@@ -12,9 +13,11 @@ import {
   CalendarIcon,
   CheckCircleIcon,
   ClockIcon,
+  DiamondIcon,
   FlagIcon,
   GlobeIcon,
   MapPinIcon,
+  MinusCircleIcon,
   XCircleIcon,
 } from './Icons';
 
@@ -210,6 +213,40 @@ export function UnassignedReasonChip({ reason }) {
     <span className="status-chip status-chip--accent">
       <CheckCircleIcon size={12} />
       <span>{formatUnassignedReason(reason)}</span>
+    </span>
+  );
+}
+
+export function SentimentChip({ sentiment }) {
+  const value = String(sentiment || '').toUpperCase();
+  if (value === 'POSITIVE') {
+    return (
+      <span className="status-chip status-chip--success">
+        <CheckCircleIcon size={12} />
+        <span>{formatSentimentLabel(value)}</span>
+      </span>
+    );
+  }
+  if (value === 'NEGATIVE') {
+    return (
+      <span className="status-chip status-chip--error">
+        <AlertIcon size={12} />
+        <span>{formatSentimentLabel(value)}</span>
+      </span>
+    );
+  }
+  if (value === 'MIXED') {
+    return (
+      <span className="status-chip status-chip--warning">
+        <DiamondIcon size={11} />
+        <span>{formatSentimentLabel(value)}</span>
+      </span>
+    );
+  }
+  return (
+    <span className="status-chip">
+      <MinusCircleIcon size={12} />
+      <span>{formatSentimentLabel(value || 'NEUTRAL')}</span>
     </span>
   );
 }

@@ -142,6 +142,10 @@ export const agentApi = {
     apiRequest(`/cases/${caseId}/disputes`, { token }),
   createDispute: (token, caseId, payload) =>
     apiRequest(`/cases/${caseId}/disputes`, { method: 'POST', token, body: payload }),
+  getCaseNotes: (token, caseId) =>
+    apiRequest(`/cases/${caseId}/notes`, { token }),
+  createNote: (token, caseId, payload) =>
+    apiRequest(`/cases/${caseId}/notes`, { method: 'POST', token, body: payload }),
   getActiveShift: (token) => apiRequest('/agent/shift/active', { token }),
   startShift: (token) => apiRequest('/agent/shift/start', { method: 'POST', token }),
   endShift: (token) => apiRequest('/agent/shift/end', { method: 'POST', token }),
@@ -195,6 +199,14 @@ export const managerApi = {
     apiRequest(`/cases/${caseId}/promises`, { token }),
   getCaseDisputes: (token, caseId) =>
     apiRequest(`/cases/${caseId}/disputes`, { token }),
+  getCaseNotes: (token, caseId) =>
+    apiRequest(`/cases/${caseId}/notes`, { token }),
+  overrideNoteSentiment: (token, noteId, { sentiment, reason }) =>
+    apiRequest(`/notes/${noteId}/sentiment-override`, {
+      method: 'POST',
+      token,
+      body: { sentiment, reason },
+    }),
   getCaseAllocations: (token, caseId) =>
     apiRequest(`/cases/${caseId}/allocations`, { token }),
   intakeCsv: (token, file, autoRoute = false) => {
@@ -268,6 +280,12 @@ export const managerApi = {
   getDashboardActivity: (token, limit = 25) =>
     apiRequest(`/dashboard/activity?limit=${limit}`, { token }),
   getMapCases: (token) => apiRequest('/dashboard/map-cases', { token }),
+  getSentiment: (token, { level = 'state', from, to } = {}) => {
+    const params = new URLSearchParams({ level });
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    return apiRequest(`/dashboard/sentiment?${params.toString()}`, { token });
+  },
   getPortfolio: (token) => apiRequest('/dashboard/portfolio', { token }),
   getLiveLocations: (token) => apiRequest('/manager/live-locations', { token }),
   getAgentTrail: (token, agentId, date) => {

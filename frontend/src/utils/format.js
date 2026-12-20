@@ -241,3 +241,65 @@ export function pluralize(count, singular, plural = `${singular}s`) {
   const safeCount = Number.isFinite(numeric) ? numeric : 0;
   return `${safeCount} ${safeCount === 1 ? singular : plural}`;
 }
+
+export const NOTE_LANGUAGE_OPTIONS = [
+  { value: 'en', label: 'English', speechLang: 'en-IN', nativeLabel: 'English' },
+  { value: 'hi', label: 'Hindi', speechLang: 'hi-IN', nativeLabel: 'हिन्दी' },
+  { value: 'mr', label: 'Marathi', speechLang: 'mr-IN', nativeLabel: 'मराठी' },
+];
+
+const LANGUAGE_LABELS = {
+  en: 'English',
+  hi: 'Hindi',
+  mr: 'Marathi',
+  bn: 'Bengali',
+  gu: 'Gujarati',
+  kn: 'Kannada',
+  ml: 'Malayalam',
+  or: 'Odia',
+  pa: 'Punjabi',
+  ta: 'Tamil',
+  te: 'Telugu',
+  ur: 'Urdu',
+};
+
+export function formatLanguage(code) {
+  const key = String(code || '').trim().toLowerCase();
+  return LANGUAGE_LABELS[key] || (key ? key.toUpperCase() : 'English');
+}
+
+export function getSpeechLangCode(code) {
+  const key = String(code || 'en').trim().toLowerCase();
+  const found = NOTE_LANGUAGE_OPTIONS.find((opt) => opt.value === key);
+  return found ? found.speechLang : 'en-IN';
+}
+
+export const NOTE_REASON_OPTIONS = [
+  { value: 'JOB_LOSS', label: 'Job loss' },
+  { value: 'MEDICAL', label: 'Medical' },
+  { value: 'BUSINESS_SLOWDOWN', label: 'Business slowdown' },
+  { value: 'DISPUTE', label: 'Dispute' },
+  { value: 'FORGOT', label: 'Forgot' },
+  { value: 'TRAVEL', label: 'Travel' },
+  { value: 'OTHER', label: 'Other' },
+];
+
+const NOTE_REASON_LABELS = Object.fromEntries(
+  NOTE_REASON_OPTIONS.map((opt) => [opt.value, opt.label]),
+);
+
+export function formatNoteReason(code) {
+  return NOTE_REASON_LABELS[code] || code || '';
+}
+
+const SENTIMENT_LABELS = {
+  POSITIVE: 'Positive',
+  NEUTRAL: 'Neutral',
+  NEGATIVE: 'Negative',
+  MIXED: 'Mixed',
+};
+
+export function formatSentimentLabel(value) {
+  const key = String(value || '').toUpperCase();
+  return SENTIMENT_LABELS[key] || value || 'Neutral';
+}
