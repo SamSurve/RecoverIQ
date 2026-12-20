@@ -22,7 +22,7 @@ import {
   maskPhone,
 } from '../utils/masking';
 import { ApiErrorState } from './ApiErrorState';
-import { CloseIcon } from './Icons';
+import { AlertIcon, CheckCircleIcon, CloseIcon } from './Icons';
 import { RiskBadge } from './RiskBadge';
 import {
   AttemptStatusChip,
@@ -70,6 +70,10 @@ export function CaseDrawer({ caseId, caseSummary, onClose }) {
   const [attempts, setAttempts] = useState([]);
   const [promises, setPromises] = useState([]);
   const [disputes, setDisputes] = useState([]);
+  const [prefOpen, setPrefOpen] = useState(false);
+  const [prefReason, setPrefReason] = useState('');
+  const [savingPref, setSavingPref] = useState(false);
+  const [prefFeedback, setPrefFeedback] = useState(null);
 
   const loadDrawerData = useCallback(async () => {
     if (!token || !caseId) return;
@@ -216,7 +220,106 @@ export function CaseDrawer({ caseId, caseSummary, onClose }) {
                       Contact revealed {pluralize(detail.contact_reveal_count ?? 0, 'time')}
                     </dd>
                   </div>
+                  <div className="kv-item kv-item--wide">
+                    <dt>Digital reminders</dt>
+                    <dd>
+                      {borrower?.do_not_contact
+                        ? `Opted out (${borrower.do_not_contact_source || 'UNKNOWN'})`
+                        : 'Allowed'}
+                    </dd>
+                  </div>
                 </dl>
+                {prefFeedback && (
+                  <div
+                    className={`notice ${prefFeedback.type === 'success' ? 'notice--success' : 'notice--error'}`}
+                    role={prefFeedback.type === 'success' ? 'status' : 'alert'}
+                  >
+                    <span className="notice__icon">
+                      {prefFeedback.type === 'success' ? <CheckCircleIcon size={16} /> : <AlertIcon size={16} />}
+                    </span>
+                    <span className="notice__body">{prefFeedback.text}</span>
+                  </div>
+                )}
+                {!prefOpen ? (
+                  <button
+                    type="button"
+                    className="btn btn--secondary"
+                    onClick={() => {
+                      setPrefFeedback(null);
+                      setPrefReason('');
+                      setPrefOpen(true);
+                    }}
+                  >
+                    {borrower?.do_not_contact ? 'Clear opt-out' : 'Mark do not contact'}
+                  </button>
+                ) : (
+                  <form
+                    className="drawer-pref-form"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const cleaned = prefReason.trim();
+                      if (cleaned.length < 3) {
+                        setPrefFeedback({ type: 'error', text: 'Enter a reason (at least 3 characters).' });
+                        return;
+                      }
+                      const nextValue = !borrower?.do_not_contact;
+                      setSavingPref(true);
+                      setPrefFeedback(null);
+                      try {
+                        await managerApi.updateContactPreference(token, caseId, {
+                          doNotContact: nextValue,
+                          reason: cleaned,
+                        });
+                        setPrefOpen(false);
+                        setPrefReason('');
+                        await loadDrawerData();
+                        setPrefFeedback({
+                          type: 'success',
+                          text: nextValue
+                            ? 'Borrower marked do not contact. Digital reminders are paused.'
+                            : 'Opt-out cleared. Digital reminders are allowed again.',
+                        });
+                      } catch (err) {
+                        setPrefFeedback({
+                          type: 'error',
+                          text: err?.message || 'Unable to update reminder preference.',
+                        });
+                      } finally {
+                        setSavingPref(false);
+                      }
+                    }}
+                  >
+                    <label className="field__label" htmlFor="drawer-pref-reason">
+                      Reason to {borrower?.do_not_contact ? 'clear opt-out' : 'stop digital reminders'}
+                    </label>
+                    <input
+                      id="drawer-pref-reason"
+                      type="text"
+                      className="field__control"
+                      placeholder="e.g. Borrower withdrew request at branch"
+                      value={prefReason}
+                      onChange={(e) => setPrefReason(e.target.value)}
+                      disabled={savingPref}
+                      maxLength={255}
+                    />
+                    <div className="drawer-pref-actions">
+                      <button type="submit" className="btn" disabled={savingPref}>
+                        {savingPref ? 'Saving…' : borrower?.do_not_contact ? 'Confirm clear opt-out' : 'Confirm do not contact'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--secondary"
+                        onClick={() => {
+                          setPrefOpen(false);
+                          setPrefReason('');
+                        }}
+                        disabled={savingPref}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
                 <p className="detail-sub">
                   Full phone, email, street address, and account numbers are hidden in the manager console.
                 </p>

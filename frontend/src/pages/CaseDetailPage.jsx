@@ -490,25 +490,32 @@ export function CaseDetailPage() {
 
       <section className="detail-section" aria-labelledby="borrower-heading">
         <h2 id="borrower-heading" className="section-heading">Borrower</h2>
+        {borrower.do_not_contact && (
+          <div className="notice notice--warning" role="status">
+            <span className="notice__icon"><AlertIcon size={16} /></span>
+            <span>
+              Borrower asked to stop reminder messages. Digital reminders are paused; field visits remain permitted.
+            </span>
+          </div>
+        )}
         <dl className="kv-list">
           <div className="kv-item kv-item--wide">
             <dt>Phone</dt>
-            <dd className="num">
+            <dd className="num reveal-phone-row">
               {revealedPhone ? (
-                <span className="reveal-phone-row">
+                <>
                   <a href={`tel:${revealedPhone}`} className="tel-link">
                     {revealedPhone}
-                  </a>{' '}
+                  </a>
                   <span className="detail-sub">Hides in {revealSecondsLeft}s</span>
-                </span>
+                </>
               ) : (
                 <span>{borrower.phone}</span>
               )}
               {!isClosed && !revealedPhone && !showRevealConfirm && (
                 <button
                   type="button"
-                  className="btn btn--secondary btn--sm"
-                  style={{ marginLeft: '0.75rem' }}
+                  className="btn btn--secondary"
                   onClick={() => {
                     setRevealError('');
                     setShowRevealConfirm(true);
@@ -521,42 +528,44 @@ export function CaseDetailPage() {
           </div>
           {showRevealConfirm && !revealedPhone && !isClosed && (
             <div className="kv-item kv-item--wide">
-              <div className="banner banner--info" role="region" aria-label="Confirm phone reveal">
-                <p>
-                  <strong>This is logged.</strong> Select why you need the full number:
-                </p>
-                <div className="reveal-confirm-controls">
-                  <label className="sr-only" htmlFor="reveal-reason-select">Reveal reason</label>
-                  <select
-                    id="reveal-reason-select"
-                    className="input"
-                    value={revealReason}
-                    onChange={(e) => setRevealReason(e.target.value)}
-                    disabled={revealingPhone}
-                  >
-                    <option value="CALL_BORROWER">Call borrower</option>
-                    <option value="VERIFY_IDENTITY">Verify identity</option>
-                  </select>
-                  <button
-                    type="button"
-                    className="btn btn--primary btn--sm"
-                    onClick={handleRevealPhone}
-                    disabled={revealingPhone}
-                  >
-                    {revealingPhone ? 'Revealing…' : 'Confirm reveal'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--secondary btn--sm"
-                    onClick={() => setShowRevealConfirm(false)}
-                    disabled={revealingPhone}
-                  >
-                    Cancel
-                  </button>
+              <div className="notice" role="region" aria-label="Confirm phone reveal">
+                <div className="reveal-confirm-body">
+                  <p>
+                    <strong>This is logged.</strong> Select why you need the full number:
+                  </p>
+                  <div className="reveal-confirm-controls">
+                    <label className="sr-only" htmlFor="reveal-reason-select">Reveal reason</label>
+                    <select
+                      id="reveal-reason-select"
+                      className="field__control"
+                      value={revealReason}
+                      onChange={(e) => setRevealReason(e.target.value)}
+                      disabled={revealingPhone}
+                    >
+                      <option value="CALL_BORROWER">Call borrower</option>
+                      <option value="VERIFY_IDENTITY">Verify identity</option>
+                    </select>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={handleRevealPhone}
+                      disabled={revealingPhone}
+                    >
+                      {revealingPhone ? 'Revealing…' : 'Confirm reveal'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--secondary"
+                      onClick={() => setShowRevealConfirm(false)}
+                      disabled={revealingPhone}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  {revealError && (
+                    <p className="field__helper field__helper--error" role="alert">{revealError}</p>
+                  )}
                 </div>
-                {revealError && (
-                  <p className="field-error" role="alert">{revealError}</p>
-                )}
               </div>
             </div>
           )}

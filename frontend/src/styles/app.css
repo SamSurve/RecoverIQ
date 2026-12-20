@@ -1044,3 +1044,71 @@
   font-size: var(--text-xs);
   color: var(--color-muted);
 }
+
+/* Audited phone reveal controls */
+.reveal-phone-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.tel-link {
+  color: var(--color-accent);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.reveal-confirm-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  width: 100%;
+}
+
+.reveal-confirm-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.reveal-confirm-controls .field__control {
+  flex: 1 1 160px;
+}
+
+/* Public payment link opt-out */
+.optout-footer {
+  margin-top: var(--space-sm);
+  padding-top: var(--space-sm);
+  border-top: var(--border-thin) solid var(--color-rule);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  align-items: flex-start;
+}
+
+.optout-link {
+  padding: var(--space-2xs) var(--space-0);
+  min-height: var(--tap-min);
+  border: var(--space-0);
+  background: transparent;
+  color: var(--color-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.optout-link:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) {
+  .optout-link:hover:not(:disabled) {
+    color: var(--color-ink);
+  }
+}

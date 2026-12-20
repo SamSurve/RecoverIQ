@@ -182,11 +182,11 @@ export const managerApi = {
     return apiRequest(`/cases?${params.toString()}`, { token });
   },
   getCaseDetail: (token, caseId) => apiRequest(`/cases/${caseId}`, { token }),
-  revealContact: (token, caseId, reason) =>
-    apiRequest(`/cases/${caseId}/reveal-contact`, {
+  updateContactPreference: (token, caseId, { doNotContact, reason }) =>
+    apiRequest(`/cases/${caseId}/contact-preference`, {
       method: 'POST',
       token,
-      body: { reason },
+      body: { do_not_contact: doNotContact, reason },
     }),
   getCaseTimeline: (token, caseId) => apiRequest(`/cases/${caseId}/timeline`, { token }),
   getContactAttempts: (token, caseId) =>
@@ -326,6 +326,11 @@ export const publicPayApi = {
     }),
   getReceipt: (token) =>
     apiRequest(`/pay/${encodeURIComponent(token)}/receipt`, {
+      skipAuthRedirect: true,
+    }),
+  optOut: (token) =>
+    apiRequest(`/pay/${encodeURIComponent(token)}/opt-out`, {
+      method: 'POST',
       skipAuthRedirect: true,
     }),
   mockGatewayPay: (gatewayReference, outcome) =>

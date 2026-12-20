@@ -20,6 +20,9 @@ export function PayPage() {
   const [activePayment, setActivePayment] = useState(null);
   const [confirmedState, setConfirmedState] = useState(null);
   const [receipt, setReceipt] = useState(null);
+  const [optingOut, setOptingOut] = useState(false);
+  const [optOutMessage, setOptOutMessage] = useState('');
+  const [optOutError, setOptOutError] = useState('');
 
   const submittingRef = useRef(false);
   const idempotencyKeyRef = useRef(null);
@@ -56,6 +59,12 @@ export function PayPage() {
       if (!mountedRef.current) return;
       setLinkData(data);
       setAmountInput(String(Number(data.amount_due)));
+      setOptOutError('');
+      setOptOutMessage(
+        data.do_not_contact
+          ? 'You will not receive more reminder messages. Your loan balance is unchanged and you can still pay with this link.'
+          : '',
+      );
       setPhase('ready');
     } catch (err) {
       if (!mountedRef.current) return;
@@ -282,6 +291,48 @@ export function PayPage() {
               <span>{initiating ? 'Starting demo payment…' : 'Pay now (demo gateway)'}</span>
             </button>
           </form>
+
+          <div className="optout-footer">
+            {optOutMessage ? (
+              <div className="notice notice--success" role="status">
+                <span className="notice__icon"><CheckCircleIcon size={16} /></span>
+                <span>{optOutMessage}</span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="optout-link"
+                onClick={async () => {
+                  if (optingOut || !token) return;
+                  setOptingOut(true);
+                  setOptOutError('');
+                  try {
+                    const res = await publicPayApi.optOut(token);
+                    if (!mountedRef.current) return;
+                    setOptOutMessage(
+                      res?.message ||
+                        'You will not receive more reminder messages. Your loan balance is unchanged and you can still pay with this link.',
+                    );
+                    setLinkData((prev) => (prev ? { ...prev, do_not_contact: true } : prev));
+                  } catch (err) {
+                    if (!mountedRef.current) return;
+                    setOptOutError(err?.message || 'Unable to update reminder preference right now.');
+                  } finally {
+                    if (mountedRef.current) setOptingOut(false);
+                  }
+                }}
+                disabled={optingOut}
+              >
+                {optingOut ? 'Updating preference…' : 'Stop reminder messages'}
+              </button>
+            )}
+            {optOutError && (
+              <div className="notice notice--error" role="alert">
+                <span className="notice__icon"><AlertIcon size={16} /></span>
+                <span>{optOutError}</span>
+              </div>
+            )}
+          </div>
         </section>
       )}
 
