@@ -233,11 +233,13 @@ def test_quiet_hours_ist_block_and_morning_send_and_template(
         assert attempts[0].status == ContactStatus.BLOCKED_QUIET_HOURS
         assert attempts[1].status == ContactStatus.SENT
         msg = attempts[1].message or ""
+        assert attempts[1].language == "mr"
         assert "Sneha" in msg
         assert "6,500.00" in msg
         assert f"/pay/{token}" in msg
         assert COMPANY_NAME_PLACEHOLDER in msg
-        assert OPT_OUT_LINE in msg
+        assert "STOP" in msg
+        assert "डिजिटल स्मरणपत्रे बंद करण्यासाठी STOP असे उत्तर द्या." in msg
         for pressure_word in ("legal action", "arrest", "seize", "blacklist", "final warning", "immediately"):
             assert pressure_word not in msg.lower()
 

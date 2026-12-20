@@ -43,6 +43,7 @@ class NudgeResultResponse(BaseModel):
     channel: ContactChannel | None = None
     status: str
     reason: str
+    language: str | None = None
     sent_at: datetime
     is_mock: bool = True
     amount_due: Decimal | None = None
@@ -69,6 +70,7 @@ class ContactAttemptItem(BaseModel):
     status: ContactStatus
     reason: str
     message: str | None = None
+    language: str | None = None
     sent_at: datetime
     is_mock: bool
 

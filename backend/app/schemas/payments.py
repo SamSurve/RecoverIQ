@@ -22,6 +22,7 @@ class PublicPaymentLinkResponse(BaseModel):
     payment_summary: str
     expires_at: datetime
     do_not_contact: bool = False
+    preferred_language: str = "en"
     is_mock: bool = True
     demo_label: str = "Demo payment, no real money"
 

@@ -35,6 +35,7 @@ from app.services.audit import log_action
 from app.services.nudge_templates import (
     render_nudge_message,
     render_promise_reminder_message,
+    resolve_template_language,
 )
 
 logger = logging.getLogger("recoveriq.nudges")
@@ -96,6 +97,7 @@ class NudgeProvider(ABC):
         case_id: int,
         message: str,
         sent_at: datetime,
+        language: str | None = None,
     ) -> tuple[ContactAttempt, ProviderResult]:
         """Deliver a message (MOCK: persists ContactAttempt and writes a PII-free log line)."""
 
@@ -121,12 +123,14 @@ class _BaseMockProvider(NudgeProvider):
         case_id: int,
         message: str,
         sent_at: datetime,
+        language: str | None = None,
     ) -> tuple[ContactAttempt, ProviderResult]:
         attempt = ContactAttempt(
             case_id=case_id,
             channel=self._channel,
             status=ContactStatus.SENT,
             message=message,
+            language=language,
             sent_at=sent_at,
         )
         db.add(attempt)
@@ -761,6 +765,7 @@ def send_nudge_for_case(
         actor=actor,
         public_app_url=settings.public_app_url,
     )
+    resolved_lang = resolve_template_language(borrower.preferred_language)
     if promise_reminder_for is not None:
         message = render_promise_reminder_message(
             channel=chosen_channel,
@@ -768,6 +773,7 @@ def send_nudge_for_case(
             promised_amount=Decimal(str(promise_reminder_for.promised_amount)),
             promised_date=promise_reminder_for.promised_date.isoformat(),
             payment_link=link_url,
+            language=resolved_lang,
         )
         nudge_kind = "promise_reminder"
     else:
@@ -776,14 +782,22 @@ def send_nudge_for_case(
             borrower_name=borrower.full_name,
             amount_due=amount_due,
             payment_link=link_url,
+            language=resolved_lang,
         )
         nudge_kind = "payment_reminder"
     provider = MOCK_PROVIDERS[chosen_channel]
-    attempt, result = provider.send(session, case_id=case.id, message=message, sent_at=eval_utc)
+    attempt, result = provider.send(
+        session,
+        case_id=case.id,
+        message=message,
+        sent_at=eval_utc,
+        language=resolved_lang,
+    )
 
     audit_details: dict[str, Any] = {
         "attempt_id": attempt.id,
         "channel": chosen_channel.value,
+        "language": resolved_lang,
         "payment_link_id": link.id,
         "provider": result.provider_name,
         "is_mock": True,
@@ -813,6 +827,7 @@ def send_nudge_for_case(
         "status": ContactStatus.SENT.value,
         "reason": f"Sent via {result.provider_name} (MOCK).",
         "sent_at": eval_utc,
+        "language": resolved_lang,
         "is_mock": True,
         "amount_due": amount_due,
         "payment_link": {
@@ -947,6 +962,7 @@ def list_contact_attempts(
                 "status": row.status,
                 "reason": _describe_contact_attempt(row),
                 "message": message,
+                "language": row.language,
                 "sent_at": row.sent_at,
                 "is_mock": row.channel in DIGITAL_NUDGE_CHANNELS,
             }

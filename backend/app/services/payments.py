@@ -34,7 +34,7 @@ from app.models.enums import (
 )
 from app.models.users import LoanAccount, User
 from app.services.audit import log_action
-from app.services.nudge_templates import render_receipt_message
+from app.services.nudge_templates import render_receipt_message, resolve_template_language
 from app.utils.masking import mask_account
 
 logger = logging.getLogger("recoveriq.payments")
@@ -146,6 +146,7 @@ def get_public_payment_link(session: Session, *, token: str) -> dict[str, Any]:
         "payment_summary": totals["payment_summary"],
         "expires_at": link.expires_at,
         "do_not_contact": bool(case.account.borrower.do_not_contact),
+        "preferred_language": resolve_template_language(case.account.borrower.preferred_language),
         "is_mock": True,
         "demo_label": "Demo payment, no real money",
     }
@@ -685,17 +686,20 @@ def process_gateway_webhook(
     receipt_channel = (
         ContactChannel.WHATSAPP if payment.mode == PaymentMode.LINK else ContactChannel.SMS
     )
+    receipt_lang = resolve_template_language(case.account.borrower.preferred_language)
     receipt_msg = render_receipt_message(
         borrower_name=case.account.borrower.full_name,
         receipt_number=receipt_number,
         amount=expected_amount,
         masked_account=masked_acc,
+        language=receipt_lang,
     )
     receipt_attempt = ContactAttempt(
         case_id=case.id,
         channel=receipt_channel,
         status=ContactStatus.SENT,
         message=receipt_msg,
+        language=receipt_lang,
         sent_at=now,
     )
     session.add(receipt_attempt)

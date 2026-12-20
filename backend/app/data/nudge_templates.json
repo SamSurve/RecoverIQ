@@ -1,0 +1,58 @@
+{
+  "_meta": {
+    "status": "Hindi and Marathi templates are drafted for demo, must be reviewed by a native speaker before use with real borrowers",
+    "supported_languages": ["en", "hi", "mr"],
+    "fallback_language": "en",
+    "tone_policy": "Fair-practice polite reminders only. No threats, legal pressure, shaming, or coercion. Every template includes amount, payment link (for reminders), mock/demo label, and opt-out instruction (STOP)."
+  },
+  "languages": {
+    "en": {
+      "label": "English",
+      "demo_notice": "Demo payment, no real money.",
+      "opt_out_line": "Reply STOP to opt out of digital reminders.",
+      "nudge": {
+        "EMAIL": "[MOCK EMAIL] Subject: Friendly payment reminder from {company_name}\n\nHello {first},\n\nThis is a gentle reminder from {company_name} that {amount_text} is currently due on your account. Whenever convenient, you can view the details and complete your payment using this secure one-time link:\n{payment_link}\n\nIf you have already made this payment or need assistance, please reach out to our support team.\n{opt_out_line}",
+        "SMS": "[MOCK SMS] Hello {first}, a gentle reminder from {company_name}: {amount_text} is due on your account. Pay safely here: {payment_link} Reach out if you need help. {opt_out_line}",
+        "WHATSAPP": "[MOCK WHATSAPP] Hello {first}, this is a friendly reminder from {company_name}. Your current amount due is {amount_text}. You can review and pay at your convenience via this secure one-time link: {payment_link} Let us know if you need any assistance. {opt_out_line}"
+      },
+      "promise_reminder": {
+        "EMAIL": "[MOCK EMAIL] Subject: Friendly reminder about your {promised_date} payment plan\n\nHello {first},\n\nThis is a gentle reminder from {company_name} about your planned payment of {amount_text} scheduled for {promised_date}. Whenever convenient, you can complete it via this secure one-time link:\n{payment_link}\n\nIf your plans have changed or you need assistance, please reach out to our team.\n{opt_out_line}",
+        "SMS": "[MOCK SMS] Hello {first}, friendly reminder from {company_name}: your planned payment of {amount_text} is scheduled for {promised_date}. Pay safely here: {payment_link} Reach out if you need help. {opt_out_line}",
+        "WHATSAPP": "[MOCK WHATSAPP] Hello {first}, this is a gentle reminder from {company_name} about your planned payment of {amount_text} scheduled for {promised_date}. You can pay at your convenience via this secure one-time link: {payment_link} Please reach out if you need any assistance. {opt_out_line}"
+      },
+      "receipt": "[MOCK RECEIPT] Hello {first}, thank you for your payment of {amount_text} toward account {masked_account} with {company_name}. Receipt number: {receipt_number}. Demo payment, no real money. {opt_out_line}"
+    },
+    "hi": {
+      "label": "हिन्दी",
+      "demo_notice": "यह डेमो भुगतान है, असली पैसा नहीं।",
+      "opt_out_line": "डिजिटल रिमाइंडर बंद करने के लिए STOP लिखकर जवाब दें।",
+      "nudge": {
+        "EMAIL": "[MOCK EMAIL] विषय: {company_name} की ओर से विनम्र भुगतान अनुस्मारक\n\nनमस्ते {first},\n\nयह {company_name} की ओर से एक विनम्र अनुस्मारक है कि आपके खाते में {amount_text} बकाया है। अपनी सुविधा अनुसार आप इस सुरक्षित एक-बार वाले लिंक से विवरण देख सकते हैं और भुगतान कर सकते हैं:\n{payment_link}\n\nयदि आप पहले ही भुगतान कर चुके हैं या आपको सहायता चाहिए, तो कृपया हमारी सहायता टीम से संपर्क करें।\n{opt_out_line}",
+        "SMS": "[MOCK SMS] नमस्ते {first}, {company_name} से विनम्र अनुस्मारक: आपके खाते में {amount_text} बकाया है। सुरक्षित लिंक से भुगतान करें: {payment_link} सहायता के लिए संपर्क करें। {opt_out_line}",
+        "WHATSAPP": "[MOCK WHATSAPP] नमस्ते {first}, यह {company_name} की ओर से एक विनम्र अनुस्मारक है। आपकी वर्तमान बकाया राशि {amount_text} है। अपनी सुविधा अनुसार इस सुरक्षित एक-बार वाले लिंक से भुगतान करें: {payment_link} किसी भी सहायता के लिए हमसे संपर्क करें। {opt_out_line}"
+      },
+      "promise_reminder": {
+        "EMAIL": "[MOCK EMAIL] विषय: {promised_date} की आपकी भुगतान योजना का विनम्र अनुस्मारक\n\nनमस्ते {first},\n\nयह {company_name} की ओर से {promised_date} को निर्धारित आपके {amount_text} के भुगतान का विनम्र अनुस्मारक है। अपनी सुविधा अनुसार इस सुरक्षित एक-बार वाले लिंक से भुगतान पूरा करें:\n{payment_link}\n\nयदि आपकी योजना बदली हो या सहायता चाहिए, तो कृपया हमारी टीम से संपर्क करें।\n{opt_out_line}",
+        "SMS": "[MOCK SMS] नमस्ते {first}, {company_name} से विनम्र अनुस्मारक: {promised_date} के लिए आपका {amount_text} का भुगतान निर्धारित है। सुरक्षित लिंक से भुगतान करें: {payment_link} सहायता के लिए संपर्क करें। {opt_out_line}",
+        "WHATSAPP": "[MOCK WHATSAPP] नमस्ते {first}, यह {company_name} की ओर से {promised_date} के लिए निर्धारित {amount_text} के आपके भुगतान का विनम्र अनुस्मारक है। अपनी सुविधा अनुसार इस सुरक्षित एक-बार वाले लिंक से भुगतान करें: {payment_link} किसी भी सहायता के लिए संपर्क करें। {opt_out_line}"
+      },
+      "receipt": "[MOCK RECEIPT] नमस्ते {first}, {company_name} के खाते {masked_account} में {amount_text} के भुगतान के लिए धन्यवाद। रसीद संख्या: {receipt_number}। यह डेमो भुगतान है, असली पैसा नहीं। {opt_out_line}"
+    },
+    "mr": {
+      "label": "मराठी",
+      "demo_notice": "हे डेमो पेमेंट आहे, खरे पैसे नाहीत.",
+      "opt_out_line": "डिजिटल स्मरणपत्रे बंद करण्यासाठी STOP असे उत्तर द्या.",
+      "nudge": {
+        "EMAIL": "[MOCK EMAIL] विषय: {company_name} कडून नम्र पेमेंट स्मरणपत्र\n\nनमस्कार {first},\n\nहे {company_name} कडून एक नम्र स्मरणपत्र आहे की आपल्या खात्यावर {amount_text} थकीत आहेत. आपल्या सोयीनुसार आपण या सुरक्षित एकवेळच्या लिंकद्वारे तपशील पाहून पेमेंट करू शकता:\n{payment_link}\n\nआपण आधीच पेमेंट केले असल्यास किंवा मदत हवी असल्यास कृपया आमच्या सहाय्य टीमशी संपर्क साधा.\n{opt_out_line}",
+        "SMS": "[MOCK SMS] नमस्कार {first}, {company_name} कडून नम्र स्मरणपत्र: आपल्या खात्यावर {amount_text} थकीत आहेत. सुरक्षित लिंकवरून पेमेंट करा: {payment_link} मदतीसाठी संपर्क साधा. {opt_out_line}",
+        "WHATSAPP": "[MOCK WHATSAPP] नमस्कार {first}, हे {company_name} कडून नम्र स्मरणपत्र आहे. आपली सध्याची थकीत रक्कम {amount_text} आहे. आपल्या सोयीनुसार या सुरक्षित एकवेळच्या लिंकद्वारे पेमेंट करा: {payment_link} कोणत्याही मदतीसाठी आमच्याशी संपर्क साधा. {opt_out_line}"
+      },
+      "promise_reminder": {
+        "EMAIL": "[MOCK EMAIL] विषय: {promised_date} च्या आपल्या पेमेंट नियोजनाचे नम्र स्मरणपत्र\n\nनमस्कार {first},\n\nहे {company_name} कडून {promised_date} साठी ठरवलेल्या {amount_text} च्या पेमेंटचे नम्र स्मरणपत्र आहे. आपल्या सोयीनुसार या सुरक्षित एकवेळच्या लिंकवरून पेमेंट पूर्ण करा:\n{payment_link}\n\nआपले नियोजन बदलले असल्यास किंवा मदत हवी असल्यास कृपया आमच्या टीमशी संपर्क साधा.\n{opt_out_line}",
+        "SMS": "[MOCK SMS] नमस्कार {first}, {company_name} कडून नम्र स्मरणपत्र: {promised_date} साठी आपले {amount_text} चे पेमेंट ठरले आहे. सुरक्षित लिंकवरून पेमेंट करा: {payment_link} मदतीसाठी संपर्क साधा. {opt_out_line}",
+        "WHATSAPP": "[MOCK WHATSAPP] नमस्कार {first}, हे {company_name} कडून {promised_date} साठी ठरलेल्या {amount_text} च्या पेमेंटचे नम्र स्मरणपत्र आहे. आपल्या सोयीनुसार या सुरक्षित एकवेळच्या लिंकद्वारे पेमेंट करा: {payment_link} मदतीसाठी संपर्क साधा. {opt_out_line}"
+      },
+      "receipt": "[MOCK RECEIPT] नमस्कार {first}, {company_name} च्या खाते {masked_account} साठी {amount_text} च्या पेमेंटबद्दल धन्यवाद. पावती क्रमांक: {receipt_number}. हे डेमो पेमेंट आहे, खरे पैसे नाहीत. {opt_out_line}"
+    }
+  }
+}
