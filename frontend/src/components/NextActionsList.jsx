@@ -1,24 +1,28 @@
+import { useT } from '../i18n';
 import { NextActionPriorityChip } from './StatusChip';
 
 export function NextActionsList({
   suggestions = [],
-  disclaimer = 'Suggestions are rule-based hints only. No automated action is taken.',
+  disclaimer,
   headingId = 'next-actions-heading',
   headingLevel = 'h3',
 }) {
+  const { t } = useT();
+  const displayDisclaimer = disclaimer || t('nextActions.defaultDisclaimer');
+
   return (
     <section className="detail-section" aria-labelledby={headingId}>
       {headingLevel === 'h2' ? (
         <h2 id={headingId} className="section-heading">
-          Next best actions
+          {t('nextActions.heading')}
         </h2>
       ) : (
         <h3 id={headingId} className="section-heading">
-          Next best actions
+          {t('nextActions.heading')}
         </h3>
       )}
       {suggestions.length === 0 ? (
-        <p className="detail-sub">No follow-up suggestions for this case right now.</p>
+        <p className="detail-sub">{t('nextActions.empty')}</p>
       ) : (
         <ul className="history-list">
           {suggestions.map((item) => (
@@ -32,7 +36,7 @@ export function NextActionsList({
           ))}
         </ul>
       )}
-      <p className="detail-sub">{disclaimer}</p>
+      <p className="detail-sub">{displayDisclaimer}</p>
     </section>
   );
 }

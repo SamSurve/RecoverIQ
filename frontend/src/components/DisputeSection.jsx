@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { agentApi } from '../api/client';
+import { useT } from '../i18n';
+import { translateApiError } from '../i18n/errorMap';
 import {
   DISPUTE_REASON_OPTIONS,
   formatDisputeOutcome,
@@ -16,6 +18,7 @@ export function DisputeSection({
   isOnline = true,
   onUpdated,
 }) {
+  const { t } = useT();
   const [reasonCode, setReasonCode] = useState(DISPUTE_REASON_OPTIONS[0].value);
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
@@ -34,7 +37,7 @@ export function DisputeSection({
 
     const trimmed = description.trim();
     if (!trimmed) {
-      setFormError('Describe the borrower dispute before submitting.');
+      setFormError(t('dispute.descriptionRequired'));
       return;
     }
 
@@ -47,11 +50,11 @@ export function DisputeSection({
       setDescription('');
       setFeedback({
         type: 'success',
-        text: `Dispute raised (${formatDisputeReason(created.reason_code)}). Digital nudges are paused until a manager resolves it.`,
+        text: t('dispute.raisedSuccess', { reason: formatDisputeReason(created.reason_code) }),
       });
       await onUpdated();
     } catch (err) {
-      setFormError(err.message || 'Could not raise the dispute.');
+      setFormError(translateApiError(err, t, 'dispute.raiseError'));
     } finally {
       setSaving(false);
     }
@@ -59,7 +62,7 @@ export function DisputeSection({
 
   return (
     <section className="action-panel" aria-labelledby="dispute-heading">
-      <h2 id="dispute-heading" className="section-heading">Dispute</h2>
+      <h2 id="dispute-heading" className="section-heading">{t('dispute.heading')}</h2>
 
       {latestDispute && (
         <div className="dispute-status-line">
@@ -71,11 +74,11 @@ export function DisputeSection({
           </div>
           <p className="promise-summary__meta">{latestDispute.description}</p>
           {latestDispute.owner_username && (
-            <p className="detail-sub">Owner: {latestDispute.owner_username}</p>
+            <p className="detail-sub">{t('dispute.ownerMeta', { name: latestDispute.owner_username })}</p>
           )}
           {latestDispute.resolution_outcome && (
             <p className="promise-summary__meta">
-              Outcome: {formatDisputeOutcome(latestDispute.resolution_outcome)}
+              {t('dispute.outcomeMeta', { outcome: formatDisputeOutcome(latestDispute.resolution_outcome) })}
               {latestDispute.resolution_note ? ` (${latestDispute.resolution_note})` : ''}
             </p>
           )}
@@ -83,7 +86,7 @@ export function DisputeSection({
       )}
 
       {!latestDispute && (
-        <p className="detail-sub">No disputes raised on this case.</p>
+        <p className="detail-sub">{t('dispute.noDisputes')}</p>
       )}
 
       {feedback && (
@@ -103,11 +106,11 @@ export function DisputeSection({
           {!isOnline && (
             <div className="notice notice--warning" role="status">
               <span className="notice__icon"><AlertIcon size={16} /></span>
-              <span>Needs a connection to raise a dispute.</span>
+              <span>{t('dispute.needsConnection')}</span>
             </div>
           )}
           <div className="field">
-            <label className="field__label" htmlFor="dispute-reason">Dispute reason</label>
+            <label className="field__label" htmlFor="dispute-reason">{t('dispute.reasonLabel')}</label>
             <select
               id="dispute-reason"
               className="field__control"
@@ -119,17 +122,17 @@ export function DisputeSection({
               disabled={saving || !isOnline}
             >
               {DISPUTE_REASON_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                <option key={opt.value} value={opt.value}>{formatDisputeReason(opt.value)}</option>
               ))}
             </select>
           </div>
 
           <div className="field">
-            <label className="field__label" htmlFor="dispute-description">Description</label>
+            <label className="field__label" htmlFor="dispute-description">{t('dispute.descriptionLabel')}</label>
             <textarea
               id="dispute-description"
               className="field__control field__textarea"
-              placeholder="Explain what the borrower is disputing"
+              placeholder={t('dispute.descriptionPlaceholder')}
               value={description}
               onChange={(e) => {
                 setDescription(e.target.value);
@@ -156,7 +159,7 @@ export function DisputeSection({
             aria-busy={saving}
           >
             {saving ? <span className="spinner" aria-hidden="true" /> : <FlagIcon size={16} />}
-            <span>{saving ? 'Raising dispute…' : 'Raise a dispute'}</span>
+            <span>{saving ? t('dispute.raisingDispute') : t('dispute.raiseDispute')}</span>
           </button>
         </form>
       )}

@@ -20,6 +20,8 @@ import { RiskBadge } from '../components/RiskBadge';
 import { AttemptStatusChip, EscalationChip, OverrideChip, StatusChip } from '../components/StatusChip';
 import { useAuth } from '../context/AuthContext';
 import { useOffline } from '../context/OfflineContext';
+import { useT } from '../i18n';
+import { translateApiError } from '../i18n/errorMap';
 import { getCaseCache, saveCaseCache } from '../offline/idb';
 import { generateClientActionId } from '../offline/privacy';
 import {
@@ -29,53 +31,49 @@ import {
   formatInr,
   formatLanguage,
   formatPaymentSummary,
+  formatStatus,
   generateIdempotencyKey,
 } from '../utils/format';
 import { maskAccount } from '../utils/masking';
 
 const VISIT_OUTCOMES = [
-  'Borrower met',
-  'Promise discussed',
-  'Family member met',
-  'Premises locked',
-  'Address not found',
+  { value: 'Borrower met', labelKey: 'caseDetail.visitOutcomes.borrowerMet' },
+  { value: 'Promise discussed', labelKey: 'caseDetail.visitOutcomes.promiseDiscussed' },
+  { value: 'Family member met', labelKey: 'caseDetail.visitOutcomes.familyMet' },
+  { value: 'Premises locked', labelKey: 'caseDetail.visitOutcomes.premisesLocked' },
+  { value: 'Address not found', labelKey: 'caseDetail.visitOutcomes.addressNotFound' },
 ];
 
 const CALL_OUTCOMES = [
-  'Spoke with borrower',
-  'No answer',
-  'Switched off',
-  'Callback requested',
-  'Number busy',
+  { value: 'Spoke with borrower', labelKey: 'caseDetail.callOutcomes.spoke' },
+  { value: 'No answer', labelKey: 'caseDetail.callOutcomes.noAnswer' },
+  { value: 'Switched off', labelKey: 'caseDetail.callOutcomes.switchedOff' },
+  { value: 'Callback requested', labelKey: 'caseDetail.callOutcomes.callback' },
+  { value: 'Number busy', labelKey: 'caseDetail.callOutcomes.busy' },
 ];
 
-function geoErrorMessage(error) {
-  if (!error) return 'Could not capture your location. Try again.';
-  if (error.code === 1) {
-    return 'Location permission was denied. Allow location access in your browser settings and tap Retry.';
-  }
-  if (error.code === 2) {
-    return 'Location is unavailable right now. Move to an open area and tap Retry.';
-  }
-  if (error.code === 3) {
-    return 'Location request timed out. Tap Retry to try again.';
-  }
-  return 'Could not capture your location. Tap Retry to try again.';
+function geoErrorMessage(error, t) {
+  if (!error) return t('caseDetail.gpsGeneric');
+  if (error.code === 1) return t('caseDetail.gpsDenied');
+  if (error.code === 2) return t('caseDetail.gpsUnavailable');
+  if (error.code === 3) return t('caseDetail.gpsTimeout');
+  return t('caseDetail.gpsGeneric');
 }
 
-const EVENT_LABELS = {
-  SCORE: 'Risk score',
-  ALLOCATION: 'Allocation',
-  VISIT: 'Visit',
-  CALL: 'Call',
-  PROMISE: 'Promise',
-  DISPUTE: 'Dispute',
+const EVENT_LABEL_KEYS = {
+  SCORE: 'caseDetail.eventLabels.SCORE',
+  ALLOCATION: 'caseDetail.eventLabels.ALLOCATION',
+  VISIT: 'caseDetail.eventLabels.VISIT',
+  CALL: 'caseDetail.eventLabels.CALL',
+  PROMISE: 'caseDetail.eventLabels.PROMISE',
+  DISPUTE: 'caseDetail.eventLabels.DISPUTE',
 };
 
 export function CaseDetailPage() {
   const { id } = useParams();
   const { token, user } = useAuth();
   const { isOnline, pendingItems, syncVersion, queueAction } = useOffline();
+  const { t, lang } = useT();
 
   const [detail, setDetail] = useState(null);
   const [timeline, setTimeline] = useState([]);
@@ -96,13 +94,13 @@ export function CaseDetailPage() {
   const [locating, setLocating] = useState(false);
   const [geoError, setGeoError] = useState('');
   const [coords, setCoords] = useState(null);
-  const [visitOutcome, setVisitOutcome] = useState(VISIT_OUTCOMES[0]);
+  const [visitOutcome, setVisitOutcome] = useState(VISIT_OUTCOMES[0].value);
   const [visitNotes, setVisitNotes] = useState('');
   const [savingVisit, setSavingVisit] = useState(false);
   const [visitFeedback, setVisitFeedback] = useState(null);
 
   // Call log state
-  const [callOutcome, setCallOutcome] = useState(CALL_OUTCOMES[0]);
+  const [callOutcome, setCallOutcome] = useState(CALL_OUTCOMES[0].value);
   const [callNotes, setCallNotes] = useState('');
   const [savingCall, setSavingCall] = useState(false);
   const [callFeedback, setCallFeedback] = useState(null);
@@ -197,7 +195,7 @@ export function CaseDetailPage() {
       if (!mountedRef.current) return;
       if (!hit) {
         setDetail(null);
-        setError('You are offline. Open this case once while connected to view it offline.');
+        setError(t('caseDetail.offlineNoCache'));
       }
       setLoading(false);
       return;
@@ -235,7 +233,7 @@ export function CaseDetailPage() {
       setNotes(bundle.notes);
       setNextActions(bundle.nextActions);
       setNextActionsDisclaimer(
-        nextActionsData?.disclaimer || 'Suggestions are rule-based hints only. No automated action is taken.',
+        nextActionsData?.disclaimer || t('nextActions.defaultDisclaimer'),
       );
       setUsingCache(false);
       setCacheSavedAt(new Date().toISOString());
@@ -250,15 +248,15 @@ export function CaseDetailPage() {
       if (err?.status === 0) {
         const hit = await applyCachedCase();
         if (!hit && mountedRef.current) {
-          setError('You are offline. Open this case once while connected to view it offline.');
+          setError(t('caseDetail.offlineNoCache'));
         }
       } else {
-        setError(err.message || 'Could not load this case.');
+        setError(translateApiError(err, t, 'caseDetail.loadError'));
       }
     } finally {
       if (mountedRef.current) setLoading(false);
     }
-  }, [token, id, isOnline, user?.id, applyCachedCase]);
+  }, [token, id, isOnline, user?.id, applyCachedCase, t]);
 
   useEffect(() => {
     loadCase();
@@ -313,7 +311,7 @@ export function CaseDetailPage() {
     setGeoError('');
     setVisitFeedback(null);
     if (!navigator.geolocation) {
-      setGeoError('This browser does not support GPS check-in.');
+      setGeoError(t('caseDetail.gpsUnsupported'));
       return;
     }
 
@@ -328,7 +326,7 @@ export function CaseDetailPage() {
         setLocating(false);
       },
       (geoErr) => {
-        setGeoError(geoErrorMessage(geoErr));
+        setGeoError(geoErrorMessage(geoErr, t));
         setLocating(false);
       },
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 },
@@ -338,7 +336,7 @@ export function CaseDetailPage() {
   const handleVisitSubmit = async (event) => {
     event.preventDefault();
     if (!coords) {
-      setGeoError('Capture your GPS location before saving the check-in.');
+      setGeoError(t('caseDetail.gpsRequired'));
       return;
     }
     setSavingVisit(true);
@@ -366,7 +364,7 @@ export function CaseDetailPage() {
         setCoords(null);
         setVisitFeedback({
           type: 'info',
-          text: `Check-in saved offline (${formatDateTime(capturedAt)}). Waiting to sync.`,
+          text: t('caseDetail.checkInOffline', { time: formatDateTime(capturedAt, lang) }),
         });
         return;
       }
@@ -380,7 +378,10 @@ export function CaseDetailPage() {
       setCoords(null);
       setVisitFeedback({
         type: 'success',
-        text: `Check-in saved at ${formatDateTime(saved.checkin_time)}. Case status is now ${saved.case_status === 'IN_PROGRESS' ? 'In progress' : saved.case_status}.`,
+        text: t('caseDetail.checkInSaved', {
+          time: formatDateTime(saved.checkin_time, lang),
+          status: formatStatus(saved.case_status),
+        }),
       });
       await loadCase();
     } catch (err) {
@@ -398,20 +399,20 @@ export function CaseDetailPage() {
           setCoords(null);
           setVisitFeedback({
             type: 'info',
-            text: `Connection dropped. Check-in saved offline (${formatDateTime(capturedAt)}) and waiting to sync.`,
+            text: t('caseDetail.checkInDropped', { time: formatDateTime(capturedAt, lang) }),
           });
           return;
-        } catch (queueErr) {
+        } catch {
           setVisitFeedback({
             type: 'error',
-            text: queueErr?.message || 'Could not queue check-in offline.',
+            text: t('caseDetail.queueCheckInError'),
           });
           return;
         }
       }
       setVisitFeedback({
         type: 'error',
-        text: err.message || 'Could not save the visit check-in.',
+        text: translateApiError(err, t, 'caseDetail.checkInError'),
       });
     } finally {
       setSavingVisit(false);
@@ -442,7 +443,7 @@ export function CaseDetailPage() {
         setCallNotes('');
         setCallFeedback({
           type: 'info',
-          text: `Call saved offline (${formatDateTime(capturedAt)}). Waiting to sync.`,
+          text: t('caseDetail.callOffline', { time: formatDateTime(capturedAt, lang) }),
         });
         return;
       }
@@ -455,7 +456,7 @@ export function CaseDetailPage() {
       setCallNotes('');
       setCallFeedback({
         type: 'success',
-        text: `Call logged at ${formatDateTime(saved.sent_at)}.`,
+        text: t('caseDetail.callSaved', { time: formatDateTime(saved.sent_at, lang) }),
       });
       const [timelineData, attemptsData] = await Promise.all([
         agentApi.getCaseTimeline(token, id),
@@ -477,20 +478,20 @@ export function CaseDetailPage() {
           setCallNotes('');
           setCallFeedback({
             type: 'info',
-            text: `Connection dropped. Call saved offline (${formatDateTime(capturedAt)}) and waiting to sync.`,
+            text: t('caseDetail.callDropped', { time: formatDateTime(capturedAt, lang) }),
           });
           return;
-        } catch (queueErr) {
+        } catch {
           setCallFeedback({
             type: 'error',
-            text: queueErr?.message || 'Could not queue call offline.',
+            text: t('caseDetail.queueCallError'),
           });
           return;
         }
       }
       setCallFeedback({
         type: 'error',
-        text: err.message || 'Could not save the call log.',
+        text: translateApiError(err, t, 'caseDetail.callError'),
       });
     } finally {
       setSavingCall(false);
@@ -508,14 +509,14 @@ export function CaseDetailPage() {
         if (mountedRef.current) {
           setPaymentFeedback({
             type: 'error',
-            text: err.message || 'Could not load the payment receipt.',
+            text: translateApiError(err, t, 'caseDetail.receiptLoadError'),
           });
         }
       } finally {
         if (mountedRef.current) setLoadingReceiptId(null);
       }
     },
-    [token],
+    [token, t],
   );
 
   const pollPaymentStatus = useCallback(
@@ -533,8 +534,8 @@ export function CaseDetailPage() {
             type: 'success',
             text:
               Number(snapshot.amount_due) === 0
-                ? 'Payment confirmed by gateway. Case is now Paid.'
-                : `Partial payment confirmed. Remaining amount due: ${formatInr(snapshot.amount_due)}.`,
+                ? t('caseDetail.paymentFullConfirmed')
+                : t('caseDetail.paymentPartialConfirmed', { due: formatInr(snapshot.amount_due, lang) }),
           });
           await loadCase();
           await fetchReceipt(paymentId);
@@ -547,7 +548,7 @@ export function CaseDetailPage() {
           paymentIdempotencyRef.current = null;
           setPaymentFeedback({
             type: 'error',
-            text: 'Payment failed at the demo gateway. Case status is unchanged.',
+            text: t('caseDetail.paymentFailed'),
           });
           await loadCase();
           return;
@@ -561,11 +562,11 @@ export function CaseDetailPage() {
         stopPolling();
         setPaymentFeedback({
           type: 'error',
-          text: err.message || 'Could not check payment status. Refresh to retry.',
+          text: translateApiError(err, t, 'caseDetail.paymentStatusError'),
         });
       }
     },
-    [token, stopPolling, loadCase, fetchReceipt],
+    [token, stopPolling, loadCase, fetchReceipt, t, lang],
   );
 
   const handleCollectPayment = async (event) => {
@@ -575,11 +576,11 @@ export function CaseDetailPage() {
     const maxDue = Number(detail.amount_due ?? detail.account?.overdue_amount ?? 0);
     const numeric = Number(payAmount);
     if (!Number.isFinite(numeric) || numeric <= 0) {
-      setPayError('Enter an amount greater than 0.');
+      setPayError(t('pay.amountInvalidPositive'));
       return;
     }
     if (numeric > maxDue) {
-      setPayError(`Enter an amount up to ${formatInr(maxDue)}.`);
+      setPayError(t('caseDetail.amountMaxError', { max: formatInr(maxDue, lang) }));
       return;
     }
 
@@ -607,7 +608,7 @@ export function CaseDetailPage() {
       if (!mountedRef.current) return;
       setPaymentFeedback({
         type: 'error',
-        text: err.message || 'Could not initiate the payment.',
+        text: translateApiError(err, t, 'caseDetail.paymentInitError'),
       });
     } finally {
       paymentSubmitRef.current = false;
@@ -627,7 +628,7 @@ export function CaseDetailPage() {
       if (mountedRef.current) {
         setPaymentFeedback({
           type: 'error',
-          text: err.message || 'Could not reach the mock gateway.',
+          text: translateApiError(err, t, 'caseDetail.gatewayError'),
         });
       }
     } finally {
@@ -640,9 +641,9 @@ export function CaseDetailPage() {
       <>
         <Link to="/agent" className="back-link">
           <ArrowLeftIcon size={16} />
-          <span>Back to worklist</span>
+          <span>{t('sync.backToWorklist')}</span>
         </Link>
-        <div className="skeleton-stack" role="status" aria-label="Loading case">
+        <div className="skeleton-stack" role="status" aria-label={t('caseDetail.loadingCase')}>
           <div className="skeleton-card" />
           <div className="skeleton-card" />
         </div>
@@ -655,14 +656,14 @@ export function CaseDetailPage() {
       <>
         <Link to="/agent" className="back-link">
           <ArrowLeftIcon size={16} />
-          <span>Back to worklist</span>
+          <span>{t('sync.backToWorklist')}</span>
         </Link>
         <div className="notice notice--error" role="alert">
           <span className="notice__icon"><AlertIcon size={16} /></span>
           <div className="form-stack">
-            <span>{error || 'Case not found.'}</span>
+            <span>{error || t('caseDetail.notFound')}</span>
             <button type="button" className="btn btn--quiet" onClick={loadCase}>
-              Try again
+              {t('pay.tryAgain')}
             </button>
           </div>
         </div>
@@ -692,7 +693,7 @@ export function CaseDetailPage() {
         setRevealSecondsLeft((prev) => (prev > 1 ? prev - 1 : 0));
       }, 1000);
     } catch (err) {
-      setRevealError(err?.message || 'Unable to reveal phone number.');
+      setRevealError(translateApiError(err, t, 'caseDetail.revealError'));
     } finally {
       setRevealingPhone(false);
     }
@@ -702,7 +703,7 @@ export function CaseDetailPage() {
     <>
       <Link to="/agent" className="back-link">
         <ArrowLeftIcon size={16} />
-        <span>Back to worklist</span>
+        <span>{t('sync.backToWorklist')}</span>
       </Link>
 
       {(!isOnline || usingCache) && <OfflineBanner savedAt={cacheSavedAt} />}
@@ -722,37 +723,36 @@ export function CaseDetailPage() {
           <div className="notice notice--warning" role="status">
             <span className="notice__icon"><AlertIcon size={16} /></span>
             <span>
-              Manager override active: adjusted from computed score{' '}
-              <strong className="num">{detail.active_override.original_score}</strong> to{' '}
-              <strong className="num">{detail.active_override.override_score}</strong> by{' '}
-              {detail.active_override.created_by_name || 'Manager'} until{' '}
-              <span className="num">{formatDateTime(detail.active_override.expires_at)}</span>.
-              {' '}Reason: {detail.active_override.reason}
+              {t('caseDetail.overrideBanner', {
+                original: detail.active_override.original_score,
+                override: detail.active_override.override_score,
+                by: detail.active_override.created_by_name || 'Manager',
+                until: formatDateTime(detail.active_override.expires_at, lang),
+                reason: detail.active_override.reason,
+              })}
             </span>
           </div>
         )}
       </header>
 
       <section className="detail-section" aria-labelledby="borrower-heading">
-        <h2 id="borrower-heading" className="section-heading">Borrower</h2>
+        <h2 id="borrower-heading" className="section-heading">{t('caseDetail.borrowerHeading')}</h2>
         {borrower.do_not_contact && (
           <div className="notice notice--warning" role="status">
             <span className="notice__icon"><AlertIcon size={16} /></span>
-            <span>
-              Borrower asked to stop reminder messages. Digital reminders are paused; field visits remain permitted.
-            </span>
+            <span>{t('caseDetail.optOutNotice')}</span>
           </div>
         )}
         <dl className="kv-list">
           <div className="kv-item kv-item--wide">
-            <dt>Phone</dt>
+            <dt>{t('caseDetail.phone')}</dt>
             <dd className="num reveal-phone-row">
               {revealedPhone ? (
                 <>
                   <a href={`tel:${revealedPhone}`} className="tel-link">
                     {revealedPhone}
                   </a>
-                  <span className="detail-sub">Hides in {revealSecondsLeft}s</span>
+                  <span className="detail-sub">{t('caseDetail.hidesIn', { seconds: revealSecondsLeft })}</span>
                 </>
               ) : (
                 <span>{borrower.phone}</span>
@@ -768,10 +768,10 @@ export function CaseDetailPage() {
                       setShowRevealConfirm(true);
                     }}
                   >
-                    Show phone number
+                    {t('caseDetail.showPhone')}
                   </button>
                   {!isOnline && (
-                    <span className="detail-sub">Needs a connection</span>
+                    <span className="detail-sub">{t('common.needsConnection')}</span>
                   )}
                 </>
               )}
@@ -779,13 +779,13 @@ export function CaseDetailPage() {
           </div>
           {showRevealConfirm && !revealedPhone && !isClosed && (
             <div className="kv-item kv-item--wide">
-              <div className="notice" role="region" aria-label="Confirm phone reveal">
+              <div className="notice" role="region" aria-label={t('caseDetail.confirmRevealAria')}>
                 <div className="reveal-confirm-body">
                   <p>
-                    <strong>This is logged.</strong> Select why you need the full number:
+                    <strong>{t('caseDetail.revealLoggedPrefix')}</strong> {t('caseDetail.revealLoggedBody')}
                   </p>
                   <div className="reveal-confirm-controls">
-                    <label className="sr-only" htmlFor="reveal-reason-select">Reveal reason</label>
+                    <label className="sr-only" htmlFor="reveal-reason-select">{t('caseDetail.revealReasonAria')}</label>
                     <select
                       id="reveal-reason-select"
                       className="field__control"
@@ -793,8 +793,8 @@ export function CaseDetailPage() {
                       onChange={(e) => setRevealReason(e.target.value)}
                       disabled={revealingPhone}
                     >
-                      <option value="CALL_BORROWER">Call borrower</option>
-                      <option value="VERIFY_IDENTITY">Verify identity</option>
+                      <option value="CALL_BORROWER">{t('caseDetail.revealCall')}</option>
+                      <option value="VERIFY_IDENTITY">{t('caseDetail.revealVerify')}</option>
                     </select>
                     <button
                       type="button"
@@ -802,7 +802,7 @@ export function CaseDetailPage() {
                       onClick={handleRevealPhone}
                       disabled={revealingPhone}
                     >
-                      {revealingPhone ? 'Revealing…' : 'Confirm reveal'}
+                      {revealingPhone ? t('caseDetail.revealing') : t('caseDetail.confirmReveal')}
                     </button>
                     <button
                       type="button"
@@ -810,7 +810,7 @@ export function CaseDetailPage() {
                       onClick={() => setShowRevealConfirm(false)}
                       disabled={revealingPhone}
                     >
-                      Cancel
+                      {t('common.cancel')}
                     </button>
                   </div>
                   {revealError && (
@@ -821,62 +821,62 @@ export function CaseDetailPage() {
             </div>
           )}
           <div className="kv-item">
-            <dt>Language</dt>
+            <dt>{t('caseDetail.language')}</dt>
             <dd>{borrower.preferred_language}</dd>
           </div>
           {borrower.email && (
             <div className="kv-item kv-item--wide">
-              <dt>Email (masked)</dt>
+              <dt>{t('caseDetail.emailMasked')}</dt>
               <dd>{borrower.email}</dd>
             </div>
           )}
           {borrower.address && (
             <div className="kv-item kv-item--wide">
-              <dt>Area (city and pin)</dt>
+              <dt>{t('caseDetail.areaCityPin')}</dt>
               <dd>{borrower.address}</dd>
             </div>
           )}
         </dl>
-        <p className="detail-sub">Phone, email, street address, and account number are masked for your role.</p>
+        <p className="detail-sub">{t('caseDetail.maskedNotice')}</p>
       </section>
 
       <section className="detail-section" aria-labelledby="account-heading">
-        <h2 id="account-heading" className="section-heading">Loan account</h2>
+        <h2 id="account-heading" className="section-heading">{t('caseDetail.loanAccountHeading')}</h2>
         <dl className="kv-list">
           <div className="kv-item kv-item--wide">
-            <dt>Account number</dt>
+            <dt>{t('caseDetail.accountNumber')}</dt>
             <dd className="num">{maskAccount(account.masked_account || account.account_number)}</dd>
           </div>
           <div className="kv-item">
-            <dt>Overdue amount</dt>
-            <dd className="num">{formatInr(account.overdue_amount)}</dd>
+            <dt>{t('caseDetail.overdueAmount')}</dt>
+            <dd className="num">{formatInr(account.overdue_amount, lang)}</dd>
           </div>
           <div className="kv-item">
-            <dt>Days past due</dt>
+            <dt>{t('caseDetail.daysPastDue')}</dt>
             <dd className="num">{account.dpd}</dd>
           </div>
           <div className="kv-item">
-            <dt>EMI amount</dt>
-            <dd className="num">{formatInr(account.emi_amount)}</dd>
+            <dt>{t('caseDetail.emiAmount')}</dt>
+            <dd className="num">{formatInr(account.emi_amount, lang)}</dd>
           </div>
           <div className="kv-item">
-            <dt>Missed EMIs</dt>
+            <dt>{t('caseDetail.missedEmis')}</dt>
             <dd className="num">{account.missed_emis}</dd>
           </div>
           <div className="kv-item">
-            <dt>Loan amount</dt>
-            <dd className="num">{formatInr(account.loan_amount)}</dd>
+            <dt>{t('caseDetail.loanAmount')}</dt>
+            <dd className="num">{formatInr(account.loan_amount, lang)}</dd>
           </div>
           <div className="kv-item">
-            <dt>Last payment</dt>
-            <dd className="num">{account.last_payment_date || 'None recorded'}</dd>
+            <dt>{t('caseDetail.lastPayment')}</dt>
+            <dd className="num">{account.last_payment_date || t('caseDetail.noneRecorded')}</dd>
           </div>
         </dl>
       </section>
 
       <section className="detail-section" aria-labelledby="score-heading">
         <h2 id="score-heading" className="section-heading">
-          Risk score reasons
+          {t('caseDetail.riskReasonsHeading')}
         </h2>
         <ul className="reason-list">
           {detail.reasons.map((reason) => (
@@ -893,7 +893,7 @@ export function CaseDetailPage() {
       />
 
       <section className="action-panel" aria-labelledby="visit-heading">
-        <h2 id="visit-heading" className="section-heading">Check in at location</h2>
+        <h2 id="visit-heading" className="section-heading">{t('caseDetail.checkInHeading')}</h2>
         <button
           type="button"
           className="btn btn--secondary btn--full"
@@ -902,7 +902,7 @@ export function CaseDetailPage() {
           aria-busy={locating}
         >
           {locating ? <span className="spinner" aria-hidden="true" /> : <MapPinIcon size={18} />}
-          <span>{locating ? 'Capturing GPS…' : coords ? 'Refresh GPS location' : 'Check in at location'}</span>
+          <span>{locating ? t('caseDetail.capturingGps') : coords ? t('caseDetail.refreshGps') : t('caseDetail.checkInHeading')}</span>
         </button>
 
         {geoError && (
@@ -911,7 +911,7 @@ export function CaseDetailPage() {
             <div className="form-stack">
               <span>{geoError}</span>
               <button type="button" className="btn btn--quiet" onClick={captureLocation}>
-                Retry
+                {t('common.retry')}
               </button>
             </div>
           </div>
@@ -919,14 +919,14 @@ export function CaseDetailPage() {
 
         {coords && (
           <div className="coords-box" role="status">
-            <span className="num">Coordinates: {formatCoords(coords.latitude, coords.longitude)}</span>
-            <span className="num">Captured: {formatDateTime(coords.capturedAt)}</span>
+            <span className="num">{t('caseDetail.coordsLabel', { coords: formatCoords(coords.latitude, coords.longitude) })}</span>
+            <span className="num">{t('caseDetail.capturedLabel', { time: formatDateTime(coords.capturedAt, lang) })}</span>
           </div>
         )}
 
         <form className="form-stack" onSubmit={handleVisitSubmit}>
           <div className="field">
-            <label className="field__label" htmlFor="visit-outcome">Visit outcome</label>
+            <label className="field__label" htmlFor="visit-outcome">{t('caseDetail.visitOutcome')}</label>
             <select
               id="visit-outcome"
               className="field__control"
@@ -935,17 +935,17 @@ export function CaseDetailPage() {
               disabled={savingVisit}
             >
               {VISIT_OUTCOMES.map((opt) => (
-                <option key={opt} value={opt}>{opt}</option>
+                <option key={opt.value} value={opt.value}>{t(opt.labelKey)}</option>
               ))}
             </select>
           </div>
 
           <div className="field">
-            <label className="field__label" htmlFor="visit-notes">Visit notes (optional)</label>
+            <label className="field__label" htmlFor="visit-notes">{t('caseDetail.visitNotes')}</label>
             <textarea
               id="visit-notes"
               className="field__control field__textarea"
-              placeholder="Summary of the doorstep visit"
+              placeholder={t('caseDetail.visitNotesPlaceholder')}
               value={visitNotes}
               onChange={(e) => setVisitNotes(e.target.value)}
               disabled={savingVisit}
@@ -981,8 +981,10 @@ export function CaseDetailPage() {
             <div key={item.client_action_id} className="notice notice--warning" role="status">
               <span className="notice__icon"><ClockIcon size={16} /></span>
               <span>
-                Waiting to sync: {item.payload?.outcome || 'Visit check-in'} (
-                {formatDateTime(item.captured_at)})
+                {t('caseDetail.waitingSyncLine', {
+                  label: item.payload?.outcome || t('sync.typeVisit'),
+                  time: formatDateTime(item.captured_at, lang),
+                })}
               </span>
             </div>
           ))}
@@ -994,16 +996,16 @@ export function CaseDetailPage() {
             aria-busy={savingVisit}
           >
             {savingVisit && <span className="spinner" aria-hidden="true" />}
-            <span>{savingVisit ? 'Saving check-in…' : 'Save check-in'}</span>
+            <span>{savingVisit ? t('caseDetail.savingCheckIn') : t('caseDetail.saveCheckIn')}</span>
           </button>
         </form>
       </section>
 
       <section className="action-panel" aria-labelledby="call-heading">
-        <h2 id="call-heading" className="section-heading">Log a call</h2>
+        <h2 id="call-heading" className="section-heading">{t('caseDetail.callHeading')}</h2>
         <form className="form-stack" onSubmit={handleCallSubmit}>
           <div className="field">
-            <label className="field__label" htmlFor="call-outcome">Call outcome</label>
+            <label className="field__label" htmlFor="call-outcome">{t('caseDetail.callOutcome')}</label>
             <select
               id="call-outcome"
               className="field__control"
@@ -1012,17 +1014,17 @@ export function CaseDetailPage() {
               disabled={savingCall}
             >
               {CALL_OUTCOMES.map((opt) => (
-                <option key={opt} value={opt}>{opt}</option>
+                <option key={opt.value} value={opt.value}>{t(opt.labelKey)}</option>
               ))}
             </select>
           </div>
 
           <div className="field">
-            <label className="field__label" htmlFor="call-notes">Call notes (optional)</label>
+            <label className="field__label" htmlFor="call-notes">{t('caseDetail.callNotes')}</label>
             <textarea
               id="call-notes"
               className="field__control field__textarea"
-              placeholder="Borrower response or next step"
+              placeholder={t('caseDetail.callNotesPlaceholder')}
               value={callNotes}
               onChange={(e) => setCallNotes(e.target.value)}
               disabled={savingCall}
@@ -1058,8 +1060,10 @@ export function CaseDetailPage() {
             <div key={item.client_action_id} className="notice notice--warning" role="status">
               <span className="notice__icon"><ClockIcon size={16} /></span>
               <span>
-                Waiting to sync: {item.payload?.outcome || 'Call logged'} (
-                {formatDateTime(item.captured_at)})
+                {t('caseDetail.waitingSyncLine', {
+                  label: item.payload?.outcome || t('sync.descCall'),
+                  time: formatDateTime(item.captured_at, lang),
+                })}
               </span>
             </div>
           ))}
@@ -1071,7 +1075,7 @@ export function CaseDetailPage() {
             aria-busy={savingCall}
           >
             {savingCall ? <span className="spinner" aria-hidden="true" /> : <PhoneIcon size={18} />}
-            <span>{savingCall ? 'Saving call…' : 'Save call log'}</span>
+            <span>{savingCall ? t('caseDetail.savingCall') : t('caseDetail.saveCall')}</span>
           </button>
         </form>
       </section>
@@ -1122,18 +1126,18 @@ export function CaseDetailPage() {
       />
 
       <section className="action-panel" aria-labelledby="payment-heading">
-        <h2 id="payment-heading" className="section-heading">Collect payment</h2>
+        <h2 id="payment-heading" className="section-heading">{t('caseDetail.collectHeading')}</h2>
         {!isOnline && (
           <div className="notice notice--warning" role="status">
             <span className="notice__icon"><AlertIcon size={16} /></span>
-            <span>Needs a connection. Payments are never processed offline.</span>
+            <span>{t('caseDetail.paymentOfflineNotice')}</span>
           </div>
         )}
         <div className="payment-balance">
           <div>
-            <p className="detail-sub">Amount due</p>
+            <p className="detail-sub">{t('caseDetail.amountDue')}</p>
             <p className="payment-balance__value">
-              {formatInr(detail.amount_due ?? account.overdue_amount)}
+              {formatInr(detail.amount_due ?? account.overdue_amount, lang)}
             </p>
           </div>
           <span
@@ -1152,15 +1156,15 @@ export function CaseDetailPage() {
         </div>
 
         {Number(detail.amount_paid || 0) > 0 && (
-          <p className="detail-sub num">Confirmed paid so far: {formatInr(detail.amount_paid)}</p>
+          <p className="detail-sub num">{t('caseDetail.confirmedPaidSoFar', { amount: formatInr(detail.amount_paid, lang) })}</p>
         )}
 
-        <p className="detail-sub">Demo payment, no real money. Case turns Paid only after gateway confirmation.</p>
+        <p className="detail-sub">{t('caseDetail.demoPaymentNote')}</p>
 
         {detail.status !== 'PAID' && detail.status !== 'CLOSED' && !pendingPayment && (
           <form className="form-stack" onSubmit={handleCollectPayment} noValidate>
             <div className="field">
-              <label className="field__label" htmlFor="collect-amount">Payment amount (INR)</label>
+              <label className="field__label" htmlFor="collect-amount">{t('caseDetail.paymentAmountLabel')}</label>
               <input
                 id="collect-amount"
                 type="number"
@@ -1184,7 +1188,7 @@ export function CaseDetailPage() {
                 className={`field__helper ${payError ? 'field__helper--error' : ''}`}
                 role={payError ? 'alert' : undefined}
               >
-                {payError || 'On-spot payment uses an idempotency key to prevent double posting.'}
+                {payError || t('caseDetail.idempotencyHelp')}
               </span>
             </div>
 
@@ -1195,7 +1199,7 @@ export function CaseDetailPage() {
               aria-busy={savingPayment}
             >
               {savingPayment && <span className="spinner" aria-hidden="true" />}
-              <span>{savingPayment ? 'Initiating payment…' : 'Collect payment'}</span>
+              <span>{savingPayment ? t('caseDetail.initiatingPayment') : t('caseDetail.collectHeading')}</span>
             </button>
           </form>
         )}
@@ -1205,8 +1209,10 @@ export function CaseDetailPage() {
             <div className="notice notice--warning" role="status">
               <span className="notice__icon"><ClockIcon size={16} /></span>
               <span>
-                Waiting for confirmation for {formatInr(pendingPayment.amount)} (Ref{' '}
-                <span className="num">{pendingPayment.gateway_reference}</span>). Case status updates only after confirmation.
+                {t('caseDetail.waitingConfirmBody', {
+                  amount: formatInr(pendingPayment.amount, lang),
+                  ref: pendingPayment.gateway_reference,
+                })}
               </span>
             </div>
             <div className="pay-actions">
@@ -1218,7 +1224,7 @@ export function CaseDetailPage() {
                 aria-busy={triggeringGateway}
               >
                 {triggeringGateway && <span className="spinner" aria-hidden="true" />}
-                <span>Confirm (MOCK)</span>
+                <span>{t('pay.confirmMock')}</span>
               </button>
               <button
                 type="button"
@@ -1226,7 +1232,7 @@ export function CaseDetailPage() {
                 onClick={() => handleDemoGateway('FAILED')}
                 disabled={triggeringGateway || !isOnline}
               >
-                Fail (MOCK)
+                {t('pay.failMock')}
               </button>
             </div>
           </div>
@@ -1259,14 +1265,14 @@ export function CaseDetailPage() {
         {activeReceipt && <ReceiptBox receipt={activeReceipt} />}
 
         {casePayments.some((p) => p.receipt_available) && (
-          <ul className="payment-history-list" aria-label="Confirmed payments">
+          <ul className="payment-history-list" aria-label={t('caseDetail.confirmedPaymentsAria')}>
             {casePayments
               .filter((p) => p.receipt_available)
               .map((payment) => (
                 <li key={payment.id} className="payment-row">
                   <div className="contact-item__top">
                     <span className="contact-item__channel num">
-                      {formatInr(payment.amount)} ({payment.mode === 'ON_SPOT' ? 'On-spot' : 'Link'})
+                      {formatInr(payment.amount, lang)} ({payment.mode === 'ON_SPOT' ? t('caseDetail.modeOnSpot') : t('caseDetail.modeLink')})
                     </span>
                     <button
                       type="button"
@@ -1275,11 +1281,11 @@ export function CaseDetailPage() {
                       disabled={loadingReceiptId === payment.id}
                     >
                       <ReceiptIcon size={14} />
-                      <span>{loadingReceiptId === payment.id ? 'Loading…' : 'View receipt'}</span>
+                      <span>{loadingReceiptId === payment.id ? t('receipt.loadingReceipt') : t('receipt.viewReceipt')}</span>
                     </button>
                   </div>
                   <span className="timeline-item__time num">
-                    Confirmed {formatDateTime(payment.confirmed_at)}
+                    {t('sync.confirmedAt', { time: formatDateTime(payment.confirmed_at, lang) })}
                   </span>
                 </li>
               ))}
@@ -1288,9 +1294,9 @@ export function CaseDetailPage() {
       </section>
 
       <section className="detail-section" aria-labelledby="contacts-heading">
-        <h2 id="contacts-heading" className="section-heading">Contact history</h2>
+        <h2 id="contacts-heading" className="section-heading">{t('caseDetail.contactHistoryHeading')}</h2>
         {contactAttempts.length === 0 ? (
-          <p className="home-subtitle">No contact attempts recorded yet.</p>
+          <p className="home-subtitle">{t('caseDetail.noContacts')}</p>
         ) : (
           <ul className="contact-list">
             {contactAttempts.map((attempt) => (
@@ -1299,13 +1305,13 @@ export function CaseDetailPage() {
                   <span className="contact-item__channel">
                     {formatChannel(attempt.channel)}
                     {attempt.language ? `, ${formatLanguage(attempt.language)}` : ''}
-                    {attempt.is_mock ? ' (MOCK)' : ''}
+                    {attempt.is_mock ? ` (${t('common.mock')})` : ''}
                   </span>
                   <AttemptStatusChip status={attempt.status} />
                 </div>
                 <p className="contact-item__reason">{attempt.reason}</p>
                 <span className="timeline-item__time num">
-                  {formatDateTime(attempt.sent_at)}
+                  {formatDateTime(attempt.sent_at, lang)}
                 </span>
               </li>
             ))}
@@ -1314,16 +1320,16 @@ export function CaseDetailPage() {
       </section>
 
       <section className="detail-section" aria-labelledby="history-heading">
-        <h2 id="history-heading" className="section-heading">Score history</h2>
+        <h2 id="history-heading" className="section-heading">{t('caseDetail.scoreHistoryHeading')}</h2>
         <ul className="history-list">
           {detail.score_history.map((entry) => (
             <li key={entry.id} className="history-item">
               <div className="timeline-item__top">
                 <span className="timeline-item__title num">
-                  Score {entry.score} ({entry.band})
+                  {t('caseDetail.scoreEntry', { score: entry.score, band: entry.band })}
                 </span>
                 <span className="timeline-item__time num">
-                  {formatDateTime(entry.created_at)}
+                  {formatDateTime(entry.created_at, lang)}
                 </span>
               </div>
               <p className="timeline-item__detail">{entry.reasons.join('; ')}</p>
@@ -1333,19 +1339,19 @@ export function CaseDetailPage() {
       </section>
 
       <section className="detail-section" aria-labelledby="timeline-heading">
-        <h2 id="timeline-heading" className="section-heading">Case timeline</h2>
+        <h2 id="timeline-heading" className="section-heading">{t('caseDetail.timelineHeading')}</h2>
         {timeline.length === 0 && pendingForCase.length === 0 ? (
-          <p className="home-subtitle">No activity recorded yet.</p>
+          <p className="home-subtitle">{t('caseDetail.noActivity')}</p>
         ) : (
           <ol className="timeline-list">
             {timeline.map((event) => (
               <li key={event.id} className="timeline-item">
                 <div className="timeline-item__top">
                   <span className="timeline-item__title">
-                    {EVENT_LABELS[event.event_type] || event.event_type}: {event.title}
+                    {EVENT_LABEL_KEYS[event.event_type] ? t(EVENT_LABEL_KEYS[event.event_type]) : event.event_type}: {event.title}
                   </span>
                   <span className="timeline-item__time num">
-                    {formatDateTime(event.timestamp)}
+                    {formatDateTime(event.timestamp, lang)}
                   </span>
                 </div>
                 <p className="timeline-item__detail">{event.detail}</p>
@@ -1353,13 +1359,13 @@ export function CaseDetailPage() {
                   <div className="timeline-item__badges">
                     <span className="status-chip">
                       <ClockIcon size={12} />
-                      <span>Recorded offline</span>
+                      <span>{t('sync.recordedOffline')}</span>
                     </span>
                   </div>
                 )}
                 {typeof event.latitude === 'number' && typeof event.longitude === 'number' && (
                   <p className="timeline-item__time num">
-                    GPS: {formatCoords(event.latitude, event.longitude)}
+                    {t('caseDetail.gpsLine', { coords: formatCoords(event.latitude, event.longitude) })}
                   </p>
                 )}
               </li>
@@ -1368,15 +1374,15 @@ export function CaseDetailPage() {
               <li key={`pending-${item.client_action_id}`} className="timeline-item">
                 <div className="timeline-item__top">
                   <span className="timeline-item__title">
-                    {EVENT_LABELS[item.type] || item.type}: {item.payload?.outcome || 'Pending action'}
+                    {EVENT_LABEL_KEYS[item.type] ? t(EVENT_LABEL_KEYS[item.type]) : item.type}: {item.payload?.outcome || t('caseDetail.pendingAction')}
                   </span>
                   <span className="status-chip status-chip--warning">
                     <ClockIcon size={12} />
-                    <span>Waiting to sync</span>
+                    <span>{t('sync.waitingToSync')}</span>
                   </span>
                 </div>
                 <p className="timeline-item__time num">
-                  Captured {formatDateTime(item.captured_at)}
+                  {t('sync.captured', { time: formatDateTime(item.captured_at, lang) })}
                 </p>
               </li>
             ))}
@@ -1385,7 +1391,7 @@ export function CaseDetailPage() {
       </section>
 
       <section className="detail-section" aria-labelledby="notes-list-heading">
-        <h2 id="notes-list-heading" className="section-heading">Borrower notes</h2>
+        <h2 id="notes-list-heading" className="section-heading">{t('notes.listHeading')}</h2>
         <BorrowerNotesList
           notes={displayNotes}
           canCreatePromise={

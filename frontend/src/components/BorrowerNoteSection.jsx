@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { agentApi } from '../api/client';
+import { useT } from '../i18n';
+import { translateApiError } from '../i18n/errorMap';
 import { generateClientActionId } from '../offline/privacy';
 import {
   formatDate,
@@ -21,9 +23,6 @@ import {
 } from './Icons';
 import { SentimentChip } from './StatusChip';
 
-const VOICE_UNAVAILABLE_MSG =
-  'Voice input is not available in this browser. Type the note instead.';
-
 function getSpeechRecognitionCtor() {
   if (typeof window === 'undefined') return null;
   return window.SpeechRecognition || window.webkitSpeechRecognition || null;
@@ -39,6 +38,7 @@ export function BorrowerNoteSection({
   onSaved,
   onPrefillPromise,
 }) {
+  const { t, lang } = useT();
   const normalizedDefault = NOTE_LANGUAGE_OPTIONS.some((o) => o.value === defaultLanguage)
     ? defaultLanguage
     : 'en';
@@ -96,7 +96,7 @@ export function BorrowerNoteSection({
 
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
-      setVoiceMessage(VOICE_UNAVAILABLE_MSG);
+      setVoiceMessage(t('notes.voiceUnavailable'));
       return;
     }
 
@@ -139,19 +139,13 @@ export function BorrowerNoteSection({
       recognition.onerror = (event) => {
         const errCode = event?.error || '';
         if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
-          setVoiceMessage(
-            `${VOICE_UNAVAILABLE_MSG} Microphone permission was denied.`,
-          );
+          setVoiceMessage(`${t('notes.voiceUnavailable')} ${t('notes.micDenied')}`);
         } else if (errCode === 'network') {
-          setVoiceMessage(
-            'Speech service could not be reached. Check internet connection or type the note instead.',
-          );
+          setVoiceMessage(t('notes.speechNetwork'));
         } else if (errCode === 'audio-capture') {
-          setVoiceMessage(
-            `${VOICE_UNAVAILABLE_MSG} No microphone was detected.`,
-          );
+          setVoiceMessage(`${t('notes.voiceUnavailable')} ${t('notes.noMic')}`);
         } else if (errCode !== 'aborted' && errCode !== 'no-speech') {
-          setVoiceMessage(VOICE_UNAVAILABLE_MSG);
+          setVoiceMessage(t('notes.voiceUnavailable'));
         }
         setListening(false);
         setInterimText('');
@@ -165,7 +159,7 @@ export function BorrowerNoteSection({
 
       recognition.start();
     } catch {
-      setVoiceMessage(VOICE_UNAVAILABLE_MSG);
+      setVoiceMessage(t('notes.voiceUnavailable'));
       setListening(false);
       setInterimText('');
     }
@@ -189,7 +183,7 @@ export function BorrowerNoteSection({
     }
 
     if (!text.trim()) {
-      setFormError('Enter or dictate the borrower note before saving.');
+      setFormError(t('notes.emptyError'));
       return;
     }
 
@@ -208,7 +202,7 @@ export function BorrowerNoteSection({
 
     const saveOffline = async (prefixMsg) => {
       if (typeof onQueueOffline !== 'function') {
-        throw new Error('Needs a connection to save this note.');
+        throw new Error(t('notes.needsConnection'));
       }
       await onQueueOffline({
         type: 'NOTE',
@@ -235,7 +229,7 @@ export function BorrowerNoteSection({
 
     try {
       if (!isOnline) {
-        await saveOffline('Saved offline. Waiting to sync.');
+        await saveOffline(t('notes.saveOfflineMsg'));
         return;
       }
       const created = await agentApi.createNote(token, caseId, {
@@ -256,14 +250,14 @@ export function BorrowerNoteSection({
     } catch (err) {
       if (err?.status === 0 && typeof onQueueOffline === 'function') {
         try {
-          await saveOffline('Connection dropped. Saved offline and waiting to sync.');
+          await saveOffline(t('notes.saveDroppedMsg'));
           return;
-        } catch (queueErr) {
-          setFormError(queueErr?.message || 'Could not queue the borrower note offline.');
+        } catch {
+          setFormError(t('notes.queueError'));
           return;
         }
       }
-      setFormError(err?.message || 'Could not save the borrower note.');
+      setFormError(translateApiError(err, t, 'notes.saveError'));
     } finally {
       submitLockRef.current = false;
       setSaving(false);
@@ -272,11 +266,11 @@ export function BorrowerNoteSection({
 
   return (
     <section className="action-panel" aria-labelledby="note-heading">
-      <h2 id="note-heading" className="section-heading">Borrower note</h2>
+      <h2 id="note-heading" className="section-heading">{t('notes.heading')}</h2>
 
       <form className="form-stack" onSubmit={handleSave} noValidate>
         <div className="field">
-          <label className="field__label" htmlFor="note-language">Language</label>
+          <label className="field__label" htmlFor="note-language">{t('notes.language')}</label>
           <select
             id="note-language"
             className="field__control"
@@ -286,7 +280,7 @@ export function BorrowerNoteSection({
           >
             {NOTE_LANGUAGE_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
-                {opt.label} ({opt.nativeLabel})
+                {formatLanguage(opt.value)} ({opt.nativeLabel})
               </option>
             ))}
           </select>
@@ -301,7 +295,7 @@ export function BorrowerNoteSection({
               disabled={saving || !isOnline}
             >
               <MicIcon size={16} />
-              <span>Voice</span>
+              <span>{t('notes.voice')}</span>
             </button>
           ) : (
             <button
@@ -310,23 +304,23 @@ export function BorrowerNoteSection({
               onClick={stopListening}
             >
               <StopCircleIcon size={16} />
-              <span>Stop</span>
+              <span>{t('notes.stop')}</span>
             </button>
           )}
 
           <span className="note-source-chip">
             {source === 'VOICE' ? <MicIcon size={13} /> : <KeyboardIcon size={13} />}
-            <span>{source === 'VOICE' ? 'Voice transcript' : 'Typed'}</span>
+            <span>{source === 'VOICE' ? t('notes.voiceTranscript') : t('notes.typed')}</span>
           </span>
 
           {!isOnline && (
             <span className="field__helper">
-              Voice input needs a connection. Typing works offline.
+              {t('notes.voiceOfflineHint')}
             </span>
           )}
           {listening && (
             <span className="note-voice-status" role="status" aria-live="polite">
-              Listening ({getSpeechLangCode(language)})…
+              {t('notes.listening', { lang: getSpeechLangCode(language) })}
             </span>
           )}
         </div>
@@ -346,13 +340,13 @@ export function BorrowerNoteSection({
 
         <div className="field">
           <label className="field__label" htmlFor="note-text">
-            Borrower&apos;s own words
+            {t('notes.wordsLabel')}
           </label>
           <textarea
             id="note-text"
             className="field__control note-textarea"
             lang={language}
-            placeholder="Record what the borrower said and review before saving"
+            placeholder={t('notes.wordsPlaceholder')}
             value={text}
             onChange={handleTextChange}
             disabled={saving}
@@ -362,15 +356,12 @@ export function BorrowerNoteSection({
             aria-describedby="note-help"
           />
           <p id="note-help" className="note-help">
-            Audio is never recorded or stored. Only the text you confirm is saved. Chrome or Edge may
-            send speech to its own speech service, so voice input needs an internet connection.
-            Sentiment is a transparent rule-based label from a starter lexicon (drafted for demo,
-            to be reviewed by native speakers before real use), not a verdict about a person.
+            {t('notes.helpText')}
           </p>
         </div>
 
         <div className="field">
-          <label className="field__label" htmlFor="note-reason">Reason (optional)</label>
+          <label className="field__label" htmlFor="note-reason">{t('notes.reasonLabel')}</label>
           <select
             id="note-reason"
             className="field__control"
@@ -378,16 +369,16 @@ export function BorrowerNoteSection({
             onChange={(e) => setReasonCode(e.target.value)}
             disabled={saving}
           >
-            <option value="">Not specified</option>
+            <option value="">{t('notes.notSpecified')}</option>
             {NOTE_REASON_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
+              <option key={opt.value} value={opt.value}>{formatNoteReason(opt.value)}</option>
             ))}
           </select>
         </div>
 
         <div className="field">
           <label className="field__label" htmlFor="note-promise-date">
-            Stated promised date (optional, informational only)
+            {t('notes.statedDateLabel')}
           </label>
           <input
             id="note-promise-date"
@@ -398,7 +389,7 @@ export function BorrowerNoteSection({
             disabled={saving}
           />
           <span className="field__helper">
-            Saving a note never creates a promise automatically.
+            {t('notes.statedDateHelp')}
           </span>
         </div>
 
@@ -416,7 +407,7 @@ export function BorrowerNoteSection({
           aria-busy={saving}
         >
           {saving && <span className="spinner" aria-hidden="true" />}
-          <span>{saving ? 'Saving note…' : 'Save note'}</span>
+          <span>{saving ? t('notes.savingNote') : t('notes.saveNote')}</span>
         </button>
       </form>
 
@@ -430,7 +421,7 @@ export function BorrowerNoteSection({
           </span>
           <div className="form-stack">
             <div className="note-item__tags">
-              <strong>{savedNote.waiting_to_sync ? 'Waiting to sync' : 'Note saved'}</strong>
+              <strong>{savedNote.waiting_to_sync ? t('sync.waitingToSync') : t('notes.noteSaved')}</strong>
               {savedNote.sentiment && <SentimentChip sentiment={savedNote.sentiment} />}
               <span className="note-source-chip">
                 {savedNote.source === 'VOICE' ? <MicIcon size={12} /> : <KeyboardIcon size={12} />}
@@ -442,7 +433,7 @@ export function BorrowerNoteSection({
             <span className="timeline-item__time num">
               {formatLanguage(savedNote.language)}
               {savedNote.reason_code ? `, ${formatNoteReason(savedNote.reason_code)}` : ''}
-              {savedNote.created_at ? ` at ${formatDateTime(savedNote.created_at)}` : ''}
+              {savedNote.created_at ? ` · ${formatDateTime(savedNote.created_at, lang)}` : ''}
             </span>
             {savedNote.stated_promise_date && typeof onPrefillPromise === 'function' && (
               <button
@@ -451,7 +442,7 @@ export function BorrowerNoteSection({
                 onClick={() => onPrefillPromise(savedNote.stated_promise_date, savedNote.text)}
               >
                 <CalendarIcon size={14} />
-                <span>Create promise from this note ({formatDate(savedNote.stated_promise_date)})</span>
+                <span>{t('notes.createPromiseWithDate', { date: formatDate(savedNote.stated_promise_date, lang) })}</span>
               </button>
             )}
           </div>
@@ -462,8 +453,9 @@ export function BorrowerNoteSection({
 }
 
 export function BorrowerNotesList({ notes = [], onPrefillPromise, canCreatePromise = false }) {
+  const { t, lang } = useT();
   if (!notes.length) {
-    return <p className="home-subtitle">No borrower notes recorded yet.</p>;
+    return <p className="home-subtitle">{t('notes.emptyList')}</p>;
   }
 
   return (
@@ -475,34 +467,34 @@ export function BorrowerNotesList({ notes = [], onPrefillPromise, canCreatePromi
               <SentimentChip sentiment={note.sentiment} />
               <span className="note-source-chip">
                 {note.source === 'VOICE' ? <MicIcon size={12} /> : <KeyboardIcon size={12} />}
-                <span>{note.source === 'VOICE' ? 'Voice' : 'Typed'}</span>
+                <span>{note.source === 'VOICE' ? t('notes.voiceLabel') : t('notes.typed')}</span>
               </span>
               <span className="note-source-chip">{formatLanguage(note.language)}</span>
             </div>
-            <span className="timeline-item__time num">{formatDateTime(note.created_at)}</span>
+            <span className="timeline-item__time num">{formatDateTime(note.created_at, lang)}</span>
           </div>
 
           <p className="note-text" lang={note.language}>{note.text}</p>
 
           <div className="note-meta">
-            <span>By {note.agent_name}</span>
-            {note.reason_code && <span>Reason: {formatNoteReason(note.reason_code)}</span>}
+            <span>{t('notes.byAgent', { name: note.agent_name })}</span>
+            {note.reason_code && <span>{t('notes.reasonMeta', { reason: formatNoteReason(note.reason_code) })}</span>}
             {note.stated_promise_date && (
-              <span className="num">Stated date: {formatDate(note.stated_promise_date)}</span>
+              <span className="num">{t('notes.statedDateMeta', { date: formatDate(note.stated_promise_date, lang) })}</span>
             )}
             {note.sentiment_original && note.sentiment_original !== note.sentiment && (
-              <span>Original rule label: {note.sentiment_original}</span>
+              <span>{t('notes.originalRule', { label: note.sentiment_original })}</span>
             )}
             {note.recorded_offline && (
               <span className="status-chip">
                 <ClockIcon size={12} />
-                <span>Recorded offline</span>
+                <span>{t('sync.recordedOffline')}</span>
               </span>
             )}
             {note.waiting_to_sync && (
               <span className="status-chip status-chip--warning">
                 <ClockIcon size={12} />
-                <span>Waiting to sync</span>
+                <span>{t('sync.waitingToSync')}</span>
               </span>
             )}
           </div>
@@ -515,7 +507,7 @@ export function BorrowerNotesList({ notes = [], onPrefillPromise, canCreatePromi
                 onClick={() => onPrefillPromise(note.stated_promise_date, note.text)}
               >
                 <CalendarIcon size={14} />
-                <span>Create promise from this note</span>
+                <span>{t('notes.createPromise')}</span>
               </button>
             </div>
           )}

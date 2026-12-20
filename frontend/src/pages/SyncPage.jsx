@@ -10,22 +10,23 @@ import {
   WifiOffIcon,
 } from '../components/Icons';
 import { useOffline } from '../context/OfflineContext';
-import { formatDateTime, pluralize } from '../utils/format';
+import { useT } from '../i18n';
+import { formatDateTime } from '../utils/format';
 
-const ACTION_TYPE_LABELS = {
-  VISIT: 'Visit check-in',
-  CALL: 'Call log',
-  NOTE: 'Borrower note',
-  PROMISE: 'Promise to pay',
+const ACTION_TYPE_KEYS = {
+  VISIT: 'sync.typeVisit',
+  CALL: 'sync.typeCall',
+  NOTE: 'sync.typeNote',
+  PROMISE: 'sync.typePromise',
 };
 
-function describePayload(item) {
+function describePayload(item, t) {
   const payload = item?.payload || {};
-  if (item.type === 'VISIT') return payload.outcome || 'Field check-in';
-  if (item.type === 'CALL') return payload.outcome || 'Call logged';
-  if (item.type === 'NOTE') return payload.language ? `Note (${payload.language})` : 'Borrower note';
+  if (item.type === 'VISIT') return payload.outcome || t('sync.descVisit');
+  if (item.type === 'CALL') return payload.outcome || t('sync.descCall');
+  if (item.type === 'NOTE') return payload.language ? t('sync.descNoteLang', { lang: payload.language }) : t('sync.typeNote');
   if (item.type === 'PROMISE') {
-    return payload.promised_date ? `Due ${payload.promised_date}` : 'Promise recorded';
+    return payload.promised_date ? t('sync.descPromiseDue', { date: payload.promised_date }) : t('sync.descPromise');
   }
   return item.type;
 }
@@ -49,18 +50,19 @@ export function SyncPage() {
     dismissSynced,
     clearSynced,
   } = useOffline();
+  const { t, lang } = useT();
 
   return (
     <>
-      <section className="home-head" aria-label="Sync header">
+      <section className="home-head" aria-label={t('sync.headerAria')}>
         <div>
-          <h1 className="home-title">Sync status</h1>
+          <h1 className="home-title">{t('sync.title')}</h1>
           <p className="home-subtitle">
             {isOnline
               ? isSyncing
-                ? 'Syncing waiting actions…'
-                : 'Connected to RecoverIQ'
-              : 'Working offline on saved data'}
+                ? t('sync.subtitleSyncing')
+                : t('sync.subtitleOnline')
+              : t('sync.subtitleOffline')}
           </p>
         </div>
         <button
@@ -73,12 +75,12 @@ export function SyncPage() {
           <span className={isSyncing ? 'sync-chip__spin' : undefined} aria-hidden="true">
             <RefreshIcon size={16} />
           </span>
-          <span>{isSyncing ? 'Syncing…' : 'Sync now'}</span>
+          <span>{isSyncing ? t('sync.syncing') : t('sync.syncNow')}</span>
         </button>
       </section>
 
       {!isOnline && (
-        <OfflineBanner message="Needs a connection to sync. Queued actions stay safe on this device until you reconnect." />
+        <OfflineBanner message={t('sync.offlineBanner')} />
       )}
 
       {storageError && (
@@ -114,41 +116,41 @@ export function SyncPage() {
         </div>
       )}
 
-      <section className="summary-strip" aria-label="Sync counts">
+      <section className="summary-strip" aria-label={t('sync.countsAria')}>
         <div className="summary-stat">
           <span className="summary-stat__value num">{pendingCount}</span>
-          <span className="summary-stat__label">Waiting</span>
+          <span className="summary-stat__label">{t('sync.waiting')}</span>
         </div>
         <div className="summary-stat">
           <span className="summary-stat__value num">{rejectedCount}</span>
-          <span className="summary-stat__label">Rejected</span>
+          <span className="summary-stat__label">{t('sync.rejected')}</span>
         </div>
         <div className="summary-stat">
           <span className="summary-stat__value num">{syncedCount}</span>
-          <span className="summary-stat__label">Synced</span>
+          <span className="summary-stat__label">{t('sync.synced')}</span>
         </div>
       </section>
 
       <div className="sync-meta-line">
         <span className="status-chip">
           {isOnline ? <WifiIcon size={12} /> : <WifiOffIcon size={12} />}
-          <span>{isOnline ? 'Online' : 'Offline'}</span>
+          <span>{isOnline ? t('offline.online') : t('offline.offline')}</span>
         </span>
         <span className="detail-sub num">
-          {lastSyncedAt ? `Last synced: ${formatDateTime(lastSyncedAt)}` : 'Not synced yet this session'}
+          {lastSyncedAt ? t('sync.lastSynced', { time: formatDateTime(lastSyncedAt, lang) }) : t('sync.notSyncedYet')}
         </span>
       </div>
 
       <section className="detail-section" aria-labelledby="sync-pending-heading">
         <h2 id="sync-pending-heading" className="section-heading">
-          Pending ({pendingCount})
+          {t('sync.pendingHeading', { count: pendingCount })}
         </h2>
         {pendingCount === 0 ? (
           <p className="home-subtitle">
-            No actions waiting to sync. Visits, calls, notes, and promises saved offline appear here.
+            {t('sync.noPending')}
           </p>
         ) : (
-          <ul className="sync-list" aria-label="Pending sync actions">
+          <ul className="sync-list" aria-label={t('sync.pendingAria')}>
             {pendingItems.map((item) => (
               <li key={item.client_action_id} className="sync-item">
                 <div className="sync-item__top">
@@ -157,15 +159,15 @@ export function SyncPage() {
                   </Link>
                   <span className="status-chip status-chip--warning">
                     <ClockIcon size={12} />
-                    <span>{item.status === 'SYNCING' ? 'Syncing…' : 'Waiting to sync'}</span>
+                    <span>{item.status === 'SYNCING' ? t('sync.syncing') : t('sync.waitingToSync')}</span>
                   </span>
                 </div>
                 <p className="sync-item__meta">
-                  {ACTION_TYPE_LABELS[item.type] || item.type}: {describePayload(item)}
+                  {ACTION_TYPE_KEYS[item.type] ? t(ACTION_TYPE_KEYS[item.type]) : item.type}: {describePayload(item, t)}
                 </p>
                 <p className="timeline-item__time num">
-                  Captured {formatDateTime(item.captured_at)}
-                  {item.attempts > 0 ? ` · ${pluralize(item.attempts, 'retry', 'retries')}` : ''}
+                  {t('sync.captured', { time: formatDateTime(item.captured_at, lang) })}
+                  {item.attempts > 0 ? ` (${t('sync.retryCount', { count: item.attempts })})` : ''}
                 </p>
                 {item.error_message && (
                   <p className="sync-item__reason" role="status">{item.error_message}</p>
@@ -178,12 +180,12 @@ export function SyncPage() {
 
       <section className="detail-section" aria-labelledby="sync-rejected-heading">
         <h2 id="sync-rejected-heading" className="section-heading">
-          Rejected ({rejectedCount})
+          {t('sync.rejectedHeading', { count: rejectedCount })}
         </h2>
         {rejectedCount === 0 ? (
-          <p className="home-subtitle">No rejected actions to review.</p>
+          <p className="home-subtitle">{t('sync.noRejected')}</p>
         ) : (
-          <ul className="sync-list" aria-label="Rejected sync actions">
+          <ul className="sync-list" aria-label={t('sync.rejectedAria')}>
             {rejectedItems.map((item) => (
               <li key={item.client_action_id} className="sync-item sync-item--error">
                 <div className="sync-item__top">
@@ -192,18 +194,18 @@ export function SyncPage() {
                   </Link>
                   <span className="status-chip status-chip--error">
                     <AlertIcon size={12} />
-                    <span>Rejected</span>
+                    <span>{t('sync.rejected')}</span>
                   </span>
                 </div>
                 <p className="sync-item__meta">
-                  {ACTION_TYPE_LABELS[item.type] || item.type}: {describePayload(item)}
+                  {ACTION_TYPE_KEYS[item.type] ? t(ACTION_TYPE_KEYS[item.type]) : item.type}: {describePayload(item, t)}
                 </p>
                 <p className="sync-item__reason" role="alert">
-                  {item.reject_reason || 'Rejected by server.'}
+                  {item.reject_reason || t('sync.rejectedByServer')}
                 </p>
                 <div className="sync-item__foot">
                   <span className="timeline-item__time num">
-                    Captured {formatDateTime(item.captured_at)}
+                    {t('sync.captured', { time: formatDateTime(item.captured_at, lang) })}
                   </span>
                   <button
                     type="button"
@@ -211,7 +213,7 @@ export function SyncPage() {
                     onClick={() => dismissRejected(item.client_action_id)}
                   >
                     <TrashIcon size={14} />
-                    <span>Dismiss</span>
+                    <span>{t('sync.dismiss')}</span>
                   </button>
                 </div>
               </li>
@@ -223,26 +225,26 @@ export function SyncPage() {
       <section className="detail-section" aria-labelledby="sync-done-heading">
         <div className="sync-section-head">
           <h2 id="sync-done-heading" className="section-heading">
-            Synced ({syncedCount})
+            {t('sync.syncedHeading', { count: syncedCount })}
           </h2>
           {syncedCount > 0 && (
             <button type="button" className="btn btn--quiet" onClick={clearSynced}>
-              Clear history
+              {t('sync.clearHistory')}
             </button>
           )}
         </div>
         {syncedCount === 0 ? (
           <div className="empty-state">
-            <h3 className="empty-state__title">No synced items yet</h3>
+            <h3 className="empty-state__title">{t('sync.noSyncedTitle')}</h3>
             <p className="empty-state__body">
-              Once the server confirms your queued actions, they stay listed here for peace of mind.
+              {t('sync.noSyncedBody')}
             </p>
             <Link to="/agent" className="btn btn--secondary">
-              Back to worklist
+              {t('sync.backToWorklist')}
             </Link>
           </div>
         ) : (
-          <ul className="sync-list" aria-label="Synced actions">
+          <ul className="sync-list" aria-label={t('sync.syncedAria')}>
             {syncedItems.map((item) => (
               <li key={item.client_action_id} className="sync-item">
                 <div className="sync-item__top">
@@ -252,24 +254,24 @@ export function SyncPage() {
                   <span className="status-chip status-chip--success">
                     <CheckCircleIcon size={12} />
                     <span>
-                      {item.duplicate_ignored ? 'Already synced' : 'Synced'}
+                      {item.duplicate_ignored ? t('sync.alreadySynced') : t('sync.synced')}
                     </span>
                   </span>
                 </div>
                 <p className="sync-item__meta">
-                  {ACTION_TYPE_LABELS[item.type] || item.type}
-                  {item.recorded_offline ? ' · Recorded offline' : ''}
+                  {ACTION_TYPE_KEYS[item.type] ? t(ACTION_TYPE_KEYS[item.type]) : item.type}
+                  {item.recorded_offline ? `, ${t('sync.recordedOffline')}` : ''}
                 </p>
                 <div className="sync-item__foot">
                   <span className="timeline-item__time num">
-                    Confirmed {formatDateTime(item.server_time || item.synced_at)}
+                    {t('sync.confirmedAt', { time: formatDateTime(item.server_time || item.synced_at, lang) })}
                   </span>
                   <button
                     type="button"
                     className="btn btn--quiet"
                     onClick={() => dismissSynced(item.client_action_id)}
                   >
-                    Dismiss
+                    {t('sync.dismiss')}
                   </button>
                 </div>
               </li>

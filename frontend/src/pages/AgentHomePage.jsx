@@ -8,27 +8,30 @@ import { EscalationChip, StatusChip } from '../components/StatusChip';
 import { useAuth } from '../context/AuthContext';
 import { useOffline } from '../context/OfflineContext';
 import { useShiftLocation } from '../hooks/useShiftLocation';
+import { useT } from '../i18n';
+import { translateApiError } from '../i18n/errorMap';
 import { getWorklistCache, saveWorklistCache } from '../offline/idb';
-import { formatDateTime, formatInr, pluralize } from '../utils/format';
+import { formatDateTime, formatInr } from '../utils/format';
 
-const STATUS_OPTIONS = [
-  { value: '', label: 'All statuses' },
-  { value: 'ASSIGNED', label: 'Assigned' },
-  { value: 'IN_PROGRESS', label: 'In progress' },
-  { value: 'PROMISE_MADE', label: 'Promise made' },
-  { value: 'DISPUTED', label: 'Disputed' },
+const STATUS_OPTION_KEYS = [
+  { value: '', labelKey: 'agent.allStatuses' },
+  { value: 'ASSIGNED', labelKey: 'status.case.ASSIGNED' },
+  { value: 'IN_PROGRESS', labelKey: 'status.case.IN_PROGRESS' },
+  { value: 'PROMISE_MADE', labelKey: 'status.case.PROMISE_MADE' },
+  { value: 'DISPUTED', labelKey: 'status.case.DISPUTED' },
 ];
 
-const BAND_OPTIONS = [
-  { value: '', label: 'All risk bands' },
-  { value: 'HIGH', label: 'HIGH (60+)' },
-  { value: 'MEDIUM', label: 'MEDIUM (35–59)' },
-  { value: 'LOW', label: 'LOW (under 35)' },
+const BAND_OPTION_KEYS = [
+  { value: '', labelKey: 'agent.allRiskBands' },
+  { value: 'HIGH', labelKey: 'agent.bandHigh' },
+  { value: 'MEDIUM', labelKey: 'agent.bandMedium' },
+  { value: 'LOW', labelKey: 'agent.bandLow' },
 ];
 
 export function AgentHomePage() {
   const { token, user } = useAuth();
   const { isOnline, pendingItems, syncVersion } = useOffline();
+  const { t, lang } = useT();
   const [searchParams, setSearchParams] = useSearchParams();
   const {
     isShiftActive,
@@ -111,7 +114,6 @@ export function AgentHomePage() {
         setCases(items);
         setUsingCache(false);
         setCacheSavedAt(new Date().toISOString());
-        // Save the full unfiltered worklist snapshot so offline filters keep all cases.
         if (!statusFilter) {
           saveWorklistCache(user.id, { summary: summaryData, items }).catch(() => {});
         }
@@ -119,17 +121,17 @@ export function AgentHomePage() {
         if (err?.status === 0) {
           const hit = await applyCachedWorklist(user.id);
           if (!hit) {
-            setError('You are offline and no saved worklist is available yet.');
+            setError(t('agent.offlineNoCache'));
           }
         } else {
-          setError(err.message || 'Could not load your worklist.');
+          setError(translateApiError(err, t, 'agent.loadError'));
         }
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [token, user?.id, statusFilter, isOnline, applyCachedWorklist],
+    [token, user?.id, statusFilter, isOnline, applyCachedWorklist, t],
   );
 
   useEffect(() => {
@@ -158,10 +160,10 @@ export function AgentHomePage() {
 
   return (
     <>
-      <section className="home-head" aria-label="Agent header">
+      <section className="home-head" aria-label={t('agent.headerAria')}>
         <div>
           <h1 className="home-title">{user?.full_name || user?.username}</h1>
-          <p className="home-subtitle">Ranked field worklist</p>
+          <p className="home-subtitle">{t('agent.rankedWorklist')}</p>
         </div>
         <button
           type="button"
@@ -171,29 +173,29 @@ export function AgentHomePage() {
           aria-busy={refreshing}
         >
           <RefreshIcon size={16} />
-          <span>{refreshing ? 'Refreshing…' : 'Refresh'}</span>
+          <span>{refreshing ? t('agent.refreshing') : t('common.refresh')}</span>
         </button>
       </section>
 
       {(!isOnline || usingCache) && <OfflineBanner savedAt={cacheSavedAt} />}
 
-      <section className="shift-bar" aria-label="Shift and location sharing">
+      <section className="shift-bar" aria-label={t('agent.shiftAria')}>
         <div className="shift-bar__head">
           <div>
             <p className="shift-bar__title">
-              {isShiftActive ? 'Shift active' : 'Shift off'}
+              {isShiftActive ? t('agent.shiftActive') : t('agent.shiftOff')}
             </p>
             {!isOnline && !isShiftActive ? (
-              <p className="shift-bar__sub">Needs a connection to start live location sharing.</p>
+              <p className="shift-bar__sub">{t('agent.shiftNeedsConnection')}</p>
             ) : isShiftActive ? (
               <p className="shift-bar__sub">
-                Location sharing is ON while your shift is active.
-                {!isOnline ? ' Paused while offline.' : ''}
-                {lastPingAt ? ` Last update: ${formatDateTime(lastPingAt)}.` : ''}
+                {t('agent.shiftOnDesc')}
+                {!isOnline ? ` ${t('agent.shiftPausedOffline')}` : ''}
+                {lastPingAt ? ` ${t('agent.shiftLastUpdate', { time: formatDateTime(lastPingAt, lang) })}` : ''}
               </p>
             ) : (
               <p className="shift-bar__sub">
-                Location is never tracked when your shift is off.
+                {t('agent.shiftOffDesc')}
               </p>
             )}
           </div>
@@ -205,7 +207,7 @@ export function AgentHomePage() {
             onClick={isShiftActive ? endShift : startShift}
           >
             <MapPinIcon size={16} />
-            <span>{isShiftActive ? 'End shift' : 'Start shift'}</span>
+            <span>{isShiftActive ? t('agent.endShift') : t('agent.startShift')}</span>
           </button>
         </div>
 
@@ -222,56 +224,56 @@ export function AgentHomePage() {
             <div className="form-stack">
               <span>{gpsError}</span>
               <button type="button" className="btn btn--quiet" onClick={retryPing}>
-                Retry
+                {t('common.retry')}
               </button>
             </div>
           </div>
         )}
       </section>
 
-      <section className="summary-strip" aria-label="Today summary">
+      <section className="summary-strip" aria-label={t('agent.todaySummaryAria')}>
         <div className="summary-stat">
           <span className="summary-stat__value num">{summary ? summary.open_cases : '—'}</span>
-          <span className="summary-stat__label">Open cases</span>
+          <span className="summary-stat__label">{t('agent.openCases')}</span>
         </div>
         <div className="summary-stat">
           <span className="summary-stat__value num">{summary ? summary.high_risk_count : '—'}</span>
-          <span className="summary-stat__label">High risk</span>
+          <span className="summary-stat__label">{t('agent.highRisk')}</span>
         </div>
         <div className="summary-stat">
           <span className="summary-stat__value num">{summary ? summary.visits_today : '—'}</span>
-          <span className="summary-stat__label">Visits today</span>
+          <span className="summary-stat__label">{t('agent.visitsToday')}</span>
         </div>
       </section>
 
-      <section className="filters-row" aria-label="Filter worklist">
+      <section className="filters-row" aria-label={t('agent.filterAria')}>
         <div className="field">
-          <label className="sr-only" htmlFor="filter-status">Filter by status</label>
+          <label className="sr-only" htmlFor="filter-status">{t('agent.filterStatusAria')}</label>
           <select
             id="filter-status"
             className="filter-control"
             value={statusFilter}
             onChange={(e) => updateFilter('status', e.target.value)}
           >
-            {STATUS_OPTIONS.map((opt) => (
+            {STATUS_OPTION_KEYS.map((opt) => (
               <option key={opt.value || 'all'} value={opt.value}>
-                {opt.label}
+                {t(opt.labelKey)}
               </option>
             ))}
           </select>
         </div>
 
         <div className="field">
-          <label className="sr-only" htmlFor="filter-risk">Filter by risk band</label>
+          <label className="sr-only" htmlFor="filter-risk">{t('agent.filterRiskAria')}</label>
           <select
             id="filter-risk"
             className="filter-control"
             value={bandFilter}
             onChange={(e) => updateFilter('risk_band', e.target.value)}
           >
-            {BAND_OPTIONS.map((opt) => (
+            {BAND_OPTION_KEYS.map((opt) => (
               <option key={opt.value || 'all'} value={opt.value}>
-                {opt.label}
+                {t(opt.labelKey)}
               </option>
             ))}
           </select>
@@ -288,14 +290,14 @@ export function AgentHomePage() {
               className="btn btn--quiet"
               onClick={() => loadWorklist()}
             >
-              Try again
+              {t('pay.tryAgain')}
             </button>
           </div>
         </div>
       )}
 
       {loading && (
-        <div className="skeleton-stack" role="status" aria-label="Loading worklist">
+        <div className="skeleton-stack" role="status" aria-label={t('agent.loadingWorklist')}>
           <div className="skeleton-card" />
           <div className="skeleton-card" />
           <div className="skeleton-card" />
@@ -304,15 +306,15 @@ export function AgentHomePage() {
 
       {!loading && !error && filteredCases.length === 0 && (
         <section className="empty-state">
-          <h2 className="empty-state__title">No matching cases</h2>
+          <h2 className="empty-state__title">{t('agent.noMatchingCases')}</h2>
           <p className="empty-state__body">
             {statusFilter || bandFilter
-              ? 'No assigned cases match the current filters.'
-              : 'You have no assigned cases in your queue right now.'}
+              ? t('agent.noMatchingFiltered')
+              : t('agent.noAssignedCases')}
           </p>
           {statusFilter || bandFilter ? (
             <button type="button" className="btn btn--secondary" onClick={clearFilters}>
-              Clear filters
+              {t('agent.clearFilters')}
             </button>
           ) : (
             <button
@@ -320,14 +322,14 @@ export function AgentHomePage() {
               className="btn btn--secondary"
               onClick={() => loadWorklist({ silent: true })}
             >
-              Refresh worklist
+              {t('agent.refreshWorklist')}
             </button>
           )}
         </section>
       )}
 
       {!loading && !error && filteredCases.length > 0 && (
-        <ul className="case-list" aria-label="Assigned cases">
+        <ul className="case-list" aria-label={t('agent.assignedCasesAria')}>
           {filteredCases.map((item) => (
             <li key={item.id}>
               <Link to={`/agent/cases/${item.id}`} className="case-card">
@@ -343,10 +345,10 @@ export function AgentHomePage() {
 
                 <div className="case-card__metrics">
                   <span className="case-card__amount num">
-                    {formatInr(item.overdue_amount)}
+                    {formatInr(item.overdue_amount, lang)}
                   </span>
                   <span className="case-card__dpd num">
-                    {pluralize(item.dpd, 'day')} past due
+                    {t('agent.daysPastDue', { count: item.dpd })}
                   </span>
                 </div>
 
@@ -357,7 +359,7 @@ export function AgentHomePage() {
                     <span className="status-chip status-chip--warning">
                       <ClockIcon size={12} />
                       <span className="num">
-                        Waiting to sync ({pendingCountByCase.get(Number(item.id))})
+                        {t('agent.waitingToSyncCount', { count: pendingCountByCase.get(Number(item.id)) })}
                       </span>
                     </span>
                   )}

@@ -4,11 +4,14 @@ import { AlertIcon, AwardIcon, RefreshIcon } from '../components/Icons';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { useAuth } from '../context/AuthContext';
 import { useOffline } from '../context/OfflineContext';
+import { useT } from '../i18n';
+import { translateApiError } from '../i18n/errorMap';
 import { formatDate, formatInr } from '../utils/format';
 
 export function AgentProgressPage() {
   const { token } = useAuth();
   const { isOnline } = useOffline();
+  const { t, lang } = useT();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -26,11 +29,11 @@ export function AgentProgressPage() {
       const res = await agentApi.getProgress(token);
       setData(res);
     } catch (err) {
-      setError(err.message || 'Could not load your progress.');
+      setError(translateApiError(err, t, 'progress.loadError'));
     } finally {
       setLoading(false);
     }
-  }, [token, isOnline]);
+  }, [token, isOnline, t]);
 
   useEffect(() => {
     loadProgress();
@@ -38,11 +41,11 @@ export function AgentProgressPage() {
 
   return (
     <>
-      <section className="home-head" aria-label="Progress header">
+      <section className="home-head" aria-label={t('progress.headerAria')}>
         <div>
-          <h1 className="home-title">My progress</h1>
+          <h1 className="home-title">{t('progress.title')}</h1>
           <p className="home-subtitle">
-            Your own activity and confirmed collections only.
+            {t('progress.subtitle')}
           </p>
         </div>
         <button
@@ -52,16 +55,16 @@ export function AgentProgressPage() {
           disabled={loading || !isOnline}
         >
           <RefreshIcon size={16} />
-          <span>Refresh</span>
+          <span>{t('common.refresh')}</span>
         </button>
       </section>
 
       {!isOnline && (
-        <OfflineBanner message="Needs a connection to view live progress and leaderboard rank." />
+        <OfflineBanner message={t('progress.offlineNotice')} />
       )}
 
       {loading && (
-        <div className="skeleton-stack" role="status" aria-label="Loading progress">
+        <div className="skeleton-stack" role="status" aria-label={t('progress.loading')}>
           <div className="skeleton-card" />
           <div className="skeleton-card" />
         </div>
@@ -73,7 +76,7 @@ export function AgentProgressPage() {
           <div className="form-stack">
             <span>{error}</span>
             <button type="button" className="btn btn--quiet" onClick={loadProgress}>
-              Retry
+              {t('common.retry')}
             </button>
           </div>
         </div>
@@ -83,57 +86,57 @@ export function AgentProgressPage() {
         <>
           <section className="action-panel" aria-labelledby="rank-heading">
             <div className="timeline-item__top">
-              <h2 id="rank-heading" className="section-heading">Leaderboard rank</h2>
+              <h2 id="rank-heading" className="section-heading">{t('progress.leaderboardRank')}</h2>
               <AwardIcon size={20} />
             </div>
             <p className="pay-amount">{data.rank_label}</p>
             <p className="home-subtitle">
-              Ranked by confirmed collections. Other agents&apos; names and amounts are private.
+              {t('progress.rankNote')}
             </p>
           </section>
 
-          <section className="summary-strip" aria-label="Today activity">
+          <section className="summary-strip" aria-label={t('progress.todayActivityAria')}>
             <div className="summary-stat">
               <span className="summary-stat__value num">{data.open_cases}</span>
-              <span className="summary-stat__label">Open cases</span>
+              <span className="summary-stat__label">{t('agent.openCases')}</span>
             </div>
             <div className="summary-stat">
               <span className="summary-stat__value num">{data.visits_today}</span>
-              <span className="summary-stat__label">Visits today</span>
+              <span className="summary-stat__label">{t('agent.visitsToday')}</span>
             </div>
             <div className="summary-stat">
               <span className="summary-stat__value num">{data.calls_today}</span>
-              <span className="summary-stat__label">Calls today</span>
+              <span className="summary-stat__label">{t('progress.callsToday')}</span>
             </div>
           </section>
 
           <section className="detail-section" aria-labelledby="week-heading">
             <h2 id="week-heading" className="section-heading">
-              This week (from {formatDate(data.week_start_date)})
+              {t('progress.thisWeek', { date: formatDate(data.week_start_date, lang) })}
             </h2>
             <dl className="kv-list">
               <div className="kv-item">
-                <dt>Visits this week</dt>
+                <dt>{t('progress.visitsThisWeek')}</dt>
                 <dd className="num">{data.visits_this_week}</dd>
               </div>
               <div className="kv-item">
-                <dt>Calls this week</dt>
+                <dt>{t('progress.callsThisWeek')}</dt>
                 <dd className="num">{data.calls_this_week}</dd>
               </div>
               <div className="kv-item">
-                <dt>Confirmed collected (week)</dt>
-                <dd className="num">{formatInr(data.confirmed_collected_this_week)}</dd>
+                <dt>{t('progress.collectedWeek')}</dt>
+                <dd className="num">{formatInr(data.confirmed_collected_this_week, lang)}</dd>
               </div>
               <div className="kv-item">
-                <dt>Confirmed collected (total)</dt>
-                <dd className="num">{formatInr(data.confirmed_collected_total)}</dd>
+                <dt>{t('progress.collectedTotal')}</dt>
+                <dd className="num">{formatInr(data.confirmed_collected_total, lang)}</dd>
               </div>
               <div className="kv-item">
-                <dt>Promises kept</dt>
+                <dt>{t('progress.promisesKept')}</dt>
                 <dd className="num">{data.promises_kept}</dd>
               </div>
               <div className="kv-item">
-                <dt>Promises broken</dt>
+                <dt>{t('progress.promisesBroken')}</dt>
                 <dd className="num">{data.promises_broken}</dd>
               </div>
             </dl>

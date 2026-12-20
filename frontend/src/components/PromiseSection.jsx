@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { agentApi } from '../api/client';
+import { useT } from '../i18n';
+import { translateApiError } from '../i18n/errorMap';
 import { generateClientActionId } from '../offline/privacy';
 import {
   formatDate,
@@ -25,6 +27,7 @@ export function PromiseSection({
   onUpdated,
   prefill,
 }) {
+  const { t, lang } = useT();
   const defaultDue = Number(amountDue ?? 0);
   const [promisedDate, setPromisedDate] = useState(getTodayDateInputValue());
   const [promisedAmount, setPromisedAmount] = useState(defaultDue > 0 ? String(defaultDue) : '');
@@ -33,7 +36,6 @@ export function PromiseSection({
   const [formError, setFormError] = useState('');
   const [feedback, setFeedback] = useState(null);
 
-  // Cancel confirmation step state (no window.confirm)
   const [confirmCancelId, setConfirmCancelId] = useState(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
@@ -53,9 +55,9 @@ export function PromiseSection({
     setFormError('');
     setFeedback({
       type: 'info',
-      text: 'Prefilled from borrower note. Review and click Record promise to save.',
+      text: t('promise.prefilledInfo'),
     });
-  }, [prefill]);
+  }, [prefill, t]);
 
   const openPromise = promises.find((p) => p.status === 'OPEN') || null;
   const latestPromise = openPromise || promises[0] || null;
@@ -68,12 +70,12 @@ export function PromiseSection({
     setFeedback(null);
 
     if (!promisedDate) {
-      setFormError('Choose a promised payment date.');
+      setFormError(t('promise.dateRequired'));
       return;
     }
     const numericAmt = Number(promisedAmount);
     if (!Number.isFinite(numericAmt) || numericAmt <= 0) {
-      setFormError('Enter an amount greater than 0.');
+      setFormError(t('promise.amountPositive'));
       return;
     }
 
@@ -89,7 +91,7 @@ export function PromiseSection({
     try {
       if (!isOnline) {
         if (typeof onQueueOffline !== 'function') {
-          throw new Error('Needs a connection to record a promise.');
+          throw new Error(t('promise.needsConnection'));
         }
         await onQueueOffline({
           type: 'PROMISE',
@@ -102,7 +104,10 @@ export function PromiseSection({
         setNote('');
         setFeedback({
           type: 'info',
-          text: `Saved offline and waiting to sync: ${formatInr(promisePayload.promised_amount)} due ${formatDate(promisePayload.promised_date)}. Server will validate on sync.`,
+          text: t('promise.savedOffline', {
+            amount: formatInr(promisePayload.promised_amount, lang),
+            date: formatDate(promisePayload.promised_date, lang),
+          }),
         });
         return;
       }
@@ -115,7 +120,10 @@ export function PromiseSection({
       setNote('');
       setFeedback({
         type: 'success',
-        text: `Promise recorded for ${formatInr(created.promised_amount)} due ${formatDate(created.promised_date)}.`,
+        text: t('promise.recordedSuccess', {
+          amount: formatInr(created.promised_amount, lang),
+          date: formatDate(created.promised_date, lang),
+        }),
       });
       await onUpdated();
     } catch (err) {
@@ -132,15 +140,18 @@ export function PromiseSection({
           setNote('');
           setFeedback({
             type: 'info',
-            text: `Connection dropped. Saved offline and waiting to sync: ${formatInr(promisePayload.promised_amount)} due ${formatDate(promisePayload.promised_date)}.`,
+            text: t('promise.droppedOffline', {
+              amount: formatInr(promisePayload.promised_amount, lang),
+              date: formatDate(promisePayload.promised_date, lang),
+            }),
           });
           return;
-        } catch (queueErr) {
-          setFormError(queueErr.message || 'Could not save the promise offline.');
+        } catch {
+          setFormError(t('promise.saveOfflineError'));
           return;
         }
       }
-      setFormError(err.message || 'Could not record the promise.');
+      setFormError(translateApiError(err, t, 'promise.saveError'));
     } finally {
       setSaving(false);
     }
@@ -149,7 +160,7 @@ export function PromiseSection({
   const handleConfirmCancel = async (promiseId) => {
     const trimmed = cancelReason.trim();
     if (!trimmed) {
-      setCancelError('Enter a reason to cancel this promise.');
+      setCancelError(t('promise.cancelReasonRequired'));
       return;
     }
     setCancelError('');
@@ -161,11 +172,11 @@ export function PromiseSection({
       setCancelReason('');
       setFeedback({
         type: 'success',
-        text: 'Promise cancelled. You can record a new promise now.',
+        text: t('promise.cancelledSuccess'),
       });
       await onUpdated();
     } catch (err) {
-      setCancelError(err.message || 'Could not cancel this promise.');
+      setCancelError(translateApiError(err, t, 'promise.cancelError'));
     } finally {
       setCancelling(false);
     }
@@ -173,41 +184,43 @@ export function PromiseSection({
 
   return (
     <section className="action-panel" aria-labelledby="promise-heading">
-      <h2 id="promise-heading" className="section-heading">Promise to pay</h2>
+      <h2 id="promise-heading" className="section-heading">{t('promise.heading')}</h2>
 
       {latestPromise && (
         <div className="promise-summary">
           <div className="promise-summary__head">
             <PromiseStatusChip status={latestPromise.status} />
             <span className="promise-summary__amount">
-              {formatInr(latestPromise.promised_amount)}
+              {formatInr(latestPromise.promised_amount, lang)}
             </span>
           </div>
           <p className="promise-summary__meta num">
-            Promised date: {formatDate(latestPromise.promised_date)}
+            {t('promise.promisedDateMeta', { date: formatDate(latestPromise.promised_date, lang) })}
           </p>
           {latestPromise.note && (
             <p className="promise-summary__meta">{latestPromise.note}</p>
           )}
           {latestPromise.status === 'CANCELLED' && latestPromise.cancel_reason && (
             <p className="promise-summary__meta">
-              Cancellation reason: {latestPromise.cancel_reason}
+              {t('promise.cancelReasonMeta', { reason: latestPromise.cancel_reason })}
             </p>
           )}
           {(nextAction || latestPromise.escalated_to_username) && (
             <p className="promise-summary__meta">
-              {nextAction ? `Next action: ${formatNextAction(nextAction)}` : ''}
+              {nextAction ? t('promise.nextActionMeta', { action: formatNextAction(nextAction) }) : ''}
               {nextAction && latestPromise.escalated_to_username ? ' (' : ''}
-              {latestPromise.escalated_to_username ? `Escalated to ${latestPromise.escalated_to_username}` : ''}
+              {latestPromise.escalated_to_username
+                ? t('promise.escalatedToMeta', { name: latestPromise.escalated_to_username })
+                : ''}
               {nextAction && latestPromise.escalated_to_username ? ')' : ''}
             </p>
           )}
           {nextActionNote && (
-            <p className="detail-sub">Manager note: {nextActionNote}</p>
+            <p className="detail-sub">{t('promise.managerNoteMeta', { note: nextActionNote })}</p>
           )}
           {latestPromise.status === 'KEPT' && caseStatus !== 'PAID' && caseStatus !== 'CLOSED' && (
             <p className="detail-sub">
-              Promise was kept. Case stays open until full payment is confirmed by the gateway.
+              {t('promise.keptNotice')}
             </p>
           )}
 
@@ -223,25 +236,25 @@ export function PromiseSection({
                   setCancelError('');
                 }}
               >
-                Cancel promise
+                {t('promise.cancelPromise')}
               </button>
               {!isOnline && (
-                <p className="detail-sub">Cancelling a promise needs a connection.</p>
+                <p className="detail-sub">{t('promise.cancelNeedsConnection')}</p>
               )}
             </>
           )}
 
           {openPromise && confirmCancelId === openPromise.id && (
-            <div className="form-stack" role="region" aria-label="Confirm cancel promise">
+            <div className="form-stack" role="region" aria-label={t('promise.confirmCancelAria')}>
               <div className="field">
                 <label className="field__label" htmlFor={`cancel-reason-${openPromise.id}`}>
-                  Reason for cancelling
+                  {t('promise.reasonForCancelling')}
                 </label>
                 <input
                   id={`cancel-reason-${openPromise.id}`}
                   type="text"
                   className="field__control"
-                  placeholder="Borrower asked to reschedule"
+                  placeholder={t('promise.cancelPlaceholder')}
                   value={cancelReason}
                   onChange={(e) => {
                     setCancelReason(e.target.value);
@@ -257,7 +270,7 @@ export function PromiseSection({
                   className={`field__helper ${cancelError ? 'field__helper--error' : ''}`}
                   role={cancelError ? 'alert' : undefined}
                 >
-                  {cancelError || 'This cancellation is recorded in the audit trail.'}
+                  {cancelError || t('promise.cancelAuditHelp')}
                 </span>
               </div>
               <div className="confirm-actions">
@@ -269,7 +282,7 @@ export function PromiseSection({
                   aria-busy={cancelling}
                 >
                   {cancelling && <span className="spinner" aria-hidden="true" />}
-                  <span>{cancelling ? 'Cancelling…' : 'Confirm cancel'}</span>
+                  <span>{cancelling ? t('promise.cancelling') : t('promise.confirmCancel')}</span>
                 </button>
                 <button
                   type="button"
@@ -281,7 +294,7 @@ export function PromiseSection({
                   }}
                   disabled={cancelling}
                 >
-                  Keep promise
+                  {t('promise.keepPromise')}
                 </button>
               </div>
             </div>
@@ -312,14 +325,14 @@ export function PromiseSection({
           <div className="promise-summary__head">
             <span className="status-chip status-chip--warning">
               <ClockIcon size={12} />
-              <span>Waiting to sync</span>
+              <span>{t('sync.waitingToSync')}</span>
             </span>
             <span className="promise-summary__amount">
-              {formatInr(item.payload?.promised_amount)}
+              {formatInr(item.payload?.promised_amount, lang)}
             </span>
           </div>
           <p className="promise-summary__meta num">
-            Promised date: {formatDate(item.payload?.promised_date)}
+            {t('promise.promisedDateMeta', { date: formatDate(item.payload?.promised_date, lang) })}
           </p>
           {item.payload?.note && <p className="promise-summary__meta">{item.payload.note}</p>}
         </div>
@@ -328,7 +341,7 @@ export function PromiseSection({
       {!isSettled && !isDisputed && !openPromise && pendingPromises.length === 0 && (
         <form className="form-stack" onSubmit={handleRecordPromise} noValidate>
           <div className="field">
-            <label className="field__label" htmlFor="promise-date">Promised date</label>
+            <label className="field__label" htmlFor="promise-date">{t('promise.promisedDate')}</label>
             <input
               id="promise-date"
               type="date"
@@ -344,7 +357,7 @@ export function PromiseSection({
           </div>
 
           <div className="field">
-            <label className="field__label" htmlFor="promise-amount">Promised amount (INR)</label>
+            <label className="field__label" htmlFor="promise-amount">{t('promise.promisedAmount')}</label>
             <input
               id="promise-amount"
               type="number"
@@ -363,11 +376,11 @@ export function PromiseSection({
           </div>
 
           <div className="field">
-            <label className="field__label" htmlFor="promise-note">Note (optional)</label>
+            <label className="field__label" htmlFor="promise-note">{t('promise.noteOptional')}</label>
             <textarea
               id="promise-note"
               className="field__control field__textarea"
-              placeholder="Summary of the repayment commitment"
+              placeholder={t('promise.notePlaceholder')}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               disabled={saving}
@@ -389,14 +402,14 @@ export function PromiseSection({
             aria-busy={saving}
           >
             {saving && <span className="spinner" aria-hidden="true" />}
-            <span>{saving ? 'Recording promise…' : 'Record promise'}</span>
+            <span>{saving ? t('promise.recordingPromise') : t('promise.recordPromise')}</span>
           </button>
         </form>
       )}
 
       {isDisputed && !openPromise && (
         <p className="detail-sub">
-          Resolve the active dispute before recording a new promise.
+          {t('promise.disputeBlock')}
         </p>
       )}
     </section>
