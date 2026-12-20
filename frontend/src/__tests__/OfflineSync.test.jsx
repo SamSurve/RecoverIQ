@@ -398,11 +398,12 @@ describe('Module 5B offline privacy, outbox, sync engine, and UI', () => {
     expect(screen.getByRole('button', { name: 'Collect payment' })).toBeDisabled();
     expect(screen.getAllByText(/Needs a connection/i).length).toBeGreaterThanOrEqual(3);
 
-    // Queue a call offline -> displays "Waiting to sync" immediately without calling API.
+    // Queue a call offline -> displays a single "Waiting to sync" notice in the call panel without calling API.
     fireEvent.click(screen.getByRole('button', { name: 'Save call log' }));
     await waitFor(() => {
-      expect(screen.getByText(/Call saved offline.*Waiting to sync/i)).toBeInTheDocument();
+      expect(screen.getByText(/Waiting to sync: Spoke with borrower/i)).toBeInTheDocument();
     });
+    expect(screen.queryByText(/Call saved offline/i)).not.toBeInTheDocument();
     expect(agentApi.createCall).not.toHaveBeenCalled();
 
     // Clicking Log out with unsynced items warns the agent and lets them Cancel.

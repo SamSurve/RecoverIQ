@@ -922,7 +922,7 @@ export function CaseDetailPage() {
             />
           </div>
 
-          {visitFeedback && (
+          {visitFeedback && (visitFeedback.type !== 'info' || pendingVisits.length === 0) && (
             <div
               className={`notice ${
                 visitFeedback.type === 'success'
@@ -999,7 +999,7 @@ export function CaseDetailPage() {
             />
           </div>
 
-          {callFeedback && (
+          {callFeedback && (callFeedback.type !== 'info' || pendingCalls.length === 0) && (
             <div
               className={`notice ${
                 callFeedback.type === 'success'
