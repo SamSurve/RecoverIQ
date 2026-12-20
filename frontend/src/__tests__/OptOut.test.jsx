@@ -117,7 +117,7 @@ describe('Borrower opt-out UI states', () => {
     );
 
     fireEvent.click(await screen.findByRole('button', { name: 'Stop reminder messages' }));
-    expect(await screen.findByText('Link not valid.')).toBeInTheDocument();
+    expect(await screen.findByText(/Link not valid/i)).toBeInTheDocument();
   });
 
   it('shows opt-out note to agents and lets managers update contact preference in drawer', async () => {

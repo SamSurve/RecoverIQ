@@ -51,7 +51,7 @@ describe('SentimentPage', () => {
     rejectCall(new Error('Sentiment service offline.'));
 
     await waitFor(() => {
-      expect(screen.getByText('Sentiment service offline.')).toBeInTheDocument();
+      expect(screen.getByText('Unable to load sentiment summary.')).toBeInTheDocument();
     });
 
     managerApi.getSentiment.mockResolvedValueOnce({

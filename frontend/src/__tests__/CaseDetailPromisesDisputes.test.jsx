@@ -151,11 +151,11 @@ describe('Module 7 status chips, promises, disputes, and Paid guard', () => {
     expect(await screen.findByText('Enter an amount greater than 0.')).toBeInTheDocument();
     expect(agentApi.createPromise).not.toHaveBeenCalled();
 
-    // API validation message renders verbatim.
+    // API validation message maps to a safe translated message.
     fireEvent.change(amountInput, { target: { value: '25000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Record promise' }));
     expect(
-      await screen.findByText(/Promised date must be within 14 days/i),
+      await screen.findByText(/Promised date must be within the allowed promise window/i),
     ).toBeInTheDocument();
     expect(screen.queryByText('Paid')).not.toBeInTheDocument();
   });
