@@ -63,6 +63,9 @@ class Borrower(Base):
     state: Mapped[str] = mapped_column(String(100), nullable=False)
     pin_code: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
     preferred_language: Mapped[str] = mapped_column(String(16), nullable=False, default="en")
+    do_not_contact: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    do_not_contact_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    do_not_contact_source: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     loan_accounts: Mapped[list[LoanAccount]] = relationship(back_populates="borrower")
 

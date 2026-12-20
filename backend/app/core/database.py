@@ -112,6 +112,9 @@ def _ensure_optional_columns(target_engine: Engine) -> None:
     upgrades: dict[str, list[tuple[str, str]]] = {
         "borrowers": [
             ("phone_hash", "VARCHAR(64)"),
+            ("do_not_contact", "BOOLEAN NOT NULL DEFAULT 0"),
+            ("do_not_contact_at", "DATETIME"),
+            ("do_not_contact_source", "VARCHAR(32)"),
         ],
         "payments": [
             ("payment_link_id", "INTEGER REFERENCES payment_links(id)"),

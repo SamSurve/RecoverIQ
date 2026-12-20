@@ -445,6 +445,40 @@ def send_nudge_for_case(
             "payment_link": None,
         }
 
+    if borrower.do_not_contact:
+        skip_channel = chosen_channel or active_rules["channels_order"][0]
+        reason = "DO_NOT_CONTACT: Skipped digital reminder because the borrower opted out."
+        attempt = ContactAttempt(
+            case_id=case.id,
+            channel=skip_channel,
+            status=ContactStatus.SKIPPED,
+            message=reason,
+            sent_at=eval_utc,
+        )
+        session.add(attempt)
+        session.flush()
+        _audit_nudge_blocked(
+            session,
+            case_id=case.id,
+            actor=actor,
+            reason_code="DO_NOT_CONTACT",
+            channel=skip_channel,
+            attempt_id=attempt.id,
+        )
+        if commit:
+            session.commit()
+        return {
+            "case_id": case.id,
+            "attempt_id": attempt.id,
+            "channel": skip_channel,
+            "status": "SKIPPED",
+            "reason": reason,
+            "sent_at": eval_utc,
+            "is_mock": True,
+            "amount_due": compute_amount_due(session, case),
+            "payment_link": None,
+        }
+
     if case.status == CaseStatus.DISPUTED:
         skip_channel = chosen_channel or active_rules["channels_order"][0]
         reason = "Skipped: case is under active dispute; nudges are paused until resolved."

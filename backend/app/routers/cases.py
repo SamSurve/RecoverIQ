@@ -22,6 +22,8 @@ from app.schemas.cases import (
     CaseDetailResponse,
     CaseListItem,
     CaseListResponse,
+    ContactPreferenceRequest,
+    ContactPreferenceResponse,
     IntakeSummaryResponse,
     LoanAccountSummary,
     RevealContactRequest,
@@ -384,6 +386,9 @@ def get_case_detail(
             state=borrower.state,
             pin_code=borrower.pin_code,
             preferred_language=borrower.preferred_language,
+            do_not_contact=bool(borrower.do_not_contact),
+            do_not_contact_at=borrower.do_not_contact_at,
+            do_not_contact_source=borrower.do_not_contact_source,
         ),
         account=account_summary,
         amount_paid=payment_totals["amount_paid"],
@@ -472,4 +477,86 @@ def reveal_case_contact(
         phone=case.account.borrower.phone,
         reason=payload.reason,
         expires_in_seconds=30,
+    )
+
+
+_PHONE_SCRUB_RE = re.compile(r"(?<!\d)(?:\+?91[-\s]?)?[6-9]\d{9}(?!\d)")
+_EMAIL_SCRUB_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+
+def _scrub_reason_text(text: str) -> str:
+    cleaned = _PHONE_SCRUB_RE.sub("[REDACTED]", text.strip())
+    return _EMAIL_SCRUB_RE.sub("[REDACTED]", cleaned)
+
+
+@router.post("/{case_id}/contact-preference", response_model=ContactPreferenceResponse)
+def update_contact_preference(
+    case_id: int,
+    payload: ContactPreferenceRequest,
+    current_user: User = Depends(
+        require_roles(UserRole.L2_MANAGER, UserRole.L1_MANAGER, UserRole.EXECUTIVE)
+    ),
+    db: Session = Depends(get_db),
+) -> ContactPreferenceResponse:
+    """Allow managers to set or clear borrower digital-reminder opt-out with an audited reason."""
+    case = (
+        db.query(Case)
+        .options(joinedload(Case.account).joinedload(LoanAccount.borrower))
+        .filter(Case.id == case_id)
+        .first()
+    )
+    if case is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    if not can_view_case(db, current_user, case):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not authorized to update contact preferences for this case.",
+        )
+
+    cleaned_reason = payload.reason.strip()
+    if len(cleaned_reason) < 3:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Reason must be at least 3 characters.",
+        )
+
+    borrower = case.account.borrower
+    previous_flag = bool(borrower.do_not_contact)
+    previous_source = borrower.do_not_contact_source
+
+    if payload.do_not_contact:
+        borrower.do_not_contact = True
+        borrower.do_not_contact_at = utc_now()
+        borrower.do_not_contact_source = "MANAGER"
+    else:
+        borrower.do_not_contact = False
+        borrower.do_not_contact_at = None
+        borrower.do_not_contact_source = None
+
+    log_action(
+        db,
+        action="CONTACT_PREFERENCE_CHANGED",
+        entity_type="BORROWER",
+        entity_id=str(borrower.id),
+        actor_id=current_user.id,
+        actor_role=current_user.role.value,
+        details={
+            "borrower_id": borrower.id,
+            "case_id": case.id,
+            "previous_do_not_contact": previous_flag,
+            "previous_source": previous_source,
+            "do_not_contact": bool(borrower.do_not_contact),
+            "source": borrower.do_not_contact_source,
+            "reason": _scrub_reason_text(cleaned_reason),
+        },
+    )
+    db.commit()
+    db.refresh(borrower)
+
+    return ContactPreferenceResponse(
+        case_id=case.id,
+        borrower_id=borrower.id,
+        do_not_contact=bool(borrower.do_not_contact),
+        do_not_contact_at=borrower.do_not_contact_at,
+        do_not_contact_source=borrower.do_not_contact_source,
     )

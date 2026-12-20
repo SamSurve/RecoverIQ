@@ -25,6 +25,7 @@ from app.schemas.payments import (
     PaymentDetailResponse,
     PaymentInitiateRequest,
     PaymentInitiateResponse,
+    PublicOptOutResponse,
     PublicPaymentLinkResponse,
     PublicPaymentStatusResponse,
     ReceiptResponse,
@@ -38,6 +39,7 @@ from app.services.payments import (
     get_public_receipt_by_token,
     initiate_link_payment,
     initiate_on_spot_payment,
+    opt_out_by_payment_link,
     process_gateway_webhook,
     serialize_payment_detail,
     sign_webhook_payload,
@@ -119,6 +121,19 @@ def read_public_payment_receipt(
     except PaymentError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
     return ReceiptResponse(**data)
+
+
+@router.post("/pay/{token}/opt-out", response_model=PublicOptOutResponse, tags=["payments-public"])
+def opt_out_public_payment_link(
+    token: str,
+    db: Session = Depends(get_db),
+) -> PublicOptOutResponse:
+    """Stop digital reminder messages for the borrower tied to a valid, unused payment link."""
+    try:
+        data = opt_out_by_payment_link(db, token=token)
+    except PaymentError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    return PublicOptOutResponse(**data)
 
 
 @router.post(

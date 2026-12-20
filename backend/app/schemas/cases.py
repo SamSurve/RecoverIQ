@@ -6,7 +6,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.enums import CaseChannel, CaseStatus
 from app.schemas.allocation import AllocationRunResponse
@@ -42,6 +42,9 @@ class BorrowerMasked(BaseModel):
     state: str
     pin_code: str
     preferred_language: str
+    do_not_contact: bool = False
+    do_not_contact_at: datetime | None = None
+    do_not_contact_source: str | None = None
 
 
 class LoanAccountSummary(BaseModel):
@@ -146,3 +149,20 @@ class RevealContactResponse(BaseModel):
     phone: str
     reason: Literal["CALL_BORROWER", "VERIFY_IDENTITY"]
     expires_in_seconds: int = 30
+
+
+class ContactPreferenceRequest(BaseModel):
+    """Manager update for borrower digital-reminder opt-out preference."""
+
+    do_not_contact: bool
+    reason: str = Field(..., min_length=3, max_length=255)
+
+
+class ContactPreferenceResponse(BaseModel):
+    """Updated borrower opt-out status returned by POST /cases/{id}/contact-preference."""
+
+    case_id: int
+    borrower_id: int
+    do_not_contact: bool
+    do_not_contact_at: datetime | None = None
+    do_not_contact_source: str | None = None

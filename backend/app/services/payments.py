@@ -128,6 +128,12 @@ def _load_active_payment_link(session: Session, token: str) -> tuple[PaymentLink
     return link, case, totals
 
 
+OPT_OUT_CONFIRMATION_MESSAGE = (
+    "You will not receive more reminder messages. "
+    "Your loan balance is unchanged and you can still pay with this link."
+)
+
+
 def get_public_payment_link(session: Session, *, token: str) -> dict[str, Any]:
     """Return minimal borrower-facing payment link metadata (first name only, zero PII)."""
     link, case, totals = _load_active_payment_link(session, token)
@@ -139,8 +145,38 @@ def get_public_payment_link(session: Session, *, token: str) -> dict[str, Any]:
         "status": "ACTIVE",
         "payment_summary": totals["payment_summary"],
         "expires_at": link.expires_at,
+        "do_not_contact": bool(case.account.borrower.do_not_contact),
         "is_mock": True,
         "demo_label": "Demo payment, no real money",
+    }
+
+
+def opt_out_by_payment_link(session: Session, *, token: str) -> dict[str, Any]:
+    """Record borrower digital-reminder opt-out using a valid, unused payment link token."""
+    link, case, _totals = _load_active_payment_link(session, token)
+    borrower = case.account.borrower
+    if not borrower.do_not_contact:
+        borrower.do_not_contact = True
+        borrower.do_not_contact_at = utc_now()
+        borrower.do_not_contact_source = "BORROWER_LINK"
+        log_action(
+            session,
+            action="BORROWER_OPTED_OUT",
+            entity_type="BORROWER",
+            entity_id=str(borrower.id),
+            actor_id=None,
+            actor_role="BORROWER_LINK",
+            details={
+                "borrower_id": borrower.id,
+                "case_id": case.id,
+                "payment_link_id": link.id,
+                "source": "BORROWER_LINK",
+            },
+        )
+        session.commit()
+    return {
+        "opted_out": True,
+        "message": OPT_OUT_CONFIRMATION_MESSAGE,
     }
 
 

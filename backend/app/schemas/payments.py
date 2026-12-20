@@ -21,8 +21,16 @@ class PublicPaymentLinkResponse(BaseModel):
     status: str
     payment_summary: str
     expires_at: datetime
+    do_not_contact: bool = False
     is_mock: bool = True
     demo_label: str = "Demo payment, no real money"
+
+
+class PublicOptOutResponse(BaseModel):
+    """Confirmation returned after a borrower opts out of reminder messages via link."""
+
+    opted_out: bool
+    message: str
 
 
 class PaymentInitiateRequest(BaseModel):
