@@ -274,6 +274,40 @@ export const managerApi = {
     const qs = date ? `?date=${encodeURIComponent(date)}` : '';
     return apiRequest(`/manager/agents/${agentId}/trail${qs}`, { token });
   },
+  getAuditLogs: (
+    token,
+    { action, actor, entityType, entityId, dateFrom, dateTo, page = 1, pageSize = 25 } = {},
+  ) => {
+    const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+    if (action) params.set('action', action);
+    if (actor) params.set('actor', actor);
+    if (entityType) params.set('entity_type', entityType);
+    if (entityId) params.set('entity_id', entityId);
+    if (dateFrom) params.set('date_from', dateFrom);
+    if (dateTo) params.set('date_to', dateTo);
+    return apiRequest(`/audit?${params.toString()}`, { token });
+  },
+  verifyAuditChain: (token) => apiRequest('/audit/verify', { token }),
+  exportAuditCsv: async (
+    token,
+    { action, actor, entityType, entityId, dateFrom, dateTo } = {},
+  ) => {
+    const params = new URLSearchParams();
+    if (action) params.set('action', action);
+    if (actor) params.set('actor', actor);
+    if (entityType) params.set('entity_type', entityType);
+    if (entityId) params.set('entity_id', entityId);
+    if (dateFrom) params.set('date_from', dateFrom);
+    if (dateTo) params.set('date_to', dateTo);
+    const qs = params.toString();
+    const res = await fetch(`${API_BASE_URL}/audit/export.csv${qs ? `?${qs}` : ''}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) {
+      throw new ApiError(res.status, 'Unable to export audit CSV.');
+    }
+    return res.text();
+  },
 };
 
 export const publicPayApi = {

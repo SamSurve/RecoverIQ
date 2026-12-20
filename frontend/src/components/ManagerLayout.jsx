@@ -27,6 +27,7 @@ const NAV_ITEMS = [
   { to: '/allocation', label: 'Allocation', Icon: RouteIcon },
   { to: '/escalations', label: 'Escalations', Icon: AlertIcon },
   { to: '/disputes', label: 'Disputes', Icon: ScaleIcon },
+  { to: '/audit', label: 'Audit', Icon: LockIcon },
   { to: '/settings', label: 'Settings', Icon: SlidersIcon, readOnlyForL2: true },
 ];
 

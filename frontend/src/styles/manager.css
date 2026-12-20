@@ -1287,3 +1287,50 @@
     border-top: var(--space-0);
   }
 }
+
+/* Audit trail page */
+.audit-filters {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.audit-actor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+}
+
+.audit-actor__name {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.audit-actor__role {
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+.audit-action {
+  font-weight: 600;
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+
+.audit-details {
+  max-width: 380px;
+  overflow-wrap: anywhere;
+  color: var(--color-ink-2);
+  font-size: var(--text-xs);
+}
+
+.drawer-pref-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+}
+
+.drawer-pref-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}

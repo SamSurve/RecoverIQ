@@ -10,6 +10,7 @@ import { LoginPage } from './pages/LoginPage';
 import { AgentsPage } from './pages/manager/AgentsPage';
 import { AgentTrailPage } from './pages/manager/AgentTrailPage';
 import { AllocationPage } from './pages/manager/AllocationPage';
+import { AuditPage } from './pages/manager/AuditPage';
 import { CasesPage } from './pages/manager/CasesPage';
 import { DisputesPage } from './pages/manager/DisputesPage';
 import { EscalationsPage } from './pages/manager/EscalationsPage';
@@ -105,6 +106,7 @@ export function App() {
           <Route path="/allocation" element={<ManagerPage><AllocationPage /></ManagerPage>} />
           <Route path="/escalations" element={<ManagerPage><EscalationsPage /></ManagerPage>} />
           <Route path="/disputes" element={<ManagerPage><DisputesPage /></ManagerPage>} />
+          <Route path="/audit" element={<ManagerPage><AuditPage /></ManagerPage>} />
           <Route path="/settings" element={<ManagerPage><SettingsPage /></ManagerPage>} />
 
           <Route
