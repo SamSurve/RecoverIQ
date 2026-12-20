@@ -24,11 +24,12 @@ export function maskEmail(email) {
 
 export function maskAccount(accountNumber) {
   if (!accountNumber) return 'XXXX';
-  const cleaned = String(accountNumber).trim();
-  if (!cleaned) return 'XXXX';
-  if (/^XXXX-[A-Za-z0-9]{1,4}$/.test(cleaned)) return cleaned;
-  if (cleaned.length <= 4) return `XXXX-${cleaned}`;
-  return `XXXX-${cleaned.slice(-4)}`;
+  const trimmed = String(accountNumber).trim();
+  if (!trimmed) return 'XXXX';
+  if (/^XXXX-[A-Za-z0-9]{1,4}$/.test(trimmed)) return trimmed;
+  const alnum = trimmed.replace(/[^A-Za-z0-9]/g, '');
+  if (!alnum) return 'XXXX';
+  return `XXXX-${alnum.slice(-4)}`;
 }
 
 export function getFirstName(fullName) {

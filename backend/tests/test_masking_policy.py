@@ -300,3 +300,19 @@ def test_every_borrower_endpoint_is_masked_for_every_role(
         assert detail["borrower"]["email"] == "r*****@demo.invalid"
         assert detail["borrower"]["address"] == "Pune, 411030"
         assert detail["account"]["masked_account"] == "XXXX-0001"
+
+
+def test_mask_account_shows_last_four_alphanumeric_only() -> None:
+    """Accounts with hyphens near the end never emit double hyphens (e.g. DEMO-M9B-H12 -> XXXX-BH12)."""
+    from app.utils.masking import mask_account
+
+    assert mask_account("DEMO-M9B-H12") == "XXXX-BH12"
+    assert mask_account("DEMO-ACC-0001") == "XXXX-0001"
+    assert mask_account("DEMO-12") == "XXXX-MO12"
+    assert mask_account("A-B") == "XXXX-AB"
+    assert mask_account("12") == "XXXX-12"
+    assert mask_account("XXXX-BH12") == "XXXX-BH12"
+    assert mask_account("---") == "XXXX"
+    assert mask_account("") == "XXXX"
+    assert mask_account(None) == "XXXX"
+

@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 _ALLOWED_ROLES = {"AGENT", "L2_MANAGER", "L1_MANAGER", "EXECUTIVE"}
 _MASKED_PHONE_RE = re.compile(r"^(?:\d{2}X+\d{3}|X+)$")
+_MASKED_ACCOUNT_RE = re.compile(r"^XXXX-[A-Za-z0-9]{1,4}$")
 
 
 def _role_name(role: Any) -> str:
@@ -106,10 +107,13 @@ def mask_address(city: str | None, pin_code: str | None) -> str | None:
 
 
 def mask_account(account_number: str | None) -> str:
-    """Mask an account number to reveal only the last 4 characters (e.g. XXXX-1234)."""
-    cleaned = (account_number or "").strip()
-    if not cleaned:
+    """Mask an account number to reveal only the last 4 alphanumeric characters (e.g. XXXX-0001)."""
+    raw = (account_number or "").strip()
+    if not raw:
         return "XXXX"
-    if len(cleaned) <= 4:
-        return f"XXXX-{cleaned}"
-    return f"XXXX-{cleaned[-4:]}"
+    if _MASKED_ACCOUNT_RE.match(raw):
+        return raw
+    alnum = "".join(ch for ch in raw if ch.isalnum())
+    if not alnum:
+        return "XXXX"
+    return f"XXXX-{alnum[-4:]}"
