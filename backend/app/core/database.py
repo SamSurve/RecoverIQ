@@ -53,7 +53,7 @@ def _is_sqlite(database_url: str) -> bool:
 
 def create_engine_for_url(database_url: str) -> Engine:
     """Create a SQLAlchemy engine configured for SQLite (demo) or PostgreSQL."""
-    connect_args = {"check_same_thread": False} if _is_sqlite(database_url) else {}
+    connect_args = {"check_same_thread": False, "timeout": 15} if _is_sqlite(database_url) else {}
     target_engine = create_engine(
         database_url,
         connect_args=connect_args,
@@ -126,11 +126,17 @@ def _ensure_optional_columns(target_engine: Engine) -> None:
             ("next_action", "VARCHAR(64)"),
             ("next_action_note", "TEXT"),
         ],
+        "visits": [
+            ("client_action_id", "VARCHAR(64)"),
+            ("captured_at", "DATETIME"),
+        ],
         "promises": [
             ("note", "TEXT"),
             ("cancel_reason", "TEXT"),
             ("created_at", "DATETIME"),
             ("resolved_at", "DATETIME"),
+            ("client_action_id", "VARCHAR(64)"),
+            ("captured_at", "DATETIME"),
         ],
         "disputes": [
             ("reason_code", "VARCHAR(40)"),
@@ -143,6 +149,8 @@ def _ensure_optional_columns(target_engine: Engine) -> None:
         ],
         "contact_attempts": [
             ("language", "VARCHAR(16)"),
+            ("client_action_id", "VARCHAR(64)"),
+            ("captured_at", "DATETIME"),
         ],
         "borrower_notes": [
             ("reason_code", "VARCHAR(40)"),
@@ -154,6 +162,8 @@ def _ensure_optional_columns(target_engine: Engine) -> None:
             ("sentiment_override_reason", "TEXT"),
             ("sentiment_overridden_by", "INTEGER REFERENCES users(id)"),
             ("sentiment_overridden_at", "DATETIME"),
+            ("client_action_id", "VARCHAR(64)"),
+            ("captured_at", "DATETIME"),
         ],
     }
 
@@ -175,6 +185,29 @@ def _ensure_optional_columns(target_engine: Engine) -> None:
             conn.execute(
                 text("CREATE INDEX IF NOT EXISTS ix_borrowers_phone_hash ON borrowers(phone_hash)")
             )
+
+    # SQLite ALTER TABLE cannot declare UNIQUE inline, so enforce uniqueness via unique indexes.
+    for table_name in ("visits", "contact_attempts", "borrower_notes", "promises"):
+        if table_name not in table_names:
+            continue
+        indexes = inspector.get_indexes(table_name)
+        has_unique = any(
+            bool(idx.get("unique")) and idx.get("column_names") == ["client_action_id"]
+            for idx in indexes
+        )
+        unique_constraints = inspector.get_unique_constraints(table_name)
+        has_constraint = any(
+            uc.get("column_names") == ["client_action_id"]
+            for uc in unique_constraints
+        )
+        if not has_unique and not has_constraint:
+            with target_engine.begin() as conn:
+                conn.execute(
+                    text(
+                        f"CREATE UNIQUE INDEX IF NOT EXISTS uq_{table_name}_client_action_id "
+                        f"ON {table_name}(client_action_id)"
+                    )
+                )
 
 
 def init_db(target_engine: Engine | None = None) -> None:

@@ -51,6 +51,8 @@ class Visit(Base):
     longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     outcome: Mapped[str] = mapped_column(String(120), nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    client_action_id: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True, index=True)
+    captured_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
     case: Mapped[Case] = relationship(back_populates="visits")
     agent: Mapped[User] = relationship(foreign_keys=[agent_id])
@@ -74,6 +76,8 @@ class ContactAttempt(Base):
     message: Mapped[str | None] = mapped_column(Text, nullable=True)
     language: Mapped[str | None] = mapped_column(String(16), nullable=True)
     sent_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
+    client_action_id: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True, index=True)
+    captured_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
     case: Mapped[Case] = relationship(back_populates="contact_attempts")
 
@@ -149,6 +153,8 @@ class Promise(Base):
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True, default=utc_now)
     resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    client_action_id: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True, index=True)
+    captured_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
     case: Mapped[Case] = relationship(back_populates="promises")
     escalation_owner: Mapped[User | None] = relationship(foreign_keys=[escalated_to])
@@ -212,6 +218,8 @@ class BorrowerNote(Base):
     sentiment_overridden_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     sentiment_overridden_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
+    client_action_id: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True, index=True)
+    captured_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
     case: Mapped[Case] = relationship(back_populates="borrower_notes")
     agent: Mapped[User] = relationship(foreign_keys=[agent_id])
