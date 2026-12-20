@@ -9,7 +9,9 @@ import {
   formatDisputeOutcome,
   formatDisputeReason,
   formatInr,
+  formatLanguage,
   formatNextAction,
+  formatNoteReason,
   formatPaymentSummary,
   pluralize,
 } from '../utils/format';
@@ -22,7 +24,7 @@ import {
   maskPhone,
 } from '../utils/masking';
 import { ApiErrorState } from './ApiErrorState';
-import { AlertIcon, CheckCircleIcon, CloseIcon } from './Icons';
+import { AlertIcon, CheckCircleIcon, CloseIcon, KeyboardIcon, MicIcon } from './Icons';
 import { RiskBadge } from './RiskBadge';
 import {
   AttemptStatusChip,
@@ -30,6 +32,7 @@ import {
   DisputeStatusChip,
   EscalationChip,
   PromiseStatusChip,
+  SentimentChip,
   StatusChip,
 } from './StatusChip';
 
@@ -70,6 +73,13 @@ export function CaseDrawer({ caseId, caseSummary, onClose }) {
   const [attempts, setAttempts] = useState([]);
   const [promises, setPromises] = useState([]);
   const [disputes, setDisputes] = useState([]);
+  const [notes, setNotes] = useState([]);
+  const [latestSentiment, setLatestSentiment] = useState(null);
+  const [overrideNoteId, setOverrideNoteId] = useState(null);
+  const [overrideSentiment, setOverrideSentiment] = useState('NEUTRAL');
+  const [overrideReason, setOverrideReason] = useState('');
+  const [savingOverride, setSavingOverride] = useState(false);
+  const [overrideFeedback, setOverrideFeedback] = useState(null);
   const [prefOpen, setPrefOpen] = useState(false);
   const [prefReason, setPrefReason] = useState('');
   const [savingPref, setSavingPref] = useState(false);
@@ -80,19 +90,22 @@ export function CaseDrawer({ caseId, caseSummary, onClose }) {
     setLoading(true);
     setError('');
     try {
-      const [detailRes, timelineRes, attemptsRes, promisesRes, disputesRes] =
+      const [detailRes, timelineRes, attemptsRes, promisesRes, disputesRes, notesRes] =
         await Promise.all([
           managerApi.getCaseDetail(token, caseId),
           managerApi.getCaseTimeline(token, caseId),
           managerApi.getContactAttempts(token, caseId),
           managerApi.getCasePromises(token, caseId),
           managerApi.getCaseDisputes(token, caseId),
+          managerApi.getCaseNotes(token, caseId),
         ]);
       setDetail(detailRes);
       setTimeline(timelineRes?.items || []);
       setAttempts(attemptsRes?.items || []);
       setPromises(promisesRes?.items || []);
       setDisputes(disputesRes?.items || []);
+      setNotes(notesRes?.items || []);
+      setLatestSentiment(notesRes?.latest_sentiment || null);
     } catch (err) {
       setError(err.message || 'Unable to load case details.');
     } finally {
@@ -160,6 +173,7 @@ export function CaseDrawer({ caseId, caseSummary, onClose }) {
               <StatusChip status={detail?.status || caseSummary?.status} />
               <ChannelChip channel={detail?.channel || caseSummary?.channel} />
               <EscalationChip nextAction={detail?.next_action || caseSummary?.next_action} />
+              {latestSentiment && <SentimentChip sentiment={latestSentiment} />}
             </div>
           </div>
           <button
@@ -456,6 +470,7 @@ export function CaseDrawer({ caseId, caseSummary, onClose }) {
                         <div className="contact-item__top">
                           <span className="contact-item__channel">
                             {formatChannel(attempt.channel)}
+                            {attempt.language ? `, ${formatLanguage(attempt.language)}` : ''}
                             {attempt.is_mock ? ' (MOCK)' : ''}
                           </span>
                           <AttemptStatusChip status={attempt.status} />
@@ -494,6 +509,158 @@ export function CaseDrawer({ caseId, caseSummary, onClose }) {
                   </ul>
                 </section>
               )}
+
+              <section className="detail-section" aria-labelledby="drawer-notes-heading">
+                <div className="note-item__head">
+                  <h3 id="drawer-notes-heading" className="section-heading">Borrower notes</h3>
+                  {latestSentiment && <SentimentChip sentiment={latestSentiment} />}
+                </div>
+                {overrideFeedback && (
+                  <div
+                    className={`notice ${overrideFeedback.type === 'success' ? 'notice--success' : 'notice--error'}`}
+                    role={overrideFeedback.type === 'success' ? 'status' : 'alert'}
+                  >
+                    <span className="notice__icon">
+                      {overrideFeedback.type === 'success' ? <CheckCircleIcon size={16} /> : <AlertIcon size={16} />}
+                    </span>
+                    <span className="notice__body">{overrideFeedback.text}</span>
+                  </div>
+                )}
+                {notes.length > 0 ? (
+                  <ul className="note-list">
+                    {notes.map((note) => (
+                      <li key={note.id} className="note-item">
+                        <div className="note-item__head">
+                          <div className="note-item__tags">
+                            <SentimentChip sentiment={note.sentiment} />
+                            <span className="note-source-chip">
+                              {note.source === 'VOICE' ? <MicIcon size={12} /> : <KeyboardIcon size={12} />}
+                              <span>{note.source === 'VOICE' ? 'Voice' : 'Typed'}</span>
+                            </span>
+                            <span className="note-source-chip">{formatLanguage(note.language)}</span>
+                          </div>
+                          <span className="timeline-item__time num">{formatDateTime(note.created_at)}</span>
+                        </div>
+                        <p className="note-text" lang={note.language}>{note.text}</p>
+                        <div className="note-meta">
+                          <span>By {note.agent_name}</span>
+                          {note.reason_code && <span>Reason: {formatNoteReason(note.reason_code)}</span>}
+                          {note.sentiment_original && note.sentiment_original !== note.sentiment && (
+                            <span>Original rule label: {note.sentiment_original}</span>
+                          )}
+                          {note.sentiment_override_reason && (
+                            <span>Override note: {note.sentiment_override_reason}</span>
+                          )}
+                        </div>
+                        {note.sentiment_matches?.length > 0 && (
+                          <p className="note-help">
+                            Rule matches:{' '}
+                            {note.sentiment_matches
+                              .map((m) => `${m.term}${m.negated ? ' (negated)' : ''}`)
+                              .join(', ')}
+                          </p>
+                        )}
+                        {overrideNoteId !== note.id ? (
+                          <div>
+                            <button
+                              type="button"
+                              className="btn btn--quiet"
+                              onClick={() => {
+                                setOverrideNoteId(note.id);
+                                setOverrideSentiment(note.sentiment || 'NEUTRAL');
+                                setOverrideReason('');
+                                setOverrideFeedback(null);
+                              }}
+                            >
+                              Correct label
+                            </button>
+                          </div>
+                        ) : (
+                          <form
+                            className="note-override-form"
+                            onSubmit={async (event) => {
+                              event.preventDefault();
+                              const cleaned = overrideReason.trim();
+                              if (cleaned.length < 3) {
+                                setOverrideFeedback({
+                                  type: 'error',
+                                  text: 'Enter a reason (at least 3 characters) to correct the label.',
+                                });
+                                return;
+                              }
+                              setSavingOverride(true);
+                              setOverrideFeedback(null);
+                              try {
+                                await managerApi.overrideNoteSentiment(token, note.id, {
+                                  sentiment: overrideSentiment,
+                                  reason: cleaned,
+                                });
+                                setOverrideNoteId(null);
+                                setOverrideReason('');
+                                await loadDrawerData();
+                                setOverrideFeedback({
+                                  type: 'success',
+                                  text: 'Sentiment label updated. Original rule-based value preserved.',
+                                });
+                              } catch (err) {
+                                setOverrideFeedback({
+                                  type: 'error',
+                                  text: err?.message || 'Unable to update sentiment label.',
+                                });
+                              } finally {
+                                setSavingOverride(false);
+                              }
+                            }}
+                          >
+                            <label className="field__label" htmlFor={`override-label-${note.id}`}>
+                              Corrected sentiment
+                            </label>
+                            <select
+                              id={`override-label-${note.id}`}
+                              className="field__control"
+                              value={overrideSentiment}
+                              onChange={(e) => setOverrideSentiment(e.target.value)}
+                              disabled={savingOverride}
+                            >
+                              <option value="POSITIVE">Positive</option>
+                              <option value="NEUTRAL">Neutral</option>
+                              <option value="NEGATIVE">Negative</option>
+                            </select>
+                            <label className="field__label" htmlFor={`override-reason-${note.id}`}>
+                              Reason for correction
+                            </label>
+                            <input
+                              id={`override-reason-${note.id}`}
+                              type="text"
+                              className="field__control"
+                              placeholder="e.g. sarcasm or nuance missed by starter lexicon"
+                              value={overrideReason}
+                              onChange={(e) => setOverrideReason(e.target.value)}
+                              disabled={savingOverride}
+                              maxLength={500}
+                            />
+                            <div className="drawer-pref-actions">
+                              <button type="submit" className="btn" disabled={savingOverride}>
+                                {savingOverride ? 'Saving…' : 'Save correction'}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn--secondary"
+                                onClick={() => setOverrideNoteId(null)}
+                                disabled={savingOverride}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </form>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="detail-sub">No borrower notes recorded for this case.</p>
+                )}
+              </section>
 
               <section className="detail-section" aria-labelledby="drawer-timeline-heading">
                 <h3 id="drawer-timeline-heading" className="section-heading">Merged timeline</h3>

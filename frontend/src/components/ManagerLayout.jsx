@@ -10,6 +10,7 @@ import {
   LockIcon,
   MapIcon,
   MenuIcon,
+  MessageSquareIcon,
   OverviewIcon,
   RouteIcon,
   ScaleIcon,
@@ -21,6 +22,7 @@ import { IdleWarningModal } from './IdleWarningModal';
 const NAV_ITEMS = [
   { to: '/overview', label: 'Overview', Icon: OverviewIcon },
   { to: '/map', label: 'Live map', Icon: MapIcon },
+  { to: '/sentiment', label: 'Sentiment', Icon: MessageSquareIcon },
   { to: '/cases', label: 'Cases', Icon: ListIcon },
   { to: '/agents', label: 'Agents', Icon: AwardIcon },
   { to: '/intake', label: 'Intake', Icon: UploadIcon },

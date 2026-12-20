@@ -17,6 +17,7 @@ import { EscalationsPage } from './pages/manager/EscalationsPage';
 import { IntakePage } from './pages/manager/IntakePage';
 import { LiveMapPage } from './pages/manager/LiveMapPage';
 import { OverviewPage } from './pages/manager/OverviewPage';
+import { SentimentPage } from './pages/manager/SentimentPage';
 import { SettingsPage } from './pages/manager/SettingsPage';
 import { PayPage } from './pages/PayPage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -99,6 +100,7 @@ export function App() {
 
           <Route path="/overview" element={<ManagerPage><OverviewPage /></ManagerPage>} />
           <Route path="/map" element={<ManagerPage><LiveMapPage /></ManagerPage>} />
+          <Route path="/sentiment" element={<ManagerPage><SentimentPage /></ManagerPage>} />
           <Route path="/map/trail" element={<ManagerPage><AgentTrailPage /></ManagerPage>} />
           <Route path="/cases" element={<ManagerPage><CasesPage /></ManagerPage>} />
           <Route path="/agents" element={<ManagerPage><AgentsPage /></ManagerPage>} />
