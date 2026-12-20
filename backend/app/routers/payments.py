@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_db, utc_now
+from app.core.rate_limit import enforce_rate_limit, extract_client_ip
 from app.core.security import get_current_user, require_roles
 from app.models.cases import Case
 from app.models.engagement import Payment
@@ -74,11 +75,15 @@ def read_public_payment_link(
 )
 def initiate_public_payment(
     token: str,
+    request: Request,
     payload: PaymentInitiateRequest | None = None,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> PaymentInitiateResponse:
     """Create (or return existing) INITIATED payment for a valid one-time payment link."""
+    client_ip = extract_client_ip(request, settings)
+    enforce_rate_limit(key=f"pay:initiate:{client_ip}", limit=20, window_seconds=60)
     req = payload or PaymentInitiateRequest()
     try:
         data = initiate_link_payment(
@@ -126,9 +131,13 @@ def read_public_payment_receipt(
 @router.post("/pay/{token}/opt-out", response_model=PublicOptOutResponse, tags=["payments-public"])
 def opt_out_public_payment_link(
     token: str,
+    request: Request,
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> PublicOptOutResponse:
     """Stop digital reminder messages for the borrower tied to a valid, unused payment link."""
+    client_ip = extract_client_ip(request, settings)
+    enforce_rate_limit(key=f"pay:optout:{client_ip}", limit=20, window_seconds=60)
     try:
         data = opt_out_by_payment_link(db, token=token)
     except PaymentError as exc:

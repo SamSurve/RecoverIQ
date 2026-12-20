@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db
+from app.core.rate_limit import enforce_rate_limit
 from app.core.security import get_current_user, require_roles
 from app.models.cases import Case
 from app.models.enums import SuggestionStatus, UserRole
@@ -53,6 +54,7 @@ def trigger_learning_run(
     db: Session = Depends(get_db),
 ) -> LearningRunResponse:
     """Recompute rule-weight tuning suggestions from past outcomes (never auto-applies)."""
+    enforce_rate_limit(key=f"learning:write:{current_user.id}", limit=30, window_seconds=60)
     try:
         summary = run_learning_suggestions(db, actor=current_user)
     except LearningError as exc:
@@ -92,6 +94,7 @@ def decide_learning_suggestion(
     db: Session = Depends(get_db),
 ) -> SuggestionDecisionResponse:
     """Approve or reject a PENDING weight-tuning suggestion (L1_MANAGER / EXECUTIVE only)."""
+    enforce_rate_limit(key=f"learning:write:{current_user.id}", limit=30, window_seconds=60)
     try:
         result = decide_suggestion(
             db,
@@ -111,6 +114,7 @@ def trigger_rescore_open_cases(
     db: Session = Depends(get_db),
 ) -> RescoreResponse:
     """Rescore open cases only using approved weights, keeping full risk_scores history."""
+    enforce_rate_limit(key=f"learning:write:{current_user.id}", limit=30, window_seconds=60)
     try:
         summary = rescore_open_cases(db, actor=current_user)
     except LearningError as exc:

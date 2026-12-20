@@ -14,6 +14,32 @@ ENV_FILE = PROJECT_ROOT / ".env"
 DEFAULT_DB_PATH = (BACKEND_DIR / "recoveriq.db").resolve()
 DEFAULT_DATABASE_URL = f"sqlite:///{DEFAULT_DB_PATH.as_posix()}"
 
+_KNOWN_WEAK_SECRETS: frozenset[str] = frozenset(
+    {
+        "secret",
+        "password",
+        "changeme",
+        "dev-secret",
+        "test-secret",
+        "recoveriq-secret",
+        "default-secret",
+        "1234567890123456",
+        "0123456789abcdef0123456789abcdef",
+    }
+)
+
+
+def _is_weak_secret(value: str) -> bool:
+    """Return True if a production secret looks trivially guessable or low-entropy."""
+    cleaned = value.strip()
+    if not cleaned:
+        return True
+    if cleaned.lower() in _KNOWN_WEAK_SECRETS:
+        return True
+    if len(set(cleaned)) < 6:
+        return True
+    return False
+
 
 class Settings(BaseSettings):
     """Runtime configuration for RecoverIQ auth, database, and compliance defaults."""
@@ -39,6 +65,9 @@ class Settings(BaseSettings):
     idle_timeout_minutes: int = Field(default=15, ge=1)
     max_failed_logins: int = Field(default=5, ge=1)
     lockout_minutes: int = Field(default=15, ge=1)
+    trust_proxy_headers: bool = False
+    trusted_proxy_count: int = Field(default=1, ge=1, le=10)
+    login_rate_limit_per_minute: int = Field(default=20, ge=1, le=1000)
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     gateway_webhook_secret: str = ""
     field_encryption_key: str = ""
@@ -78,16 +107,30 @@ class Settings(BaseSettings):
             parse_fernet_keys(self.field_encryption_key)
 
         if self.is_production:
+            if len(self.secret_key.strip()) < 32:
+                raise ValueError(
+                    "SECRET_KEY must be at least 32 characters in production."
+                )
+            if _is_weak_secret(self.secret_key):
+                raise ValueError("SECRET_KEY is too weak for production.")
             if len(self.gateway_webhook_secret.strip()) < 16:
                 raise ValueError(
                     "GATEWAY_WEBHOOK_SECRET must be set to at least 16 characters in production."
                 )
+            if _is_weak_secret(self.gateway_webhook_secret):
+                raise ValueError("GATEWAY_WEBHOOK_SECRET is too weak for production.")
             if not self.field_encryption_key.strip():
                 raise ValueError("FIELD_ENCRYPTION_KEY is required in production.")
             if len(self.blind_index_key.strip()) < 16:
                 raise ValueError(
                     "BLIND_INDEX_KEY must be set to at least 16 characters in production."
                 )
+            if _is_weak_secret(self.blind_index_key):
+                raise ValueError("BLIND_INDEX_KEY is too weak for production.")
+            if self.secret_key.strip() == self.gateway_webhook_secret.strip():
+                raise ValueError("GATEWAY_WEBHOOK_SECRET must differ from SECRET_KEY in production.")
+            if self.secret_key.strip() == self.blind_index_key.strip():
+                raise ValueError("BLIND_INDEX_KEY must differ from SECRET_KEY in production.")
         return self
 
     @field_validator("database_url", mode="before")

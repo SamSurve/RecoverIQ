@@ -7,7 +7,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
@@ -29,7 +29,9 @@ from app.routers import (
     promises,
     sync,
 )
+from app.services.learning import cleanup_expired_learning_records
 from app.services.location import cleanup_old_locations
+from app.services.overrides import expire_stale_score_overrides
 from app.services.promises import (
     DEFAULT_PROMISE_CHECK_MINUTES,
     check_promises,
@@ -37,6 +39,25 @@ from app.services.promises import (
 )
 
 logger = logging.getLogger("recoveriq.scheduler")
+
+_AUTHENTICATED_PREFIXES = (
+    "/auth",
+    "/cases",
+    "/allocation",
+    "/config",
+    "/dashboard",
+    "/manager",
+    "/agent",
+    "/nudges",
+    "/payments",
+    "/promises",
+    "/escalations",
+    "/disputes",
+    "/audit",
+    "/notes",
+    "/sync",
+    "/learning",
+)
 
 
 def _read_check_interval_seconds() -> int:
@@ -54,7 +75,8 @@ def _read_check_interval_seconds() -> int:
 def _run_periodic_promise_check() -> None:
     db = SessionLocal()
     try:
-        summary = check_promises(db, now=utc_now())
+        now = utc_now()
+        summary = check_promises(db, now=now)
         if summary["kept"] or summary["broken"]:
             logger.info(
                 "Periodic promise check: checked=%s kept=%s broken=%s still_open=%s",
@@ -63,9 +85,24 @@ def _run_periodic_promise_check() -> None:
                 summary["broken"],
                 summary["still_open"],
             )
-        pruned = cleanup_old_locations(db, now=utc_now())
+        expired_overrides = expire_stale_score_overrides(db, now=now)
+        if expired_overrides:
+            logger.info("Periodic check audited %s expired score override(s).", expired_overrides)
+        pruned = cleanup_old_locations(db, now=now)
         if pruned:
             logger.info("Periodic location retention pruned %s row(s).", pruned)
+        learning_pruned = cleanup_expired_learning_records(db, now=now)
+        if (
+            learning_pruned["deleted_overrides"]
+            or learning_pruned["deleted_suggestions"]
+            or learning_pruned["deleted_revoked_tokens"]
+        ):
+            logger.info(
+                "Periodic learning retention pruned overrides=%s suggestions=%s tokens=%s.",
+                learning_pruned["deleted_overrides"],
+                learning_pruned["deleted_suggestions"],
+                learning_pruned["deleted_revoked_tokens"],
+            )
     except Exception:
         db.rollback()
         logger.exception("Periodic promise check failed.")
@@ -89,10 +126,22 @@ def _should_run_promise_scheduler() -> bool:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """Ensure database tables/defaults exist and run periodic promise checks outside test mode."""
+    """Validate runtime secrets, ensure tables/defaults exist, and run periodic tasks outside test mode."""
+    # Fail fast on missing/weak production secrets at startup instead of on the first request.
+    try:
+        settings = get_settings()
+    except Exception as exc:
+        import os
+
+        env_name = (os.getenv("ENVIRONMENT") or os.getenv("APP_ENV") or "").strip().lower()
+        if env_name in ("production", "prod"):
+            raise
+        settings = None
+        logger.warning("Settings validation skipped during non-production lifespan: %s", type(exc).__name__)
+
     init_db()
     scheduler_task: asyncio.Task[None] | None = None
-    if _should_run_promise_scheduler():
+    if settings is not None and _should_run_promise_scheduler():
         scheduler_task = asyncio.create_task(_promise_check_loop())
     try:
         yield
@@ -112,6 +161,24 @@ def _configured_cors_origins() -> list[str]:
 
 
 app = FastAPI(title="RecoverIQ", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    """Apply baseline security headers and prevent caching of authenticated JSON responses."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+
+    content_type = response.headers.get("content-type", "").lower()
+    has_auth = bool(request.headers.get("authorization"))
+    is_auth_path = request.url.path.startswith(_AUTHENTICATED_PREFIXES)
+    if (has_auth or is_auth_path) and "application/json" in content_type:
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_configured_cors_origins(),

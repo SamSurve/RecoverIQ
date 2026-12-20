@@ -11,6 +11,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db, utc_now
+from app.core.rate_limit import enforce_rate_limit
 from app.core.security import get_current_user, get_visible_user_ids, require_roles
 from app.models.cases import Allocation, Case, RiskScore
 from app.models.engagement import BorrowerNote, ContactAttempt, Dispute, Promise, Visit
@@ -539,6 +540,7 @@ def update_contact_preference(
     db: Session = Depends(get_db),
 ) -> ContactPreferenceResponse:
     """Allow managers to set or clear borrower digital-reminder opt-out with an audited reason."""
+    enforce_rate_limit(key=f"contact-pref:{current_user.id}", limit=30, window_seconds=60)
     case = (
         db.query(Case)
         .options(joinedload(Case.account).joinedload(LoanAccount.borrower))
@@ -612,6 +614,7 @@ def set_case_score_override(
     db: Session = Depends(get_db),
 ) -> ScoreOverrideItem:
     """Apply a temporary manager score override without altering computed score history."""
+    enforce_rate_limit(key=f"override:write:{current_user.id}", limit=30, window_seconds=60)
     case = db.get(Case, case_id)
     if case is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
@@ -644,6 +647,7 @@ def revoke_case_score_override(
     db: Session = Depends(get_db),
 ) -> ScoreOverrideItem:
     """Revoke the active manager score override on a case."""
+    enforce_rate_limit(key=f"override:write:{current_user.id}", limit=30, window_seconds=60)
     case = db.get(Case, case_id)
     if case is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")

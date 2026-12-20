@@ -6,11 +6,12 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_db, utc_now
+from app.core.rate_limit import enforce_rate_limit, extract_client_ip
 from app.core.security import (
     TOKEN_USE_SYNC,
     create_access_token,
@@ -41,10 +42,17 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 @router.post("/login", response_model=TokenResponse)
 def login(
     payload: LoginRequest,
+    request: Request,
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> TokenResponse:
-    """Authenticate a staff user, enforce 5-attempt lockout, and issue a JWT."""
+    """Authenticate a staff user, enforce rate limits and 5-attempt lockout, and issue JWTs."""
+    client_ip = extract_client_ip(request, settings)
+    enforce_rate_limit(
+        key=f"auth:login:{client_ip}",
+        limit=settings.login_rate_limit_per_minute,
+        window_seconds=60,
+    )
     now = utc_now()
     username = payload.username.strip()
     user = db.query(User).filter(User.username == username).first()
@@ -215,10 +223,13 @@ def logout(
 
 @router.post("/refresh", response_model=TokenResponse)
 def refresh(
+    request: Request,
     current_user: User = Depends(get_current_user),
     settings: Settings = Depends(get_settings),
 ) -> TokenResponse:
     """Issue a new JWT access token to extend the active session idle window."""
+    client_ip = extract_client_ip(request, settings)
+    enforce_rate_limit(key=f"auth:refresh:{client_ip}", limit=60, window_seconds=60)
     new_token = create_access_token(user_id=current_user.id, role=current_user.role, settings=settings)
     return TokenResponse(
         access_token=new_token,
