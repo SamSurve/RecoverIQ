@@ -17,6 +17,7 @@ vi.mock('../api/client', async () => {
       getCasePromises: vi.fn(),
       getCaseDisputes: vi.fn(),
       getCaseNotes: vi.fn(),
+      getNextActions: vi.fn(),
       revealContact: vi.fn(),
     },
   };
@@ -72,6 +73,7 @@ describe('CaseDetailPage audited phone reveal', () => {
     agentApi.getCasePromises.mockResolvedValue({ items: [] });
     agentApi.getCaseDisputes.mockResolvedValue({ items: [] });
     agentApi.getCaseNotes.mockResolvedValue({ items: [] });
+    agentApi.getNextActions.mockResolvedValue({ suggestions: [] });
   });
 
   afterEach(() => {

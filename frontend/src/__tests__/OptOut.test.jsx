@@ -27,6 +27,7 @@ vi.mock('../api/client', async () => {
       getCasePromises: vi.fn(),
       getCaseDisputes: vi.fn(),
       getCaseNotes: vi.fn(),
+      getNextActions: vi.fn(),
     },
     managerApi: {
       getCaseDetail: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock('../api/client', async () => {
       getCasePromises: vi.fn(),
       getCaseDisputes: vi.fn(),
       getCaseNotes: vi.fn(),
+      getNextActions: vi.fn(),
       updateContactPreference: vi.fn(),
     },
   };
@@ -161,6 +163,7 @@ describe('Borrower opt-out UI states', () => {
     agentApi.getCasePromises.mockResolvedValue({ items: [] });
     agentApi.getCaseDisputes.mockResolvedValue({ items: [] });
     agentApi.getCaseNotes.mockResolvedValue({ items: [] });
+    agentApi.getNextActions.mockResolvedValue({ suggestions: [] });
 
     const { unmount } = render(
       <AuthContext.Provider value={{ token: 'a-tok', user: { id: 4, role: 'AGENT' } }}>
@@ -188,6 +191,7 @@ describe('Borrower opt-out UI states', () => {
     managerApi.getCasePromises.mockResolvedValue({ items: [] });
     managerApi.getCaseDisputes.mockResolvedValue({ items: [] });
     managerApi.getCaseNotes.mockResolvedValue({ items: [] });
+    managerApi.getNextActions.mockResolvedValue({ suggestions: [] });
     managerApi.updateContactPreference.mockResolvedValue({
       case_id: 2,
       borrower_id: 2,
