@@ -223,8 +223,8 @@ def test_wrong_key_fails_safely_and_migration_is_idempotent_with_rotation(tmp_pa
         with engine.begin() as conn:
             conn.execute(
                 text(
-                    "INSERT INTO borrowers (full_name, phone, email, address, city, state, pin_code, preferred_language) "
-                    "VALUES ('Legacy User', '9876543210', 'legacy@demo.invalid', '10 Main St', 'Pune', 'MH', '411030', 'en')"
+                    "INSERT INTO borrowers (full_name, phone, email, address, city, state, pin_code, preferred_language, do_not_contact) "
+                    "VALUES ('Legacy User', '9876543210', 'legacy@demo.invalid', '10 Main St', 'Pune', 'MH', '411030', 'en', 0)"
                 )
             )
 

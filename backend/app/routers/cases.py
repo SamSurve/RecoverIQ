@@ -179,7 +179,8 @@ async def intake_cases_csv(
     allocation_summary = (
         run_routing_and_allocation(db, actor=current_user) if auto_route else None
     )
-    return IntakeSummaryResponse(**summary, allocation=allocation_summary)
+    response = IntakeSummaryResponse(**summary, allocation=allocation_summary)
+    return IntakeSummaryResponse.model_validate(apply_masking(current_user.role, response))
 
 
 @router.get("", response_model=CaseListResponse)
