@@ -1,5 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { authApi, setUnauthorizedHandler } from '../api/client';
+import {
+  clearAllOfflineData,
+  clearCaseCachesOnly,
+  ensureOwnerOrClear,
+} from '../offline/idb';
 
 const TOKEN_KEY = 'recoveriq.token';
 const USER_KEY = 'recoveriq.user';
@@ -48,27 +53,38 @@ export function AuthProvider({ children }) {
     idleWarningRef.current = idleWarning;
   }, [idleWarning]);
 
-  const clearSession = useCallback((notice = '') => {
+  const clearSession = useCallback((notice = '', { wipeOutbox = true } = {}) => {
     clearStorage();
     setToken(null);
     setUser(null);
     setIdleWarning(false);
     setIdleSecondsLeft(60);
     setAuthNotice(notice);
+    const cleanup = wipeOutbox ? clearAllOfflineData() : clearCaseCachesOnly();
+    Promise.resolve(cleanup).catch(() => {});
     if (typeof window !== 'undefined') {
-      window.dispatchEvent(new Event('recoveriq:session-ended'));
+      window.dispatchEvent(
+        new CustomEvent('recoveriq:session-ended', { detail: { wipeOutbox } }),
+      );
     }
   }, []);
+
+  const expireSessionPreserveOutbox = useCallback(
+    (notice = 'Your session has expired. Sign in again to sync pending actions.') => {
+      clearSession(notice, { wipeOutbox: false });
+    },
+    [clearSession],
+  );
 
   const logout = useCallback(
     async (notice = '') => {
       const currentToken = tokenRef.current;
-      clearSession(notice);
+      clearSession(notice, { wipeOutbox: true });
       if (currentToken) {
         try {
           await authApi.logout(currentToken);
         } catch {
-          // Local session is already cleared; ignore expired/offline logout errors.
+          // Local session and offline storage are already cleared; ignore offline logout errors.
         }
       }
     },
@@ -77,6 +93,11 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (username, password) => {
     const response = await authApi.login(username, password);
+    try {
+      await ensureOwnerOrClear(response.user.id);
+    } catch {
+      // Non-fatal if browser blocks IndexedDB.
+    }
     const now = Date.now();
     sessionStorage.setItem(TOKEN_KEY, response.access_token);
     sessionStorage.setItem(USER_KEY, JSON.stringify(response.user));
@@ -90,11 +111,11 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    setUnauthorizedHandler((msg) => clearSession(msg));
+    setUnauthorizedHandler((msg) => clearSession(msg, { wipeOutbox: false }));
     return () => setUnauthorizedHandler(null);
   }, [clearSession]);
 
-  // Verify any persisted sessionStorage token once on app load.
+  // Verify any persisted sessionStorage token once on app load (keep session when offline).
   useEffect(() => {
     let cancelled = false;
     const savedToken = sessionStorage.getItem(TOKEN_KEY);
@@ -118,9 +139,14 @@ export function AuthProvider({ children }) {
         setUser(profile);
         setInitializing(false);
       })
-      .catch(() => {
+      .catch((err) => {
         if (cancelled) return;
-        clearSession('Your session has expired. Please sign in again.');
+        // Network error (offline reload): preserve session so cached worklist & outbox stay usable.
+        if (err?.status === 0 || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+          setInitializing(false);
+          return;
+        }
+        clearSession('Your session has expired. Please sign in again.', { wipeOutbox: false });
         setInitializing(false);
       });
 
@@ -137,15 +163,17 @@ export function AuthProvider({ children }) {
     setIdleSecondsLeft(60);
     const activeToken = tokenRef.current;
     if (!activeToken) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     try {
       const refreshed = await authApi.refresh(activeToken);
       sessionStorage.setItem(TOKEN_KEY, refreshed.access_token);
       lastRefreshRef.current = now;
       setToken(refreshed.access_token);
-    } catch {
-      await logout('Your session has expired. Please sign in again.');
+    } catch (err) {
+      if (err?.status === 0) return;
+      clearSession('Your session has expired. Please sign in again.', { wipeOutbox: false });
     }
-  }, [logout]);
+  }, [clearSession]);
 
   // Track user activity, refresh active tokens, show 1-min warning, and logout after 15 min idle.
   useEffect(() => {
@@ -179,13 +207,15 @@ export function AuthProvider({ children }) {
       if (now - lastRefreshRef.current >= REFRESH_INTERVAL_MS && idleFor < REFRESH_INTERVAL_MS) {
         const activeToken = tokenRef.current;
         if (!activeToken) return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
         try {
           const refreshed = await authApi.refresh(activeToken);
           sessionStorage.setItem(TOKEN_KEY, refreshed.access_token);
           lastRefreshRef.current = now;
           setToken(refreshed.access_token);
-        } catch {
-          await logout('Your session has expired. Please sign in again.');
+        } catch (err) {
+          if (err?.status === 0) return;
+          clearSession('Your session has expired. Please sign in again.', { wipeOutbox: false });
         }
       }
     }, CHECK_INTERVAL_MS);
@@ -194,7 +224,7 @@ export function AuthProvider({ children }) {
       events.forEach((evt) => window.removeEventListener(evt, markActive));
       window.clearInterval(timer);
     };
-  }, [token, logout]);
+  }, [token, logout, clearSession]);
 
   // Tick second-by-second countdown while the 1-minute idle warning is displayed.
   useEffect(() => {
@@ -223,9 +253,21 @@ export function AuthProvider({ children }) {
       clearAuthNotice: () => setAuthNotice(''),
       login,
       logout,
+      expireSessionPreserveOutbox,
       isAuthenticated: Boolean(token && user),
     }),
-    [token, user, initializing, authNotice, idleWarning, idleSecondsLeft, staySignedIn, login, logout],
+    [
+      token,
+      user,
+      initializing,
+      authNotice,
+      idleWarning,
+      idleSecondsLeft,
+      staySignedIn,
+      login,
+      logout,
+      expireSessionPreserveOutbox,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

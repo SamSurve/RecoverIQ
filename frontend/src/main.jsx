@@ -5,6 +5,9 @@ import './styles/base.css';
 import './styles/app.css';
 import './styles/manager.css';
 import { App } from './App';
+import { registerServiceWorker } from './offline/registerSW';
+
+registerServiceWorker();
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

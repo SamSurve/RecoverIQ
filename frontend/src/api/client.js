@@ -146,6 +146,13 @@ export const agentApi = {
     apiRequest(`/cases/${caseId}/notes`, { token }),
   createNote: (token, caseId, payload) =>
     apiRequest(`/cases/${caseId}/notes`, { method: 'POST', token, body: payload }),
+  syncBatch: (token, actions) =>
+    apiRequest('/sync/batch', {
+      method: 'POST',
+      token,
+      body: { actions },
+      skipAuthRedirect: true,
+    }),
   getActiveShift: (token) => apiRequest('/agent/shift/active', { token }),
   startShift: (token) => apiRequest('/agent/shift/start', { method: 'POST', token }),
   endShift: (token) => apiRequest('/agent/shift/end', { method: 'POST', token }),

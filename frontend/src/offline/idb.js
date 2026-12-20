@@ -1,0 +1,288 @@
+import { sanitizeCaseBundle, sanitizeWorklistItem, stripSensitiveKeys } from './privacy';
+
+const DB_NAME = 'recoveriq-offline-v1';
+const DB_VERSION = 1;
+
+const STORE_WORKLIST = 'worklist';
+const STORE_CASES = 'cases';
+const STORE_OUTBOX = 'outbox';
+const STORE_SYNC_LOG = 'sync_log';
+const ALL_STORES = [STORE_WORKLIST, STORE_CASES, STORE_OUTBOX, STORE_SYNC_LOG];
+
+let dbPromise = null;
+
+export function isIndexedDbAvailable() {
+  return typeof globalThis !== 'undefined' && typeof globalThis.indexedDB !== 'undefined' && globalThis.indexedDB !== null;
+}
+
+function openDatabase() {
+  if (!isIndexedDbAvailable()) {
+    return Promise.reject(new Error('IndexedDB is not available in this browser.'));
+  }
+  if (dbPromise) return dbPromise;
+
+  dbPromise = new Promise((resolve, reject) => {
+    const request = globalThis.indexedDB.open(DB_NAME, DB_VERSION);
+
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE_WORKLIST)) {
+        db.createObjectStore(STORE_WORKLIST, { keyPath: 'owner_user_id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_CASES)) {
+        const cases = db.createObjectStore(STORE_CASES, { keyPath: 'key' });
+        cases.createIndex('owner_user_id', 'owner_user_id', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(STORE_OUTBOX)) {
+        const outbox = db.createObjectStore(STORE_OUTBOX, { keyPath: 'client_action_id' });
+        outbox.createIndex('owner_user_id', 'owner_user_id', { unique: false });
+        outbox.createIndex('status', 'status', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(STORE_SYNC_LOG)) {
+        const log = db.createObjectStore(STORE_SYNC_LOG, { keyPath: 'client_action_id' });
+        log.createIndex('owner_user_id', 'owner_user_id', { unique: false });
+      }
+    };
+
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
+
+    request.onerror = () => {
+      dbPromise = null;
+      reject(request.error || new Error('Could not open offline storage.'));
+    };
+  });
+
+  return dbPromise;
+}
+
+export function resetIndexedDbConnectionForTests() {
+  dbPromise = null;
+}
+
+function runTx(storeNames, mode, executor) {
+  return openDatabase().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const tx = db.transaction(storeNames, mode);
+        let settled = false;
+        let resultValue;
+
+        const finish = (fn, val) => {
+          if (settled) return;
+          settled = true;
+          fn(val);
+        };
+
+        tx.oncomplete = () => finish(resolve, resultValue);
+        tx.onerror = () => finish(reject, tx.error || new Error('Offline storage write failed.'));
+        tx.onabort = () => finish(reject, tx.error || new Error('Offline storage transaction aborted.'));
+
+        try {
+          const maybeResult = executor(tx, (val) => {
+            resultValue = val;
+          });
+          if (maybeResult && typeof maybeResult.then === 'function') {
+            maybeResult.catch((err) => finish(reject, err));
+          }
+        } catch (err) {
+          finish(reject, err);
+        }
+      }),
+  );
+}
+
+function reqToValue(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('Offline storage read failed.'));
+  });
+}
+
+export async function clearAllOfflineData() {
+  if (!isIndexedDbAvailable()) return;
+  await runTx(ALL_STORES, 'readwrite', (tx) => {
+    ALL_STORES.forEach((name) => {
+      tx.objectStore(name).clear();
+    });
+  });
+}
+
+export async function clearCaseCachesOnly() {
+  if (!isIndexedDbAvailable()) return;
+  await runTx([STORE_WORKLIST, STORE_CASES], 'readwrite', (tx) => {
+    tx.objectStore(STORE_WORKLIST).clear();
+    tx.objectStore(STORE_CASES).clear();
+  });
+}
+
+export async function ensureOwnerOrClear(ownerUserId) {
+  if (!isIndexedDbAvailable()) return;
+  const numericOwner = Number(ownerUserId);
+  let foreignFound = false;
+
+  await runTx(ALL_STORES, 'readonly', (tx) => {
+    ALL_STORES.forEach((storeName) => {
+      const req = tx.objectStore(storeName).getAll();
+      req.onsuccess = () => {
+        const rows = req.result || [];
+        if (rows.some((row) => Number(row?.owner_user_id) !== numericOwner)) {
+          foreignFound = true;
+        }
+      };
+    });
+  });
+
+  if (foreignFound) {
+    await clearAllOfflineData();
+  }
+}
+
+export async function saveWorklistCache(ownerUserId, { summary = null, items = [], savedAt } = {}) {
+  if (!isIndexedDbAvailable()) return null;
+  const record = {
+    owner_user_id: Number(ownerUserId),
+    saved_at: savedAt || new Date().toISOString(),
+    summary: summary ? stripSensitiveKeys(summary) : null,
+    items: Array.isArray(items) ? items.map((item) => sanitizeWorklistItem(item)) : [],
+  };
+  await runTx([STORE_WORKLIST], 'readwrite', (tx) => {
+    tx.objectStore(STORE_WORKLIST).put(record);
+  });
+  return record;
+}
+
+export async function getWorklistCache(ownerUserId) {
+  if (!isIndexedDbAvailable()) return null;
+  const db = await openDatabase();
+  const tx = db.transaction([STORE_WORKLIST], 'readonly');
+  const value = await reqToValue(tx.objectStore(STORE_WORKLIST).get(Number(ownerUserId)));
+  return value || null;
+}
+
+export async function saveCaseCache(ownerUserId, caseId, bundle, savedAt) {
+  if (!isIndexedDbAvailable()) return null;
+  const numericOwner = Number(ownerUserId);
+  const numericCase = Number(caseId);
+  const sanitized = sanitizeCaseBundle(numericOwner, bundle);
+  const record = {
+    key: `${numericOwner}:${numericCase}`,
+    owner_user_id: numericOwner,
+    case_id: numericCase,
+    saved_at: savedAt || new Date().toISOString(),
+    ...sanitized,
+  };
+  await runTx([STORE_CASES], 'readwrite', (tx) => {
+    tx.objectStore(STORE_CASES).put(record);
+  });
+  return record;
+}
+
+export async function getCaseCache(ownerUserId, caseId) {
+  if (!isIndexedDbAvailable()) return null;
+  const db = await openDatabase();
+  const tx = db.transaction([STORE_CASES], 'readonly');
+  const value = await reqToValue(
+    tx.objectStore(STORE_CASES).get(`${Number(ownerUserId)}:${Number(caseId)}`),
+  );
+  return value || null;
+}
+
+export async function addOutboxItem(item) {
+  const cleanItem = {
+    ...item,
+    owner_user_id: Number(item.owner_user_id),
+    case_id: Number(item.case_id),
+    payload: stripSensitiveKeys(item.payload || {}),
+    status: item.status || 'PENDING',
+    attempts: Number(item.attempts || 0),
+    last_attempt_at: item.last_attempt_at || null,
+    next_retry_at: item.next_retry_at || null,
+    error_message: item.error_message || null,
+    reject_reason: item.reject_reason || null,
+  };
+  await runTx([STORE_OUTBOX], 'readwrite', (tx) => {
+    tx.objectStore(STORE_OUTBOX).put(cleanItem);
+  });
+  return cleanItem;
+}
+
+export async function updateOutboxItem(clientActionId, patch) {
+  await runTx([STORE_OUTBOX], 'readwrite', (tx, setResult) => {
+    const store = tx.objectStore(STORE_OUTBOX);
+    const req = store.get(clientActionId);
+    req.onsuccess = () => {
+      if (!req.result) {
+        setResult(null);
+        return;
+      }
+      const next = { ...req.result, ...patch };
+      store.put(next);
+      setResult(next);
+    };
+  });
+}
+
+export async function removeOutboxItem(clientActionId) {
+  await runTx([STORE_OUTBOX], 'readwrite', (tx) => {
+    tx.objectStore(STORE_OUTBOX).delete(clientActionId);
+  });
+}
+
+export async function confirmAndMoveToSyncLog(outboxItem, logEntry) {
+  // Single readwrite transaction so confirmation is recorded before pending item is deleted.
+  await runTx([STORE_OUTBOX, STORE_SYNC_LOG], 'readwrite', (tx) => {
+    tx.objectStore(STORE_SYNC_LOG).put(stripSensitiveKeys(logEntry));
+    tx.objectStore(STORE_OUTBOX).delete(outboxItem.client_action_id);
+  });
+}
+
+export async function listOutboxItems(ownerUserId) {
+  if (!isIndexedDbAvailable()) return [];
+  const db = await openDatabase();
+  const tx = db.transaction([STORE_OUTBOX], 'readonly');
+  const all = await reqToValue(tx.objectStore(STORE_OUTBOX).getAll());
+  const numericOwner = Number(ownerUserId);
+  return (all || [])
+    .filter((item) => Number(item?.owner_user_id) === numericOwner)
+    .sort((a, b) => String(a.captured_at || '').localeCompare(String(b.captured_at || '')));
+}
+
+export async function listSyncLog(ownerUserId) {
+  if (!isIndexedDbAvailable()) return [];
+  const db = await openDatabase();
+  const tx = db.transaction([STORE_SYNC_LOG], 'readonly');
+  const all = await reqToValue(tx.objectStore(STORE_SYNC_LOG).getAll());
+  const numericOwner = Number(ownerUserId);
+  return (all || [])
+    .filter((item) => Number(item?.owner_user_id) === numericOwner)
+    .sort((a, b) => String(b.synced_at || b.server_time || '').localeCompare(String(a.synced_at || a.server_time || '')));
+}
+
+export async function removeSyncLogEntry(clientActionId) {
+  await runTx([STORE_SYNC_LOG], 'readwrite', (tx) => {
+    tx.objectStore(STORE_SYNC_LOG).delete(clientActionId);
+  });
+}
+
+export async function clearSyncLog(ownerUserId) {
+  if (!isIndexedDbAvailable()) return;
+  const numericOwner = Number(ownerUserId);
+  await runTx([STORE_SYNC_LOG], 'readwrite', (tx) => {
+    const store = tx.objectStore(STORE_SYNC_LOG);
+    const req = store.getAll();
+    req.onsuccess = () => {
+      (req.result || []).forEach((row) => {
+        if (Number(row?.owner_user_id) === numericOwner) {
+          store.delete(row.client_action_id);
+        }
+      });
+    };
+  });
+}
