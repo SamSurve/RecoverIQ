@@ -229,6 +229,11 @@ def test_score_override_role_limits_validation_and_closed_guard(
         headers=l1_h,
         json={"new_score": 105, "reason": "Invalid out of range score"},
     ).status_code == 422
+    assert client.post(
+        f"/cases/{ids['low']}/score-override",
+        headers=l1_h,
+        json={"new_score": 50, "reason": "Valid reason with extra field", "risk_score": 99},
+    ).status_code == 422
 
     # PAID case cannot be overridden or revoked (409).
     assert client.post(

@@ -26,7 +26,7 @@ from app.models.cases import Case  # noqa: E402
 from app.models.governance import ScoringSuggestion  # noqa: E402
 from app.models.users import LoanAccount, User  # noqa: E402
 from app.services.learning import compute_outcome_analytics, run_learning_suggestions  # noqa: E402
-from seed.demo_outcomes import cleanup_demo_outcomes, seed_demo_outcomes  # noqa: E402
+from seed.demo_outcomes import cleanup_demo_outcomes, main as demo_outcomes_main, seed_demo_outcomes  # noqa: E402
 from seed.seed_users import seed_users  # noqa: E402
 
 TEST_SECRET = "test-secret-key-for-recoveriq-module9b-hardening-9876"
@@ -256,3 +256,23 @@ def test_demo_outcomes_seed_is_idempotent_populates_all_outcomes_and_cleans_up(
         assert session.query(ScoringSuggestion).count() == 0
 
     engine.dispose()
+
+
+def test_demo_outcomes_cli_refuses_production(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """demo_outcomes.py exits non-zero when ENVIRONMENT=production."""
+    prod_settings = Settings(
+        _env_file=None,
+        environment="production",
+        secret_key="Pr0d-Strong-Secret-Value-Alpha-987654321",
+        gateway_webhook_secret="Pr0d-Strong-Webhook-Value-Beta-123456789",
+        field_encryption_key=Fernet.generate_key().decode("ascii"),
+        blind_index_key="Pr0d-Strong-Blind-Index-Gamma-456789012",
+    )
+    import seed.demo_outcomes as demo_mod
+
+    monkeypatch.setattr(demo_mod, "get_settings", lambda: prod_settings)
+    monkeypatch.setattr(sys, "argv", ["demo_outcomes.py"])
+    with pytest.raises(SystemExit) as exc_info:
+        demo_outcomes_main()
+    assert exc_info.value.code == 1
+    assert "Refusing to run demo_outcomes.py" in capsys.readouterr().err

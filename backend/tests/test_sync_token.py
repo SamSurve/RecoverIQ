@@ -121,6 +121,8 @@ def test_sync_token_issued_only_for_agents_and_blocked_everywhere_except_sync_ba
         ("GET", f"/cases/{case_id}/payments"),
         ("GET", f"/cases/{case_id}/notes"),
         ("GET", f"/cases/{case_id}/next-actions"),
+        ("POST", f"/cases/{case_id}/score-override"),
+        ("POST", f"/cases/{case_id}/score-override/revoke"),
         ("GET", "/agent/summary"),
         ("GET", "/agent/progress"),
         ("GET", "/audit"),
