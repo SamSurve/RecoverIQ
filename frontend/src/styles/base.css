@@ -98,6 +98,32 @@ svg {
   border: var(--space-0);
 }
 
+/* Devanagari script vertical clearance so upper/lower matras never clip */
+html[lang="hi"],
+html[lang="mr"] {
+  line-height: 1.62;
+}
+
+html[lang="hi"] h1,
+html[lang="hi"] h2,
+html[lang="hi"] h3,
+html[lang="hi"] h4,
+html[lang="mr"] h1,
+html[lang="mr"] h2,
+html[lang="mr"] h3,
+html[lang="mr"] h4 {
+  line-height: 1.32;
+}
+
+html[lang="hi"] button,
+html[lang="hi"] .status-chip,
+html[lang="hi"] .risk-badge,
+html[lang="mr"] button,
+html[lang="mr"] .status-chip,
+html[lang="mr"] .risk-badge {
+  line-height: 1.35;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

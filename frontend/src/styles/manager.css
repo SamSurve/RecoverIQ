@@ -89,6 +89,8 @@
 .mgr-nav__label {
   flex: 1;
   min-width: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .mgr-nav__hint {
