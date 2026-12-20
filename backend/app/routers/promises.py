@@ -61,6 +61,8 @@ def create_case_promise(
             promised_date=payload.promised_date,
             promised_amount=payload.promised_amount,
             note=payload.note,
+            client_action_id=payload.client_action_id,
+            captured_at=payload.captured_at,
         )
     except PromiseError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc

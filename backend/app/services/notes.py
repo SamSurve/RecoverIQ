@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import utc_now
@@ -15,6 +16,12 @@ from app.models.enums import NoteReasonCode, NoteSentiment, NoteSource
 from app.models.users import User
 from app.services.audit import log_action
 from app.services.sentiment import score_text_sentiment
+from app.utils.offline import (
+    find_existing_by_client_action_id,
+    is_recorded_offline,
+    normalize_client_action_id,
+    normalize_utc,
+)
 
 _PHONE_SCRUB_RE = re.compile(r"(?<!\d)(?:\+?91[-\s]?)?[6-9]\d{9}(?!\d)")
 _EMAIL_SCRUB_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
@@ -34,7 +41,7 @@ def _scrub_reason(text: str) -> str:
     return _EMAIL_SCRUB_RE.sub("[REDACTED]", cleaned)
 
 
-def serialize_note(note: BorrowerNote) -> dict[str, Any]:
+def serialize_note(note: BorrowerNote, *, duplicate: bool = False) -> dict[str, Any]:
     """Serialize a BorrowerNote ORM row for authorized agent/manager responses."""
     agent_name = note.agent.full_name if note.agent else f"Agent #{note.agent_id}"
     return {
@@ -56,6 +63,10 @@ def serialize_note(note: BorrowerNote) -> dict[str, Any]:
         "sentiment_overridden_by": note.sentiment_overridden_by,
         "sentiment_overridden_at": note.sentiment_overridden_at,
         "created_at": note.created_at,
+        "client_action_id": note.client_action_id,
+        "captured_at": note.captured_at,
+        "recorded_offline": is_recorded_offline(note.captured_at, note.created_at),
+        "duplicate": duplicate,
     }
 
 
@@ -69,6 +80,8 @@ def create_borrower_note(
     source: NoteSource,
     reason_code: NoteReasonCode | None = None,
     stated_promise_date: date | None = None,
+    client_action_id: str | None = None,
+    captured_at: datetime | None = None,
 ) -> dict[str, Any]:
     """Store an encrypted note verbatim, score sentiment, and write a PII-free audit entry.
 
@@ -80,6 +93,22 @@ def create_borrower_note(
     if case.assigned_agent_id != agent.id:
         raise NoteError(403, "You can only add borrower notes to cases assigned to you.")
 
+    try:
+        action_id = normalize_client_action_id(client_action_id)
+    except ValueError as exc:
+        raise NoteError(400, str(exc)) from exc
+    captured_utc = normalize_utc(captured_at)
+
+    if action_id:
+        existing = find_existing_by_client_action_id(session, BorrowerNote, action_id)
+        if existing is not None:
+            if existing.case_id == case.id and existing.agent_id == agent.id:
+                existing.agent = agent
+                return serialize_note(existing, duplicate=True)
+            raise NoteError(409, "This client_action_id is already used by another record.")
+
+    now = utc_now()
+    recorded_offline = is_recorded_offline(captured_utc, now)
     scored = score_text_sentiment(text, language=language, session=session)
     note = BorrowerNote(
         case_id=case.id,
@@ -92,32 +121,49 @@ def create_borrower_note(
         sentiment=scored["label"],
         sentiment_score=scored["score"],
         sentiment_matches=scored["matches"],
-        created_at=utc_now(),
+        created_at=now,
+        client_action_id=action_id,
+        captured_at=captured_utc,
     )
     session.add(note)
-    session.flush()
 
-    # Audit NEVER includes note text or matched substrings.
-    log_action(
-        session,
-        action="NOTE_CAPTURED",
-        entity_type="case",
-        entity_id=str(case.id),
-        actor_id=agent.id,
-        actor_role=agent.role.value,
-        details={
-            "note_id": note.id,
-            "case_id": case.id,
-            "agent_id": agent.id,
-            "language": note.language,
-            "source": note.source.value,
-            "sentiment": note.sentiment.value if note.sentiment else None,
-        },
-    )
-    session.commit()
+    try:
+        session.flush()
+        # Audit NEVER includes note text or matched substrings.
+        log_action(
+            session,
+            action="NOTE_CAPTURED",
+            entity_type="case",
+            entity_id=str(case.id),
+            actor_id=agent.id,
+            actor_role=agent.role.value,
+            details={
+                "note_id": note.id,
+                "case_id": case.id,
+                "agent_id": agent.id,
+                "language": note.language,
+                "source": note.source.value,
+                "sentiment": note.sentiment.value if note.sentiment else None,
+                "recorded_offline": recorded_offline,
+            },
+        )
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        if action_id:
+            existing = find_existing_by_client_action_id(session, BorrowerNote, action_id)
+            if existing is not None:
+                if existing.case_id == case.id and existing.agent_id == agent.id:
+                    existing.agent = agent
+                    return serialize_note(existing, duplicate=True)
+                raise NoteError(
+                    409, "This client_action_id is already used by another record."
+                ) from exc
+        raise
+
     session.refresh(note)
     note.agent = agent
-    return serialize_note(note)
+    return serialize_note(note, duplicate=False)
 
 
 def list_case_notes(session: Session, *, case_id: int) -> dict[str, Any]:

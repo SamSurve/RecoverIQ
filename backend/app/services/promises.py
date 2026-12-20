@@ -13,6 +13,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import Settings
@@ -38,6 +39,12 @@ from app.services.scoring import (
     record_risk_score,
 )
 from app.utils.masking import mask_account, mask_phone
+from app.utils.offline import (
+    find_existing_by_client_action_id,
+    is_recorded_offline,
+    normalize_client_action_id,
+    normalize_utc,
+)
 
 logger = logging.getLogger("recoveriq.promises")
 
@@ -164,6 +171,7 @@ def _serialize_promise(
     *,
     case: Case | None = None,
     mask_pii: bool = True,
+    duplicate: bool = False,
 ) -> dict[str, Any]:
     target_case = case or promise.case
     account = target_case.account if target_case else None
@@ -190,7 +198,24 @@ def _serialize_promise(
         "risk_score": target_case.risk_score if target_case else None,
         "borrower_name": borrower.full_name if borrower else None,
         "phone": phone,
+        "client_action_id": promise.client_action_id,
+        "captured_at": promise.captured_at,
+        "recorded_offline": is_recorded_offline(promise.captured_at, promise.created_at),
+        "duplicate": duplicate,
     }
+
+
+def _load_promise_full(session: Session, promise_id: int) -> Promise:
+    return (
+        session.query(Promise)
+        .options(
+            joinedload(Promise.case).joinedload(Case.account).joinedload(LoanAccount.borrower),
+            joinedload(Promise.creator),
+            joinedload(Promise.escalation_owner),
+        )
+        .filter(Promise.id == promise_id)
+        .one()
+    )
 
 
 def create_promise(
@@ -201,6 +226,8 @@ def create_promise(
     promised_date: date,
     promised_amount: Decimal,
     note: str | None,
+    client_action_id: str | None = None,
+    captured_at: datetime | None = None,
 ) -> dict[str, Any]:
     """Create a single OPEN promise for the agent's own case and move status to PROMISE_MADE."""
     case = (
@@ -213,6 +240,21 @@ def create_promise(
         raise PromiseError(404, "Case not found.")
     if case.assigned_agent_id != agent.id:
         raise PromiseError(403, "You can only record promises on cases assigned to you.")
+
+    try:
+        action_id = normalize_client_action_id(client_action_id)
+    except ValueError as exc:
+        raise PromiseError(400, str(exc)) from exc
+    captured_utc = normalize_utc(captured_at)
+
+    # Check idempotency BEFORE status/open-promise/date checks so safe retries succeed.
+    if action_id:
+        existing = find_existing_by_client_action_id(session, Promise, action_id)
+        if existing is not None:
+            if existing.case_id == case.id and existing.created_by == agent.id:
+                return _serialize_promise(_load_promise_full(session, existing.id), duplicate=True)
+            raise PromiseError(409, "This client_action_id is already used by another record.")
+
     if case.status in (CaseStatus.PAID, CaseStatus.CLOSED):
         raise PromiseError(409, f"Cannot record a promise on a {case.status.value} case.")
     if case.status == CaseStatus.DISPUTED:
@@ -263,6 +305,7 @@ def create_promise(
         )
 
     now = utc_now()
+    recorded_offline = is_recorded_offline(captured_utc, now)
     status_before = case.status
     promise = Promise(
         case_id=case.id,
@@ -272,42 +315,50 @@ def create_promise(
         status=PromiseStatus.OPEN,
         created_by=agent.id,
         created_at=now,
+        client_action_id=action_id,
+        captured_at=captured_utc,
     )
     session.add(promise)
 
     case.status = CaseStatus.PROMISE_MADE
     case.updated_at = now
-    session.flush()
 
-    log_action(
-        session,
-        action="PROMISE_CREATED",
-        entity_type="promise",
-        entity_id=str(promise.id),
-        actor_id=agent.id,
-        actor_role=agent.role.value,
-        details={
-            "case_id": case.id,
-            "promise_id": promise.id,
-            "promised_date": promised_date.isoformat(),
-            "promised_amount": str(amount),
-            "status_before": status_before.value,
-            "status_after": case.status.value,
-        },
-    )
-    session.commit()
-    session.refresh(promise)
-    promise_loaded = (
-        session.query(Promise)
-        .options(
-            joinedload(Promise.case).joinedload(Case.account).joinedload(LoanAccount.borrower),
-            joinedload(Promise.creator),
-            joinedload(Promise.escalation_owner),
+    try:
+        session.flush()
+        log_action(
+            session,
+            action="PROMISE_CREATED",
+            entity_type="promise",
+            entity_id=str(promise.id),
+            actor_id=agent.id,
+            actor_role=agent.role.value,
+            details={
+                "case_id": case.id,
+                "promise_id": promise.id,
+                "promised_date": promised_date.isoformat(),
+                "promised_amount": str(amount),
+                "status_before": status_before.value,
+                "status_after": case.status.value,
+                "recorded_offline": recorded_offline,
+            },
         )
-        .filter(Promise.id == promise.id)
-        .one()
-    )
-    return _serialize_promise(promise_loaded)
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        if action_id:
+            existing = find_existing_by_client_action_id(session, Promise, action_id)
+            if existing is not None:
+                if existing.case_id == case.id and existing.created_by == agent.id:
+                    return _serialize_promise(
+                        _load_promise_full(session, existing.id), duplicate=True
+                    )
+                raise PromiseError(
+                    409, "This client_action_id is already used by another record."
+                ) from exc
+        raise
+
+    session.refresh(promise)
+    return _serialize_promise(_load_promise_full(session, promise.id), duplicate=False)
 
 
 def cancel_promise(

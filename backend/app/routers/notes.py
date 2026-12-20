@@ -54,9 +54,13 @@ def capture_borrower_note(
             source=payload.source,
             reason_code=payload.reason_code,
             stated_promise_date=payload.stated_promise_date,
+            client_action_id=payload.client_action_id,
+            captured_at=payload.captured_at,
         )
     except NoteError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    if saved.get("duplicate"):
+        response.status_code = status.HTTP_200_OK
     response.headers["Cache-Control"] = "no-store"
     return BorrowerNoteItem(**saved)
 

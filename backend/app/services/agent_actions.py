@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import utc_now
@@ -15,8 +16,24 @@ from app.models.users import User
 from app.services.allocation import OPEN_CASE_STATUSES
 from app.services.audit import log_action
 from app.services.scoring import get_score_band
+from app.utils.offline import (
+    find_existing_by_client_action_id,
+    is_recorded_offline,
+    normalize_client_action_id,
+    normalize_utc,
+)
 
 HIGH_RISK_MIN_SCORE = 60
+
+# Stable secondary ordering when events share the same timestamp tick (e.g., SQLite fast tests).
+TIMELINE_EVENT_PRIORITY: dict[str, int] = {
+    "SCORE": 10,
+    "ALLOCATION": 20,
+    "VISIT": 30,
+    "CALL": 40,
+    "PROMISE": 50,
+    "DISPUTE": 60,
+}
 
 
 class AgentActionError(ValueError):
@@ -46,6 +63,41 @@ def _split_call_message(message: str | None) -> tuple[str, str | None]:
     return outcome, notes
 
 
+def _serialize_visit(visit: Visit, case: Case, *, duplicate: bool = False) -> dict[str, Any]:
+    return {
+        "id": visit.id,
+        "case_id": visit.case_id,
+        "agent_id": visit.agent_id,
+        "checkin_time": visit.checkin_time,
+        "latitude": visit.latitude,
+        "longitude": visit.longitude,
+        "outcome": visit.outcome,
+        "notes": visit.notes,
+        "case_status": case.status,
+        "client_action_id": visit.client_action_id,
+        "captured_at": visit.captured_at,
+        "recorded_offline": is_recorded_offline(visit.captured_at, visit.checkin_time),
+        "duplicate": duplicate,
+    }
+
+
+def _serialize_call(attempt: ContactAttempt, *, duplicate: bool = False) -> dict[str, Any]:
+    outcome, notes = _split_call_message(attempt.message)
+    return {
+        "id": attempt.id,
+        "case_id": attempt.case_id,
+        "channel": attempt.channel.value,
+        "status": attempt.status.value,
+        "outcome": outcome,
+        "notes": notes,
+        "sent_at": attempt.sent_at,
+        "client_action_id": attempt.client_action_id,
+        "captured_at": attempt.captured_at,
+        "recorded_offline": is_recorded_offline(attempt.captured_at, attempt.sent_at),
+        "duplicate": duplicate,
+    }
+
+
 def record_visit(
     session: Session,
     *,
@@ -55,10 +107,26 @@ def record_visit(
     longitude: float,
     outcome: str,
     notes: str | None,
+    client_action_id: str | None = None,
+    captured_at: datetime | None = None,
 ) -> dict[str, Any]:
     """Record a GPS-stamped field visit and move ASSIGNED -> IN_PROGRESS on first visit."""
     case = _get_owned_case(session, case_id=case_id, agent=agent)
+    try:
+        action_id = normalize_client_action_id(client_action_id)
+    except ValueError as exc:
+        raise AgentActionError(400, str(exc)) from exc
+    captured_utc = normalize_utc(captured_at)
+
+    if action_id:
+        existing = find_existing_by_client_action_id(session, Visit, action_id)
+        if existing is not None:
+            if existing.case_id == case.id and existing.agent_id == agent.id:
+                return _serialize_visit(existing, case, duplicate=True)
+            raise AgentActionError(409, "This client_action_id is already used by another record.")
+
     now = utc_now()
+    recorded_offline = is_recorded_offline(captured_utc, now)
     status_before = case.status
 
     visit = Visit(
@@ -69,42 +137,48 @@ def record_visit(
         longitude=longitude,
         outcome=outcome,
         notes=notes,
+        client_action_id=action_id,
+        captured_at=captured_utc,
     )
     session.add(visit)
 
     if case.status == CaseStatus.ASSIGNED:
         case.status = CaseStatus.IN_PROGRESS
         case.updated_at = now
-    session.flush()
 
-    log_action(
-        session,
-        action="VISIT_CHECKIN",
-        entity_type="case",
-        entity_id=str(case.id),
-        actor_id=agent.id,
-        actor_role=agent.role.value,
-        details={
-            "visit_id": visit.id,
-            "outcome": outcome,
-            "has_gps": True,
-            "status_before": status_before.value,
-            "status_after": case.status.value,
-        },
-    )
-    session.commit()
+    try:
+        session.flush()
+        log_action(
+            session,
+            action="VISIT_CHECKIN",
+            entity_type="case",
+            entity_id=str(case.id),
+            actor_id=agent.id,
+            actor_role=agent.role.value,
+            details={
+                "visit_id": visit.id,
+                "outcome": outcome,
+                "has_gps": True,
+                "status_before": status_before.value,
+                "status_after": case.status.value,
+                "recorded_offline": recorded_offline,
+            },
+        )
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        if action_id:
+            existing = find_existing_by_client_action_id(session, Visit, action_id)
+            if existing is not None:
+                if existing.case_id == case.id and existing.agent_id == agent.id:
+                    fresh_case = session.get(Case, case_id) or case
+                    return _serialize_visit(existing, fresh_case, duplicate=True)
+                raise AgentActionError(
+                    409, "This client_action_id is already used by another record."
+                ) from exc
+        raise
 
-    return {
-        "id": visit.id,
-        "case_id": case.id,
-        "agent_id": agent.id,
-        "checkin_time": visit.checkin_time,
-        "latitude": visit.latitude,
-        "longitude": visit.longitude,
-        "outcome": visit.outcome,
-        "notes": visit.notes,
-        "case_status": case.status,
-    }
+    return _serialize_visit(visit, case, duplicate=False)
 
 
 def record_call(
@@ -114,10 +188,26 @@ def record_call(
     agent: User,
     outcome: str,
     notes: str | None,
+    client_action_id: str | None = None,
+    captured_at: datetime | None = None,
 ) -> dict[str, Any]:
     """Record a borrower call attempt in contact_attempts and append CALL_LOGGED audit."""
     case = _get_owned_case(session, case_id=case_id, agent=agent)
+    try:
+        action_id = normalize_client_action_id(client_action_id)
+    except ValueError as exc:
+        raise AgentActionError(400, str(exc)) from exc
+    captured_utc = normalize_utc(captured_at)
+
+    if action_id:
+        existing = find_existing_by_client_action_id(session, ContactAttempt, action_id)
+        if existing is not None:
+            if existing.case_id == case.id and existing.channel == ContactChannel.CALL:
+                return _serialize_call(existing, duplicate=True)
+            raise AgentActionError(409, "This client_action_id is already used by another record.")
+
     now = utc_now()
+    recorded_offline = is_recorded_offline(captured_utc, now)
     message = f"{outcome}\n{notes}" if notes else outcome
 
     attempt = ContactAttempt(
@@ -126,34 +216,41 @@ def record_call(
         status=ContactStatus.SENT,
         message=message,
         sent_at=now,
+        client_action_id=action_id,
+        captured_at=captured_utc,
     )
     session.add(attempt)
-    session.flush()
 
-    log_action(
-        session,
-        action="CALL_LOGGED",
-        entity_type="case",
-        entity_id=str(case.id),
-        actor_id=agent.id,
-        actor_role=agent.role.value,
-        details={
-            "contact_id": attempt.id,
-            "channel": ContactChannel.CALL.value,
-            "outcome": outcome,
-        },
-    )
-    session.commit()
+    try:
+        session.flush()
+        log_action(
+            session,
+            action="CALL_LOGGED",
+            entity_type="case",
+            entity_id=str(case.id),
+            actor_id=agent.id,
+            actor_role=agent.role.value,
+            details={
+                "contact_id": attempt.id,
+                "channel": ContactChannel.CALL.value,
+                "outcome": outcome,
+                "recorded_offline": recorded_offline,
+            },
+        )
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        if action_id:
+            existing = find_existing_by_client_action_id(session, ContactAttempt, action_id)
+            if existing is not None:
+                if existing.case_id == case.id and existing.channel == ContactChannel.CALL:
+                    return _serialize_call(existing, duplicate=True)
+                raise AgentActionError(
+                    409, "This client_action_id is already used by another record."
+                ) from exc
+        raise
 
-    return {
-        "id": attempt.id,
-        "case_id": case.id,
-        "channel": attempt.channel.value,
-        "status": attempt.status.value,
-        "outcome": outcome,
-        "notes": notes,
-        "sent_at": attempt.sent_at,
-    }
+    return _serialize_call(attempt, duplicate=False)
 
 
 def get_case_timeline(session: Session, *, case_id: int) -> list[dict[str, Any]]:
@@ -236,7 +333,11 @@ def get_case_timeline(session: Session, *, case_id: int) -> list[dict[str, Any]]
                     "actor": row.agent.username if row.agent else None,
                     "latitude": row.latitude,
                     "longitude": row.longitude,
-                    "meta": {"outcome": row.outcome},
+                    "meta": {
+                        "outcome": row.outcome,
+                        "captured_at": row.captured_at.isoformat() if row.captured_at else None,
+                        "recorded_offline": is_recorded_offline(row.captured_at, row.checkin_time),
+                    },
                 },
             )
         )
@@ -266,7 +367,12 @@ def get_case_timeline(session: Session, *, case_id: int) -> list[dict[str, Any]]
                     "actor": None,
                     "latitude": None,
                     "longitude": None,
-                    "meta": {"outcome": outcome, "status": row.status.value},
+                    "meta": {
+                        "outcome": outcome,
+                        "status": row.status.value,
+                        "captured_at": row.captured_at.isoformat() if row.captured_at else None,
+                        "recorded_offline": is_recorded_offline(row.captured_at, row.sent_at),
+                    },
                 },
             )
         )
@@ -301,6 +407,8 @@ def get_case_timeline(session: Session, *, case_id: int) -> list[dict[str, Any]]
                         "promise_id": row.id,
                         "status": row.status.value,
                         "promised_date": row.promised_date.isoformat(),
+                        "captured_at": row.captured_at.isoformat() if row.captured_at else None,
+                        "recorded_offline": is_recorded_offline(row.captured_at, created_ts),
                     },
                 },
             )
@@ -401,7 +509,7 @@ def get_case_timeline(session: Session, *, case_id: int) -> list[dict[str, Any]]
                 )
             )
 
-    events.sort(key=lambda item: (item[0], item[1], item[2]))
+    events.sort(key=lambda item: (item[0], TIMELINE_EVENT_PRIORITY.get(item[1], 99), item[2]))
     return [item[3] for item in events]
 
 

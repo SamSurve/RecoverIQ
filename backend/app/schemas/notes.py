@@ -13,6 +13,7 @@ from app.models.enums import (
     NoteSentiment,
     NoteSource,
 )
+from app.utils.offline import normalize_client_action_id
 
 
 class BorrowerNoteCreateRequest(BaseModel):
@@ -25,6 +26,13 @@ class BorrowerNoteCreateRequest(BaseModel):
     source: NoteSource = NoteSource.TYPED
     reason_code: NoteReasonCode | None = None
     stated_promise_date: date | None = None
+    client_action_id: str | None = Field(default=None, max_length=64)
+    captured_at: datetime | None = None
+
+    @field_validator("client_action_id")
+    @classmethod
+    def _validate_client_action_id(cls, value: str | None) -> str | None:
+        return normalize_client_action_id(value)
 
     @field_validator("text")
     @classmethod
@@ -84,6 +92,10 @@ class BorrowerNoteItem(BaseModel):
     sentiment_overridden_by: int | None = None
     sentiment_overridden_at: datetime | None = None
     created_at: datetime
+    client_action_id: str | None = None
+    captured_at: datetime | None = None
+    recorded_offline: bool = False
+    duplicate: bool = False
 
 
 class BorrowerNoteListResponse(BaseModel):

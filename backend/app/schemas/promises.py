@@ -8,6 +8,7 @@ from decimal import Decimal
 from pydantic import BaseModel, Field, field_validator
 
 from app.models.enums import CaseStatus, EscalationAction, PromiseStatus
+from app.utils.offline import normalize_client_action_id
 
 
 def _strip_required(value: str, label: str) -> str:
@@ -23,6 +24,8 @@ class PromiseCreateRequest(BaseModel):
     promised_date: date
     promised_amount: Decimal = Field(..., gt=Decimal("0"))
     note: str | None = Field(default=None, max_length=1000)
+    client_action_id: str | None = Field(default=None, max_length=64)
+    captured_at: datetime | None = None
 
     @field_validator("note")
     @classmethod
@@ -31,6 +34,11 @@ class PromiseCreateRequest(BaseModel):
             return None
         stripped = value.strip()
         return stripped or None
+
+    @field_validator("client_action_id")
+    @classmethod
+    def _validate_client_action_id(cls, value: str | None) -> str | None:
+        return normalize_client_action_id(value)
 
 
 class PromiseCancelRequest(BaseModel):
@@ -77,6 +85,10 @@ class PromiseItem(BaseModel):
     risk_score: int | None = None
     borrower_name: str | None = None
     phone: str | None = None
+    client_action_id: str | None = None
+    captured_at: datetime | None = None
+    recorded_offline: bool = False
+    duplicate: bool = False
 
 
 class PromiseListResponse(BaseModel):

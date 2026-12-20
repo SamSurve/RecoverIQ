@@ -48,6 +48,8 @@ def create_visit(
             longitude=payload.longitude,
             outcome=payload.outcome,
             notes=payload.notes,
+            client_action_id=payload.client_action_id,
+            captured_at=payload.captured_at,
         )
     except AgentActionError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
@@ -69,6 +71,8 @@ def create_call(
             agent=current_user,
             outcome=payload.outcome,
             notes=payload.notes,
+            client_action_id=payload.client_action_id,
+            captured_at=payload.captured_at,
         )
     except AgentActionError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
