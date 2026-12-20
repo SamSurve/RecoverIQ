@@ -22,6 +22,8 @@ INT_SETTING_KEYS: tuple[str, ...] = (
     "promise_max_days",
     "promise_grace_hours",
     "payment_link_ttl_hours",
+    "learning_min_cases",
+    "learning_retention_days",
 )
 
 STR_SETTING_KEYS: tuple[str, ...] = (

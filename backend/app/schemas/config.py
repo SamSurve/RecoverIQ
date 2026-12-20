@@ -34,6 +34,8 @@ class ConfigSettingsResponse(BaseModel):
     promise_max_days: int
     promise_grace_hours: int
     payment_link_ttl_hours: int
+    learning_min_cases: int = 20
+    learning_retention_days: int = 365
     cost_per_visit: Decimal
     cost_per_nudge: Decimal
     cost_per_call: Decimal
@@ -65,6 +67,8 @@ class ConfigSettingsUpdateRequest(BaseModel):
     promise_max_days: StrictInt | None = None
     promise_grace_hours: StrictInt | None = None
     payment_link_ttl_hours: StrictInt | None = None
+    learning_min_cases: StrictInt | None = None
+    learning_retention_days: StrictInt | None = None
     cost_per_visit: Decimal | int | float | None = None
     cost_per_nudge: Decimal | int | float | None = None
     cost_per_call: Decimal | int | float | None = None
@@ -126,6 +130,20 @@ class ConfigSettingsUpdateRequest(BaseModel):
     def _validate_payment_link_ttl_hours(cls, value: int | None) -> int | None:
         if value is not None and not 1 <= value <= 720:
             raise ValueError("payment_link_ttl_hours must be between 1 and 720.")
+        return value
+
+    @field_validator("learning_min_cases")
+    @classmethod
+    def _validate_learning_min_cases(cls, value: int | None) -> int | None:
+        if value is not None and not 5 <= value <= 500:
+            raise ValueError("learning_min_cases must be between 5 and 500.")
+        return value
+
+    @field_validator("learning_retention_days")
+    @classmethod
+    def _validate_learning_retention_days(cls, value: int | None) -> int | None:
+        if value is not None and not 30 <= value <= 3650:
+            raise ValueError("learning_retention_days must be between 30 and 3650.")
         return value
 
     @field_validator("cost_per_visit", mode="before")

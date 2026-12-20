@@ -21,10 +21,11 @@ from app.models.governance import ConfigSetting
 from app.models.users import Borrower, LoanAccount, User
 from app.services.audit import log_action
 from app.services.scoring import (
-    MODEL_VERSION,
     calculate_risk_score,
     count_db_broken_promises,
+    get_active_model_version,
     get_score_band,
+    load_active_scoring_weights,
     record_risk_score,
 )
 from app.utils.masking import mask_account
@@ -287,6 +288,8 @@ def process_case_intake_csv(
 
     ref_date = reference_date or datetime.now(timezone.utc).date()
     default_threshold = get_default_missed_emis_threshold(session)
+    active_weights = load_active_scoring_weights(session)
+    active_model_version = get_active_model_version(session)
 
     created = 0
     updated = 0
@@ -380,8 +383,14 @@ def process_case_intake_csv(
             broken_promises=effective_broken,
             last_payment_date=validated.last_payment_date,
             reference_date=ref_date,
+            weights=active_weights,
         )
-        record_risk_score(session, case=case, score_result=score_result, model_version=MODEL_VERSION)
+        record_risk_score(
+            session,
+            case=case,
+            score_result=score_result,
+            model_version=active_model_version,
+        )
 
         # Audit entries carry counts/IDs/scores only, never borrower personal data.
         log_action(
@@ -403,7 +412,7 @@ def process_case_intake_csv(
             details={
                 "score": score_result["score"],
                 "band": get_score_band(score_result["score"]),
-                "model_version": MODEL_VERSION,
+                "model_version": active_model_version,
             },
         )
 

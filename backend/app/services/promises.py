@@ -33,9 +33,10 @@ from app.models.users import LoanAccount, User
 from app.services.audit import log_action
 from app.services.payments import get_case_payment_totals
 from app.services.scoring import (
-    MODEL_VERSION,
     calculate_risk_score,
+    get_active_model_version,
     get_score_band,
+    load_active_scoring_weights,
     record_risk_score,
 )
 from app.utils.masking import mask_account, mask_phone
@@ -623,6 +624,8 @@ def check_promises(
         account.broken_promises = int(account.broken_promises or 0) + 1
         session.flush()
 
+        active_weights = load_active_scoring_weights(session)
+        active_model_version = get_active_model_version(session)
         score_result = calculate_risk_score(
             dpd=account.dpd,
             missed_emis=account.missed_emis,
@@ -630,12 +633,13 @@ def check_promises(
             broken_promises=account.broken_promises,
             last_payment_date=account.last_payment_date,
             reference_date=eval_local_date,
+            weights=active_weights,
         )
         score_entry = record_risk_score(
             session,
             case=case,
             score_result=score_result,
-            model_version=MODEL_VERSION,
+            model_version=active_model_version,
         )
 
         status_before = case.status
