@@ -9,6 +9,14 @@ RecoverIQ is an AI-powered fintech debt-collections platform for banks and NBFCs
 - **Frontend:** Mobile-first Progressive Web App (PWA)
 - **Auth & Compliance:** JWT (4 roles: Agent, L2 Manager, L1 Manager, Executive; borrower uses a secure one-time payment link with no login), hash-chained audit log, role-based masking, quiet hours (8 PM to 8 AM)
 
+## Languages
+
+RecoverIQ supports **English (`en`)**, **Hindi (`hi`, हिन्दी)**, and **Marathi (`mr`, मराठी)** across the login page, agent mobile app, manager console, and borrower payment page (`/pay/:token`).
+
+> **Important:** All Hindi and Marathi interface translations (and the starter sentiment lexicon) are **AI-drafted for demo purposes only** and **must be reviewed by a native speaker and legal/compliance team before real use**.
+
+See [docs/i18n.md](docs/i18n.md) and [docs/i18n-glossary.md](docs/i18n-glossary.md) for architecture details, key-parity checks (`npm --prefix frontend run i18n:check`), and the terminology glossary.
+
 ## Setup & Run
 
 When `DATABASE_URL` is unset, RecoverIQ defaults to the absolute SQLite path `backend/recoveriq.db` (resolved relative to the codebase, so commands work identically from any working directory).

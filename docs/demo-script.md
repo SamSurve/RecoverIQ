@@ -276,3 +276,15 @@ Use this walkthrough to run the entire manager workflow in the browser at `http:
    python backend/seed/demo_outcomes.py --cleanup
    ```
    Removes only `DEMO-M9B-*` cases and unapproved `PENDING` suggestions (never touches Ramesh, Sneha, or `DEMO-M10-*`).
+
+---
+
+## Switch language live (Module 12)
+
+> **Note:** Hindi (`हिन्दी`) and Marathi (`मराठी`) UI strings are **AI-drafted for demo** and pending native-speaker review.
+
+1. Open `http://localhost:5173/login` in **English** (default if browser language is English).
+2. Use the top-right language switcher to switch to **हिन्दी** — headings, labels, helper text, and buttons update immediately without reloading (`<html lang="hi">`).
+3. Sign in as `agent1` (at `390px` width): open the **Agent worklist** (`/agent`) and tap **Ramesh Patil** (`CASE-0001`). Confirm UI chrome is in Hindi while `CASE-0001`, masked values (`98XXXXX210`, `XXXX-1234`), and rupee amounts (`₹48,000`) remain unchanged.
+4. Switch the language dropdown to **मराठी** (`<html lang="mr">`). Check the case detail sections, bottom nav, and **Profile** (`/agent/profile`) switcher stay in sync.
+5. Sign in as `l1manager` (or `l2manager`) at `1280px` width in a second window: open **Cases** (`/cases`) and **Audit** (`/audit`) in Marathi, then toggle back to Hindi and English to show instant switching with zero reload.
