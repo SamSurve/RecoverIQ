@@ -20,3 +20,7 @@ venv/
 
 # Hallmark render screenshots
 .hallmark/
+
+# key backups, never commit
+.env.*
+!.env.example
