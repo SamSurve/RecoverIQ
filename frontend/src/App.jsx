@@ -18,6 +18,7 @@ import { CasesPage } from './pages/manager/CasesPage';
 import { DisputesPage } from './pages/manager/DisputesPage';
 import { EscalationsPage } from './pages/manager/EscalationsPage';
 import { IntakePage } from './pages/manager/IntakePage';
+import { LearningPage } from './pages/manager/LearningPage';
 import { LiveMapPage } from './pages/manager/LiveMapPage';
 import { OverviewPage } from './pages/manager/OverviewPage';
 import { SentimentPage } from './pages/manager/SentimentPage';
@@ -123,6 +124,7 @@ export function App() {
           <Route path="/allocation" element={<ManagerPage><AllocationPage /></ManagerPage>} />
           <Route path="/escalations" element={<ManagerPage><EscalationsPage /></ManagerPage>} />
           <Route path="/disputes" element={<ManagerPage><DisputesPage /></ManagerPage>} />
+          <Route path="/learning" element={<ManagerPage><LearningPage /></ManagerPage>} />
           <Route path="/audit" element={<ManagerPage><AuditPage /></ManagerPage>} />
           <Route path="/settings" element={<ManagerPage><SettingsPage /></ManagerPage>} />
 

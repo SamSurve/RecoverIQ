@@ -123,6 +123,31 @@ const SETTING_GROUPS = [
     ],
   },
   {
+    id: 'learning',
+    title: 'Learning and retention',
+    description: 'Minimum sample threshold for rule-weight tuning suggestions and cleanup window for expired overrides and rejected suggestions.',
+    fields: [
+      {
+        key: 'learning_min_cases',
+        label: 'Minimum decided cases',
+        type: 'int',
+        min: 5,
+        max: 500,
+        rangeLabel: 'Whole number, 5 to 500',
+        help: 'Learning suggestions stay paused until at least this many cases have confirmed outcomes.',
+      },
+      {
+        key: 'learning_retention_days',
+        label: 'Learning retention days',
+        type: 'int',
+        min: 30,
+        max: 3650,
+        rangeLabel: 'Whole number, 30 to 3650',
+        help: 'Expired/revoked score overrides and rejected suggestions older than this are pruned automatically.',
+      },
+    ],
+  },
+  {
     id: 'costs',
     title: 'Cost assumptions (illustrative)',
     description: 'ILLUSTRATIVE ASSUMPTIONS in INR used to compute cost per recovery on the Overview dashboard.',

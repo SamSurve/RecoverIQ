@@ -25,12 +25,15 @@ import {
 } from '../utils/masking';
 import { ApiErrorState } from './ApiErrorState';
 import { AlertIcon, CheckCircleIcon, CloseIcon, KeyboardIcon, MicIcon } from './Icons';
+import { NextActionsList } from './NextActionsList';
 import { RiskBadge } from './RiskBadge';
+import { ScoreOverridePanel } from './ScoreOverridePanel';
 import {
   AttemptStatusChip,
   ChannelChip,
   DisputeStatusChip,
   EscalationChip,
+  OverrideChip,
   PromiseStatusChip,
   SentimentChip,
   StatusChip,
@@ -63,8 +66,8 @@ function getBrokenPromisesFromReasons(reasons, fallbackCount) {
   return 0;
 }
 
-export function CaseDrawer({ caseId, caseSummary, onClose }) {
-  const { token } = useAuth();
+export function CaseDrawer({ caseId, caseSummary, onClose, onCaseUpdated }) {
+  const { token, user } = useAuth();
   const panelRef = useRef(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -74,6 +77,8 @@ export function CaseDrawer({ caseId, caseSummary, onClose }) {
   const [promises, setPromises] = useState([]);
   const [disputes, setDisputes] = useState([]);
   const [notes, setNotes] = useState([]);
+  const [nextActions, setNextActions] = useState([]);
+  const [nextActionsDisclaimer, setNextActionsDisclaimer] = useState('');
   const [latestSentiment, setLatestSentiment] = useState(null);
   const [overrideNoteId, setOverrideNoteId] = useState(null);
   const [overrideSentiment, setOverrideSentiment] = useState('NEUTRAL');
@@ -90,7 +95,7 @@ export function CaseDrawer({ caseId, caseSummary, onClose }) {
     setLoading(true);
     setError('');
     try {
-      const [detailRes, timelineRes, attemptsRes, promisesRes, disputesRes, notesRes] =
+      const [detailRes, timelineRes, attemptsRes, promisesRes, disputesRes, notesRes, nextActionsRes] =
         await Promise.all([
           managerApi.getCaseDetail(token, caseId),
           managerApi.getCaseTimeline(token, caseId),
@@ -98,6 +103,7 @@ export function CaseDrawer({ caseId, caseSummary, onClose }) {
           managerApi.getCasePromises(token, caseId),
           managerApi.getCaseDisputes(token, caseId),
           managerApi.getCaseNotes(token, caseId),
+          managerApi.getNextActions(token, caseId).catch(() => ({ suggestions: [] })),
         ]);
       setDetail(detailRes);
       setTimeline(timelineRes?.items || []);
@@ -106,6 +112,10 @@ export function CaseDrawer({ caseId, caseSummary, onClose }) {
       setDisputes(disputesRes?.items || []);
       setNotes(notesRes?.items || []);
       setLatestSentiment(notesRes?.latest_sentiment || null);
+      setNextActions(nextActionsRes?.suggestions || []);
+      setNextActionsDisclaimer(
+        nextActionsRes?.disclaimer || 'Suggestions are rule-based hints only. No automated action is taken.',
+      );
     } catch (err) {
       setError(err.message || 'Unable to load case details.');
     } finally {
@@ -170,6 +180,7 @@ export function CaseDrawer({ caseId, caseSummary, onClose }) {
                 band={detail?.score_band || caseSummary?.score_band}
                 score={detail?.risk_score ?? caseSummary?.risk_score}
               />
+              <OverrideChip activeOverride={detail?.active_override || caseSummary?.active_override} />
               <StatusChip status={detail?.status || caseSummary?.status} />
               <ChannelChip channel={detail?.channel || caseSummary?.channel} />
               <EscalationChip nextAction={detail?.next_action || caseSummary?.next_action} />
@@ -411,6 +422,26 @@ export function CaseDrawer({ caseId, caseSummary, onClose }) {
                   <p className="detail-sub">No risk reasons recorded yet.</p>
                 )}
               </section>
+
+              <ScoreOverridePanel
+                token={token}
+                userRole={user?.role}
+                caseId={caseId}
+                caseStatus={detail.status}
+                originalScore={detail.original_risk_score ?? detail.risk_score}
+                effectiveScore={detail.risk_score}
+                activeOverride={detail.active_override}
+                onUpdated={async () => {
+                  await loadDrawerData();
+                  if (typeof onCaseUpdated === 'function') await onCaseUpdated();
+                }}
+              />
+
+              <NextActionsList
+                suggestions={nextActions}
+                disclaimer={nextActionsDisclaimer}
+                headingId="drawer-next-actions-heading"
+              />
 
               <section className="detail-section" aria-labelledby="drawer-score-history-heading">
                 <h3 id="drawer-score-history-heading" className="section-heading">Score history</h3>

@@ -5,6 +5,7 @@ import { formatRole } from '../utils/format';
 import {
   AlertIcon,
   AwardIcon,
+  BookOpenIcon,
   CloseIcon,
   ListIcon,
   LockIcon,
@@ -29,6 +30,7 @@ const NAV_ITEMS = [
   { to: '/allocation', label: 'Allocation', Icon: RouteIcon },
   { to: '/escalations', label: 'Escalations', Icon: AlertIcon },
   { to: '/disputes', label: 'Disputes', Icon: ScaleIcon },
+  { to: '/learning', label: 'Learning', Icon: BookOpenIcon, readOnlyForL2: true },
   { to: '/audit', label: 'Audit', Icon: LockIcon },
   { to: '/settings', label: 'Settings', Icon: SlidersIcon, readOnlyForL2: true },
 ];

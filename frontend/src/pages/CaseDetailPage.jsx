@@ -12,11 +12,12 @@ import {
 } from '../components/Icons';
 import { BorrowerNoteSection, BorrowerNotesList } from '../components/BorrowerNoteSection';
 import { DisputeSection } from '../components/DisputeSection';
+import { NextActionsList } from '../components/NextActionsList';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { PromiseSection } from '../components/PromiseSection';
 import { ReceiptBox } from '../components/ReceiptBox';
 import { RiskBadge } from '../components/RiskBadge';
-import { AttemptStatusChip, EscalationChip, StatusChip } from '../components/StatusChip';
+import { AttemptStatusChip, EscalationChip, OverrideChip, StatusChip } from '../components/StatusChip';
 import { useAuth } from '../context/AuthContext';
 import { useOffline } from '../context/OfflineContext';
 import { getCaseCache, saveCaseCache } from '../offline/idb';
@@ -83,6 +84,8 @@ export function CaseDetailPage() {
   const [promises, setPromises] = useState([]);
   const [disputes, setDisputes] = useState([]);
   const [notes, setNotes] = useState([]);
+  const [nextActions, setNextActions] = useState([]);
+  const [nextActionsDisclaimer, setNextActionsDisclaimer] = useState('');
   const [cacheSavedAt, setCacheSavedAt] = useState(null);
   const [usingCache, setUsingCache] = useState(false);
   const [promisePrefill, setPromisePrefill] = useState(null);
@@ -169,6 +172,7 @@ export function CaseDetailPage() {
         setPromises(cached.promises || []);
         setDisputes(cached.disputes || []);
         setNotes(cached.notes || []);
+        setNextActions(cached.nextActions || []);
         setCacheSavedAt(cached.saved_at || null);
         setUsingCache(true);
         const defaultDue = Number(
@@ -200,7 +204,7 @@ export function CaseDetailPage() {
     }
 
     try {
-      const [detailData, timelineData, attemptsData, paymentsData, promisesData, disputesData, notesData] =
+      const [detailData, timelineData, attemptsData, paymentsData, promisesData, disputesData, notesData, nextActionsData] =
         await Promise.all([
           agentApi.getCaseDetail(token, id),
           agentApi.getCaseTimeline(token, id),
@@ -209,6 +213,7 @@ export function CaseDetailPage() {
           agentApi.getCasePromises(token, id),
           agentApi.getCaseDisputes(token, id),
           agentApi.getCaseNotes(token, id),
+          agentApi.getNextActions(token, id).catch(() => ({ suggestions: [] })),
         ]);
       if (!mountedRef.current) return;
       const bundle = {
@@ -219,6 +224,7 @@ export function CaseDetailPage() {
         promises: promisesData?.items || [],
         disputes: disputesData?.items || [],
         notes: notesData?.items || [],
+        nextActions: nextActionsData?.suggestions || [],
       };
       setDetail(bundle.detail);
       setTimeline(bundle.timeline);
@@ -227,6 +233,10 @@ export function CaseDetailPage() {
       setPromises(bundle.promises);
       setDisputes(bundle.disputes);
       setNotes(bundle.notes);
+      setNextActions(bundle.nextActions);
+      setNextActionsDisclaimer(
+        nextActionsData?.disclaimer || 'Suggestions are rule-based hints only. No automated action is taken.',
+      );
       setUsingCache(false);
       setCacheSavedAt(new Date().toISOString());
       if (user?.id) {
@@ -704,9 +714,23 @@ export function CaseDetailPage() {
         </p>
         <div className="case-card__chips">
           <RiskBadge band={detail.score_band} score={detail.risk_score} />
+          <OverrideChip activeOverride={detail.active_override} />
           <StatusChip status={detail.status} />
           <EscalationChip nextAction={detail.next_action} />
         </div>
+        {detail.active_override?.active && (
+          <div className="notice notice--warning" role="status">
+            <span className="notice__icon"><AlertIcon size={16} /></span>
+            <span>
+              Manager override active: adjusted from computed score{' '}
+              <strong className="num">{detail.active_override.original_score}</strong> to{' '}
+              <strong className="num">{detail.active_override.override_score}</strong> by{' '}
+              {detail.active_override.created_by_name || 'Manager'} until{' '}
+              <span className="num">{formatDateTime(detail.active_override.expires_at)}</span>.
+              {' '}Reason: {detail.active_override.reason}
+            </span>
+          </div>
+        )}
       </header>
 
       <section className="detail-section" aria-labelledby="borrower-heading">
@@ -860,6 +884,13 @@ export function CaseDetailPage() {
           ))}
         </ul>
       </section>
+
+      <NextActionsList
+        suggestions={nextActions}
+        disclaimer={nextActionsDisclaimer}
+        headingId="agent-next-actions-heading"
+        headingLevel="h2"
+      />
 
       <section className="action-panel" aria-labelledby="visit-heading">
         <h2 id="visit-heading" className="section-heading">Check in at location</h2>

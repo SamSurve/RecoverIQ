@@ -303,3 +303,40 @@ export function formatSentimentLabel(value) {
   const key = String(value || '').toUpperCase();
   return SENTIMENT_LABELS[key] || value || 'Neutral';
 }
+
+const OUTCOME_LABELS = {
+  PAID_IN_FULL: 'Paid in full',
+  PARTIAL_PAID: 'Partial paid',
+  PROMISE_KEPT: 'Promise kept',
+  PROMISE_BROKEN: 'Promise broken',
+  NO_CONTACT: 'No contact',
+  DISPUTED: 'Disputed',
+  STILL_OPEN: 'Still open',
+};
+
+export function formatOutcomeLabel(outcome) {
+  const key = String(outcome || '').toUpperCase();
+  return OUTCOME_LABELS[key] || outcome || 'Unknown';
+}
+
+const SUGGESTION_STATUS_LABELS = {
+  PENDING: 'Pending review',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+};
+
+export function formatSuggestionStatus(status) {
+  const key = String(status || '').toUpperCase();
+  return SUGGESTION_STATUS_LABELS[key] || status || 'Unknown';
+}
+
+const PRIORITY_LABELS = {
+  HIGH: 'High priority',
+  MEDIUM: 'Medium priority',
+  LOW: 'Low priority',
+};
+
+export function formatPriorityLabel(priority) {
+  const key = String(priority || '').toUpperCase();
+  return PRIORITY_LABELS[key] || priority || 'Low priority';
+}

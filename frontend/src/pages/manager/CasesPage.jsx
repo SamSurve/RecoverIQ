@@ -5,7 +5,7 @@ import { ApiErrorState } from '../../components/ApiErrorState';
 import { CaseDrawer } from '../../components/CaseDrawer';
 import { ArrowUpDownIcon, RefreshIcon, SearchIcon } from '../../components/Icons';
 import { RiskBadge } from '../../components/RiskBadge';
-import { ChannelChip, EscalationChip, StatusChip } from '../../components/StatusChip';
+import { ChannelChip, EscalationChip, OverrideChip, StatusChip } from '../../components/StatusChip';
 import { useAuth } from '../../context/AuthContext';
 import { formatInr, formatNextAction, pluralize } from '../../utils/format';
 import {
@@ -400,7 +400,15 @@ export function CasesPage() {
                       <td className="data-table__num">{formatInr(row.overdue_amount)}</td>
                       <td className="data-table__num">{row.dpd}</td>
                       <td>
-                        <RiskBadge band={row.score_band} score={row.risk_score} />
+                        <div className="case-card__chips">
+                          <RiskBadge band={row.score_band} score={row.risk_score} />
+                          <OverrideChip activeOverride={row.active_override} />
+                        </div>
+                        {row.active_override?.active && (
+                          <span className="data-table__secondary num">
+                            Computed {row.original_risk_score}
+                          </span>
+                        )}
                       </td>
                       <td>
                         <div className="case-card__chips">
@@ -458,6 +466,7 @@ export function CasesPage() {
           caseId={selectedCase.id}
           caseSummary={selectedCase}
           onClose={() => setSelectedCase(null)}
+          onCaseUpdated={loadCases}
         />
       )}
     </>
