@@ -7,6 +7,8 @@ import { ArrowUpDownIcon, RefreshIcon, SearchIcon } from '../../components/Icons
 import { RiskBadge } from '../../components/RiskBadge';
 import { ChannelChip, EscalationChip, OverrideChip, StatusChip } from '../../components/StatusChip';
 import { useAuth } from '../../context/AuthContext';
+import { useT } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
 import { formatInr, formatNextAction, pluralize } from '../../utils/format';
 import {
   formatAge,
@@ -15,40 +17,41 @@ import {
   maskAccount,
 } from '../../utils/masking';
 
-const STATUS_OPTIONS = [
-  { value: '', label: 'All statuses' },
-  { value: 'NEW', label: 'New' },
-  { value: 'ASSIGNED', label: 'Assigned' },
-  { value: 'IN_PROGRESS', label: 'In progress' },
-  { value: 'PROMISE_MADE', label: 'Promise made' },
-  { value: 'DISPUTED', label: 'Disputed' },
-  { value: 'PAID', label: 'Paid' },
-  { value: 'CLOSED', label: 'Closed' },
+const STATUS_OPTION_KEYS = [
+  { value: '', labelKey: 'cases.allStatuses' },
+  { value: 'NEW', labelKey: 'status.case.NEW' },
+  { value: 'ASSIGNED', labelKey: 'status.case.ASSIGNED' },
+  { value: 'IN_PROGRESS', labelKey: 'status.case.IN_PROGRESS' },
+  { value: 'PROMISE_MADE', labelKey: 'status.case.PROMISE_MADE' },
+  { value: 'DISPUTED', labelKey: 'status.case.DISPUTED' },
+  { value: 'PAID', labelKey: 'status.case.PAID' },
+  { value: 'CLOSED', labelKey: 'status.case.CLOSED' },
 ];
 
-const CHANNEL_OPTIONS = [
-  { value: '', label: 'All channels' },
-  { value: 'FIELD', label: 'Field' },
-  { value: 'DIGITAL', label: 'Digital' },
+const CHANNEL_OPTION_KEYS = [
+  { value: '', labelKey: 'cases.allChannels' },
+  { value: 'FIELD', labelKey: 'status.caseChannel.FIELD' },
+  { value: 'DIGITAL', labelKey: 'status.caseChannel.DIGITAL' },
 ];
 
-const RISK_OPTIONS = [
-  { value: '', label: 'All risk bands' },
-  { value: 'HIGH', label: 'High risk (60+)' },
-  { value: 'MEDIUM', label: 'Medium risk (35-59)' },
-  { value: 'LOW', label: 'Low risk (<35)' },
+const RISK_OPTION_KEYS = [
+  { value: '', labelKey: 'cases.allRiskBands' },
+  { value: 'HIGH', labelKey: 'agent.bandHigh' },
+  { value: 'MEDIUM', labelKey: 'agent.bandMedium' },
+  { value: 'LOW', labelKey: 'agent.bandLow' },
 ];
 
-const DEFAULT_OPTIONS = [
-  { value: '', label: 'All cases' },
-  { value: 'true', label: 'Default only' },
-  { value: 'false', label: 'Non-default only' },
+const DEFAULT_OPTION_KEYS = [
+  { value: '', labelKey: 'cases.allCases' },
+  { value: 'true', labelKey: 'cases.defaultOnly' },
+  { value: 'false', labelKey: 'cases.nonDefaultOnly' },
 ];
 
 const PAGE_SIZE = 20;
 
 export function CasesPage() {
   const { token } = useAuth();
+  const { t, lang } = useT();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const status = searchParams.get('status') || '';
@@ -113,11 +116,11 @@ export function CasesPage() {
       setCases(response?.items || []);
       setTotal(response?.total ?? 0);
     } catch (err) {
-      setError(err.message || 'Unable to reach the server.');
+      setError(translateApiError(err, t, 'cases.loadError'));
     } finally {
       setLoading(false);
     }
-  }, [token, status, channel, riskBand, pinCode, isDefault, q, sortBy, sortDir, page]);
+  }, [token, status, channel, riskBand, pinCode, isDefault, q, sortBy, sortDir, page, t]);
 
   useEffect(() => {
     loadCases();
@@ -155,9 +158,9 @@ export function CasesPage() {
     <>
       <header className="mgr-page-head">
         <div className="mgr-page-head__text">
-          <h1 className="mgr-page-title">Cases</h1>
+          <h1 className="mgr-page-title">{t('cases.title')}</h1>
           <p className="mgr-page-subtitle">
-            Ranked queue showing masked case references only. Select a row to inspect full history.
+            {t('cases.subtitle')}
           </p>
         </div>
         <div className="mgr-page-actions">
@@ -168,21 +171,21 @@ export function CasesPage() {
             disabled={loading}
           >
             <RefreshIcon size={16} />
-            <span>Refresh</span>
+            <span>{t('common.refresh')}</span>
           </button>
         </div>
       </header>
 
-      <form className="mgr-filters" onSubmit={handleSearchSubmit} aria-label="Filter cases">
+      <form className="mgr-filters" onSubmit={handleSearchSubmit} aria-label={t('cases.filterAria')}>
         <div className="mgr-filter-field mgr-filter-field--search">
-          <label className="field__label" htmlFor="cases-search">Search name or case reference</label>
+          <label className="field__label" htmlFor="cases-search">{t('cases.searchLabel')}</label>
           <div className="mgr-search-wrap">
             <span className="mgr-search-wrap__icon"><SearchIcon size={16} /></span>
             <input
               id="cases-search"
               type="search"
               className="field__control mgr-search-input"
-              placeholder="Ramesh or CASE-0001"
+              placeholder={t('cases.searchPlaceholder')}
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
             />
@@ -190,49 +193,49 @@ export function CasesPage() {
         </div>
 
         <div className="mgr-filter-field">
-          <label className="field__label" htmlFor="cases-status">Status</label>
+          <label className="field__label" htmlFor="cases-status">{t('cases.status')}</label>
           <select
             id="cases-status"
             className="field__control"
             value={status}
             onChange={(e) => updateParams({ status: e.target.value, page: 1 })}
           >
-            {STATUS_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            {STATUS_OPTION_KEYS.map((opt) => (
+              <option key={opt.value} value={opt.value}>{t(opt.labelKey)}</option>
             ))}
           </select>
         </div>
 
         <div className="mgr-filter-field">
-          <label className="field__label" htmlFor="cases-channel">Channel</label>
+          <label className="field__label" htmlFor="cases-channel">{t('cases.channel')}</label>
           <select
             id="cases-channel"
             className="field__control"
             value={channel}
             onChange={(e) => updateParams({ channel: e.target.value, page: 1 })}
           >
-            {CHANNEL_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            {CHANNEL_OPTION_KEYS.map((opt) => (
+              <option key={opt.value} value={opt.value}>{t(opt.labelKey)}</option>
             ))}
           </select>
         </div>
 
         <div className="mgr-filter-field">
-          <label className="field__label" htmlFor="cases-risk">Risk band</label>
+          <label className="field__label" htmlFor="cases-risk">{t('cases.riskBand')}</label>
           <select
             id="cases-risk"
             className="field__control"
             value={riskBand}
             onChange={(e) => updateParams({ risk_band: e.target.value, page: 1 })}
           >
-            {RISK_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            {RISK_OPTION_KEYS.map((opt) => (
+              <option key={opt.value} value={opt.value}>{t(opt.labelKey)}</option>
             ))}
           </select>
         </div>
 
         <div className="mgr-filter-field">
-          <label className="field__label" htmlFor="cases-pin">Pin code</label>
+          <label className="field__label" htmlFor="cases-pin">{t('cases.pinCode')}</label>
           <input
             id="cases-pin"
             type="text"
@@ -246,33 +249,33 @@ export function CasesPage() {
         </div>
 
         <div className="mgr-filter-field">
-          <label className="field__label" htmlFor="cases-default">Default flag</label>
+          <label className="field__label" htmlFor="cases-default">{t('cases.defaultFlag')}</label>
           <select
             id="cases-default"
             className="field__control"
             value={isDefault}
             onChange={(e) => updateParams({ is_default: e.target.value, page: 1 })}
           >
-            {DEFAULT_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            {DEFAULT_OPTION_KEYS.map((opt) => (
+              <option key={opt.value} value={opt.value}>{t(opt.labelKey)}</option>
             ))}
           </select>
         </div>
 
-        <button type="submit" className="btn mgr-filter-clear">Apply</button>
+        <button type="submit" className="btn mgr-filter-clear">{t('common.apply')}</button>
         {hasFilters && (
           <button
             type="button"
             className="btn btn--quiet mgr-filter-clear"
             onClick={clearFilters}
           >
-            Clear
+            {t('common.clear')}
           </button>
         )}
       </form>
 
       {loading && (
-        <section className="mgr-panel mgr-panel--padded" role="status" aria-label="Loading cases">
+        <section className="mgr-panel mgr-panel--padded" role="status" aria-label={t('cases.loading')}>
           <div className="skeleton-stack">
             <div className="skeleton-row" />
             <div className="skeleton-row" />
@@ -284,7 +287,7 @@ export function CasesPage() {
 
       {!loading && error && (
         <ApiErrorState
-          title="Could not load cases"
+          title={t('cases.loadErrorTitle')}
           message={error}
           onRetry={loadCases}
         />
@@ -292,24 +295,22 @@ export function CasesPage() {
 
       {!loading && !error && cases.length === 0 && (
         <section className="empty-state">
-          <h2 className="empty-state__title">No matching cases</h2>
+          <h2 className="empty-state__title">{t('cases.emptyTitle')}</h2>
           <p className="empty-state__body">
-            {hasFilters
-              ? 'No cases match the active filters. Clear them to view your full team queue.'
-              : 'Upload a CSV file on the Intake page to create and score overdue cases.'}
+            {hasFilters ? t('cases.emptyFiltered') : t('cases.emptyNoData')}
           </p>
           {hasFilters && (
             <button type="button" className="btn btn--secondary" onClick={clearFilters}>
-              Clear filters
+              {t('agent.clearFilters')}
             </button>
           )}
         </section>
       )}
 
       {!loading && !error && cases.length > 0 && (
-        <section className="mgr-panel" aria-label="Ranked cases table">
+        <section className="mgr-panel" aria-label={t('cases.tableAria')}>
           <div className="mgr-panel__head">
-            <h2 className="mgr-panel__title">Ranked queue</h2>
+            <h2 className="mgr-panel__title">{t('cases.rankedQueue')}</h2>
             <span className="mgr-panel__meta num">{pluralize(total, 'total case')}</span>
           </div>
 
@@ -317,8 +318,8 @@ export function CasesPage() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th scope="col">Case reference</th>
-                  <th scope="col">Borrower</th>
+                  <th scope="col">{t('cases.colCaseRef')}</th>
+                  <th scope="col">{t('cases.colBorrower')}</th>
                   <th scope="col" className="data-table__num" aria-sort={getAriaSort('overdue_amount')}>
                     <button
                       type="button"
@@ -326,7 +327,7 @@ export function CasesPage() {
                       onClick={() => handleSort('overdue_amount')}
                       aria-label={`Sort by overdue amount, currently ${getAriaSort('overdue_amount')}`}
                     >
-                      <span>Overdue</span>
+                      <span>{t('cases.colOverdue')}</span>
                       <ArrowUpDownIcon size={14} />
                     </button>
                   </th>
@@ -337,7 +338,7 @@ export function CasesPage() {
                       onClick={() => handleSort('dpd')}
                       aria-label={`Sort by DPD, currently ${getAriaSort('dpd')}`}
                     >
-                      <span>DPD</span>
+                      <span>{t('cases.colDpd')}</span>
                       <ArrowUpDownIcon size={14} />
                     </button>
                   </th>
@@ -348,7 +349,7 @@ export function CasesPage() {
                       onClick={() => handleSort('risk_score')}
                       aria-label={`Sort by risk score, currently ${getAriaSort('risk_score')}`}
                     >
-                      <span>Risk</span>
+                      <span>{t('cases.colRisk')}</span>
                       <ArrowUpDownIcon size={14} />
                     </button>
                   </th>
@@ -359,13 +360,13 @@ export function CasesPage() {
                       onClick={() => handleSort('status')}
                       aria-label={`Sort by status, currently ${getAriaSort('status')}`}
                     >
-                      <span>Status</span>
+                      <span>{t('cases.colStatus')}</span>
                       <ArrowUpDownIcon size={14} />
                     </button>
                   </th>
-                  <th scope="col">Channel</th>
-                  <th scope="col">Assigned agent</th>
-                  <th scope="col">Next action</th>
+                  <th scope="col">{t('cases.colChannel')}</th>
+                  <th scope="col">{t('cases.colAgent')}</th>
+                  <th scope="col">{t('cases.colNextAction')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -397,7 +398,7 @@ export function CasesPage() {
                         <span className="data-table__primary">{getFirstName(row.borrower_name)}</span>
                         <span className="data-table__secondary">{row.city}</span>
                       </td>
-                      <td className="data-table__num">{formatInr(row.overdue_amount)}</td>
+                      <td className="data-table__num">{formatInr(row.overdue_amount, lang)}</td>
                       <td className="data-table__num">{row.dpd}</td>
                       <td>
                         <div className="case-card__chips">
@@ -406,7 +407,7 @@ export function CasesPage() {
                         </div>
                         {row.active_override?.active && (
                           <span className="data-table__secondary num">
-                            Computed {row.original_risk_score}
+                            {t('cases.computed', { score: row.original_risk_score })}
                           </span>
                         )}
                       </td>
@@ -420,10 +421,10 @@ export function CasesPage() {
                         <ChannelChip channel={row.channel} />
                       </td>
                       <td>
-                        <span>{row.assigned_agent_name || 'Unassigned'}</span>
+                        <span>{row.assigned_agent_name || t('cases.unassigned')}</span>
                       </td>
                       <td>
-                        <span>{formatNextAction(row.next_action) || 'None'}</span>
+                        <span>{formatNextAction(row.next_action) || t('common.none')}</span>
                         <span className="data-table__secondary num">
                           {formatAge(row.last_activity_at || row.updated_at)}
                         </span>
@@ -437,7 +438,7 @@ export function CasesPage() {
 
           <div className="pagination-bar">
             <span className="num">
-              Page {page} of {totalPages}
+              {t('cases.pageOf', { page, total: totalPages })}
             </span>
             <div className="pagination-bar__controls">
               <button
@@ -446,7 +447,7 @@ export function CasesPage() {
                 disabled={page <= 1}
                 onClick={() => updateParams({ page: page - 1 })}
               >
-                Previous
+                {t('cases.previous')}
               </button>
               <button
                 type="button"
@@ -454,7 +455,7 @@ export function CasesPage() {
                 disabled={page >= totalPages}
                 onClick={() => updateParams({ page: page + 1 })}
               >
-                Next
+                {t('cases.next')}
               </button>
             </div>
           </div>

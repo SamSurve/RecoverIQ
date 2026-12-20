@@ -14,11 +14,14 @@ import { ModalDialog } from '../../components/ModalDialog';
 import { ReassignDialog } from '../../components/ReassignDialog';
 import { UnassignedReasonChip } from '../../components/StatusChip';
 import { useAuth } from '../../context/AuthContext';
-import { formatInr, formatUnassignedReason, pluralize } from '../../utils/format';
+import { useT } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
+import { formatInr, formatUnassignedReason } from '../../utils/format';
 import { formatCaseReference } from '../../utils/masking';
 
 export function AllocationPage() {
   const { token } = useAuth();
+  const { t, lang } = useT();
 
   const [workload, setWorkload] = useState(null);
   const [unassigned, setUnassigned] = useState([]);
@@ -27,7 +30,7 @@ export function AllocationPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const [confirmAction, setConfirmAction] = useState(null); // 'allocate' | 'nudges' | null
+  const [confirmAction, setConfirmAction] = useState(null);
   const [runningAlloc, setRunningAlloc] = useState(false);
   const [runningNudges, setRunningNudges] = useState(false);
   const [demoAt, setDemoAt] = useState('');
@@ -58,11 +61,11 @@ export function AllocationPage() {
       setAgents(agentsRes?.items || []);
       setIsProduction(settingsRes?.is_production !== false);
     } catch (err) {
-      setError(err.message || 'Unable to load allocation data.');
+      setError(translateApiError(err, t, 'allocation.loadError'));
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, t]);
 
   useEffect(() => {
     loadData();
@@ -80,7 +83,7 @@ export function AllocationPage() {
       setConfirmAction(null);
       await loadData();
     } catch (err) {
-      setActionError(err.message || 'Allocation run failed.');
+      setActionError(translateApiError(err, t, 'allocation.runError'));
       setConfirmAction(null);
     } finally {
       allocLockRef.current = false;
@@ -103,7 +106,7 @@ export function AllocationPage() {
       setNudgeResult(summary);
       setConfirmAction(null);
     } catch (err) {
-      setActionError(err.message || 'Nudge run failed.');
+      setActionError(translateApiError(err, t, 'allocation.nudgeError'));
       setConfirmAction(null);
     } finally {
       nudgeLockRef.current = false;
@@ -124,9 +127,9 @@ export function AllocationPage() {
     <>
       <header className="mgr-page-head">
         <div className="mgr-page-head__text">
-          <h1 className="mgr-page-title">Allocation</h1>
+          <h1 className="mgr-page-title">{t('allocation.title')}</h1>
           <p className="mgr-page-subtitle">
-            Route unrouted cases, balance field workloads by pin code, resolve unassigned cases, and trigger mock digital nudges.
+            {t('allocation.subtitle')}
           </p>
         </div>
         <div className="mgr-page-actions">
@@ -137,7 +140,7 @@ export function AllocationPage() {
             disabled={loading || runningAlloc || runningNudges}
           >
             <RefreshIcon size={16} />
-            <span>Refresh</span>
+            <span>{t('common.refresh')}</span>
           </button>
           <button
             type="button"
@@ -150,7 +153,7 @@ export function AllocationPage() {
             }}
           >
             {runningNudges ? <span className="spinner" aria-hidden="true" /> : <SendIcon size={16} />}
-            <span>{runningNudges ? 'Sending nudges…' : 'Send nudges now'}</span>
+            <span>{runningNudges ? t('allocation.sendingNudges') : t('allocation.sendNudges')}</span>
           </button>
           <button
             type="button"
@@ -163,16 +166,16 @@ export function AllocationPage() {
             }}
           >
             {runningAlloc ? <span className="spinner" aria-hidden="true" /> : <RouteIcon size={16} />}
-            <span>{runningAlloc ? 'Running allocation…' : 'Run allocation'}</span>
+            <span>{runningAlloc ? t('allocation.runningAllocation') : t('allocation.runAllocation')}</span>
           </button>
         </div>
       </header>
 
       {showDemoTimeOverride && (
-        <section className="mgr-panel mgr-panel--padded" aria-label="Development time override">
+        <section className="mgr-panel mgr-panel--padded" aria-label={t('allocation.demoOverrideAria')}>
           <div className="field">
             <label className="field__label" htmlFor="nudge-demo-at">
-              Demo time override for nudges (development only)
+              {t('allocation.demoOverrideLabel')}
             </label>
             <input
               id="nudge-demo-at"
@@ -183,7 +186,7 @@ export function AllocationPage() {
               onChange={(e) => setDemoAt(e.target.value)}
             />
             <span className="field__helper">
-              Optional ISO timestamp sent as &quot;at&quot; to POST /nudges/run to test quiet hours. Excluded from production builds.
+              {t('allocation.demoOverrideHelp')}
             </span>
           </div>
         </section>
@@ -204,40 +207,41 @@ export function AllocationPage() {
       )}
 
       {allocResult && (
-        <section className="form-stack" aria-label="Allocation run summary">
+        <section className="form-stack" aria-label={t('allocation.runFinished')}>
           <div className="notice notice--success" role="status">
             <span className="notice__icon"><CheckCircleIcon size={16} /></span>
-            <span>Allocation run finished.</span>
+            <span>{t('allocation.runFinished')}</span>
           </div>
           <div className="mgr-stat-strip">
             <div className="mgr-stat">
               <span className="mgr-stat__value">{allocResult.routed_field}</span>
-              <span className="mgr-stat__label">Routed to field</span>
+              <span className="mgr-stat__label">{t('allocation.routedField')}</span>
             </div>
             <div className="mgr-stat">
               <span className="mgr-stat__value">{allocResult.routed_digital}</span>
-              <span className="mgr-stat__label">Routed to digital</span>
+              <span className="mgr-stat__label">{t('allocation.routedDigital')}</span>
             </div>
             <div className="mgr-stat">
               <span className="mgr-stat__value">{allocResult.allocated}</span>
-              <span className="mgr-stat__label">Allocated</span>
+              <span className="mgr-stat__label">{t('allocation.allocated')}</span>
             </div>
             <div className="mgr-stat">
               <span className="mgr-stat__value">{allocResult.unassigned?.length || 0}</span>
-              <span className="mgr-stat__label">Unassigned</span>
+              <span className="mgr-stat__label">{t('allocation.unassigned')}</span>
             </div>
           </div>
           {allocResult.unassigned?.length > 0 && (
             <div className="notice notice--warning" role="status">
               <span className="notice__icon"><AlertIcon size={16} /></span>
               <span>
-                Unassigned cases:{' '}
-                {allocResult.unassigned
-                  .map(
-                    (item) =>
-                      `${formatCaseReference(item.case_id)} (${formatUnassignedReason(item.reason)})`,
-                  )
-                  .join(', ')}
+                {t('allocation.unassignedCasesList', {
+                  list: allocResult.unassigned
+                    .map(
+                      (item) =>
+                        `${formatCaseReference(item.case_id)} (${formatUnassignedReason(item.reason)})`,
+                    )
+                    .join(', '),
+                })}
               </span>
             </div>
           )}
@@ -245,36 +249,36 @@ export function AllocationPage() {
       )}
 
       {nudgeResult && (
-        <section className="form-stack" aria-label="Nudge run summary">
+        <section className="form-stack" aria-label={t('allocation.sendNudges')}>
           <div className="notice notice--success" role="status">
             <span className="notice__icon"><CheckCircleIcon size={16} /></span>
             <span>
-              Mock digital nudges evaluated ({pluralize(nudgeResult.evaluated, 'case')}). Quiet hours and frequency caps were enforced.
+              {t('allocation.nudgesEvaluated', { count: t('common.caseCount', { count: nudgeResult.evaluated }) })}
             </span>
           </div>
           <div className="mgr-stat-strip">
             <div className="mgr-stat">
               <span className="mgr-stat__value">{nudgeResult.sent}</span>
-              <span className="mgr-stat__label">Sent (MOCK)</span>
+              <span className="mgr-stat__label">{t('allocation.sentMock')}</span>
             </div>
             <div className="mgr-stat">
               <span className="mgr-stat__value">{nudgeResult.blocked_quiet_hours}</span>
-              <span className="mgr-stat__label">Blocked: quiet hours</span>
+              <span className="mgr-stat__label">{t('allocation.blockedQuiet')}</span>
             </div>
             <div className="mgr-stat">
               <span className="mgr-stat__value">{nudgeResult.blocked_frequency_cap}</span>
-              <span className="mgr-stat__label">Blocked: frequency cap</span>
+              <span className="mgr-stat__label">{t('allocation.blockedCap')}</span>
             </div>
             <div className="mgr-stat">
               <span className="mgr-stat__value">{nudgeResult.skipped}</span>
-              <span className="mgr-stat__label">Skipped</span>
+              <span className="mgr-stat__label">{t('allocation.skipped')}</span>
             </div>
           </div>
         </section>
       )}
 
       {loading && (
-        <section className="mgr-panel mgr-panel--padded" role="status" aria-label="Loading allocation data">
+        <section className="mgr-panel mgr-panel--padded" role="status" aria-label={t('common.loading')}>
           <div className="skeleton-stack">
             <div className="skeleton-row" />
             <div className="skeleton-row" />
@@ -285,7 +289,7 @@ export function AllocationPage() {
 
       {!loading && error && (
         <ApiErrorState
-          title="Could not load allocation view"
+          title={t('allocation.loadErrorTitle')}
           message={error}
           onRetry={loadData}
         />
@@ -295,25 +299,25 @@ export function AllocationPage() {
         <>
           <section className="mgr-panel" aria-labelledby="workload-heading">
             <div className="mgr-panel__head">
-              <h2 id="workload-heading" className="mgr-panel__title">Agent workload</h2>
+              <h2 id="workload-heading" className="mgr-panel__title">{t('allocation.workloadHeading')}</h2>
               <span className="mgr-panel__meta num">
-                Capacity limit: {workload?.max_cases_per_agent ?? 25} open cases per agent
+                {t('allocation.capacityLimit', { max: workload?.max_cases_per_agent ?? 25 })}
               </span>
             </div>
 
             {!workload?.agents?.length ? (
               <div className="empty-state">
-                <p className="empty-state__title">No active field agents in your scope</p>
-                <p className="empty-state__body">Active agents assigned to your team appear here.</p>
+                <p className="empty-state__title">{t('allocation.noAgentsTitle')}</p>
+                <p className="empty-state__body">{t('allocation.noAgentsBody')}</p>
               </div>
             ) : (
               <div className="table-scroll">
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th scope="col">Agent</th>
-                      <th scope="col">Workload</th>
-                      <th scope="col">Pin codes</th>
+                      <th scope="col">{t('allocation.colAgent')}</th>
+                      <th scope="col">{t('allocation.colWorkload')}</th>
+                      <th scope="col">{t('allocation.colPins')}</th>
                       {bucketLabels.map((bucket) => (
                         <th key={bucket} scope="col" className="data-table__num">
                           DPD {bucket}
@@ -376,15 +380,15 @@ export function AllocationPage() {
 
           <section className="mgr-panel" aria-labelledby="unassigned-heading">
             <div className="mgr-panel__head">
-              <h2 id="unassigned-heading" className="mgr-panel__title">Unassigned field queue</h2>
-              <span className="mgr-panel__meta num">{unassigned.length} unassigned</span>
+              <h2 id="unassigned-heading" className="mgr-panel__title">{t('allocation.unassignedHeading')}</h2>
+              <span className="mgr-panel__meta num">{t('allocation.unassignedCount', { count: unassigned.length })}</span>
             </div>
 
             {unassigned.length === 0 ? (
               <div className="empty-state">
-                <p className="empty-state__title">No unassigned field cases</p>
+                <p className="empty-state__title">{t('allocation.noUnassignedTitle')}</p>
                 <p className="empty-state__body">
-                  Every routed field case currently has an agent, or no new cases are waiting.
+                  {t('allocation.noUnassignedBody')}
                 </p>
               </div>
             ) : (
@@ -392,13 +396,13 @@ export function AllocationPage() {
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th scope="col">Case reference</th>
-                      <th scope="col">City and pin</th>
-                      <th scope="col" className="data-table__num">Overdue</th>
-                      <th scope="col" className="data-table__num">DPD</th>
-                      <th scope="col" className="data-table__num">Risk</th>
-                      <th scope="col">Reason</th>
-                      <th scope="col">Actions</th>
+                      <th scope="col">{t('cases.colCaseRef')}</th>
+                      <th scope="col">{t('allocation.colCityPin')}</th>
+                      <th scope="col" className="data-table__num">{t('cases.colOverdue')}</th>
+                      <th scope="col" className="data-table__num">{t('cases.colDpd')}</th>
+                      <th scope="col" className="data-table__num">{t('cases.colRisk')}</th>
+                      <th scope="col">{t('intake.colReason')}</th>
+                      <th scope="col">{t('allocation.colActions')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -411,7 +415,7 @@ export function AllocationPage() {
                             <span>{item.city}</span>
                             <span className="data-table__secondary num">{item.pin_code}</span>
                           </td>
-                          <td className="data-table__num">{formatInr(item.overdue_amount)}</td>
+                          <td className="data-table__num">{formatInr(item.overdue_amount, lang)}</td>
                           <td className="data-table__num">{item.dpd} ({item.dpd_bucket})</td>
                           <td className="data-table__num">{item.risk_score ?? '-'}</td>
                           <td>
@@ -424,7 +428,7 @@ export function AllocationPage() {
                                 className="btn btn--secondary"
                                 onClick={() => setReassignTarget(item)}
                               >
-                                Reassign
+                                {t('allocation.reassign')}
                               </button>
                               <button
                                 type="button"
@@ -432,7 +436,7 @@ export function AllocationPage() {
                                 onClick={() => setHistoryTarget(item)}
                               >
                                 <HistoryIcon size={15} />
-                                <span>History</span>
+                                <span>{t('allocation.history')}</span>
                               </button>
                             </div>
                           </td>
@@ -449,8 +453,8 @@ export function AllocationPage() {
 
       <ModalDialog
         open={confirmAction === 'allocate'}
-        title="Confirm allocation run"
-        description="Routes all NEW unrouted cases to Field or Digital and assigns Field cases by pin code and workload."
+        title={t('allocation.confirmAllocTitle')}
+        description={t('allocation.confirmAllocDesc')}
         onClose={() => setConfirmAction(null)}
         busy={runningAlloc}
       >
@@ -461,7 +465,7 @@ export function AllocationPage() {
             disabled={runningAlloc}
             onClick={() => setConfirmAction(null)}
           >
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -471,15 +475,15 @@ export function AllocationPage() {
             onClick={handleRunAllocation}
           >
             {runningAlloc && <span className="spinner" aria-hidden="true" />}
-            <span>{runningAlloc ? 'Running allocation…' : 'Confirm run allocation'}</span>
+            <span>{runningAlloc ? t('allocation.runningAllocation') : t('allocation.confirmAllocBtn')}</span>
           </button>
         </div>
       </ModalDialog>
 
       <ModalDialog
         open={confirmAction === 'nudges'}
-        title="Confirm sending mock nudges"
-        description="Evaluates quiet hours and weekly frequency caps across open Digital cases and sends MOCK payment link nudges."
+        title={t('allocation.confirmNudgesTitle')}
+        description={t('allocation.confirmNudgesDesc')}
         onClose={() => setConfirmAction(null)}
         busy={runningNudges}
       >
@@ -490,7 +494,7 @@ export function AllocationPage() {
             disabled={runningNudges}
             onClick={() => setConfirmAction(null)}
           >
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -500,7 +504,7 @@ export function AllocationPage() {
             onClick={handleRunNudges}
           >
             {runningNudges && <span className="spinner" aria-hidden="true" />}
-            <span>{runningNudges ? 'Sending nudges…' : 'Confirm send nudges'}</span>
+            <span>{runningNudges ? t('allocation.sendingNudges') : t('allocation.confirmNudgesBtn')}</span>
           </button>
         </div>
       </ModalDialog>
@@ -511,7 +515,10 @@ export function AllocationPage() {
         onClose={() => setReassignTarget(null)}
         onReassigned={async (res, chosenAgent) => {
           setActionMessage(
-            `Reassigned ${formatCaseReference(res?.case_id)} to ${chosenAgent.full_name}.`,
+            t('allocation.reassignedMsg', {
+              ref: formatCaseReference(res?.case_id),
+              name: chosenAgent.full_name,
+            }),
           );
           await loadData();
         }}

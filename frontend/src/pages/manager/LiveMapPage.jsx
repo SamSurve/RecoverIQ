@@ -13,12 +13,15 @@ import {
 } from '../../components/Icons';
 import { LeafletMap } from '../../components/LeafletMap';
 import { useAuth } from '../../context/AuthContext';
+import { useT } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
 import { pluralize } from '../../utils/format';
 
 const AUTO_REFRESH_MS = 15 * 1000;
 
 export function LiveMapPage() {
   const { token } = useAuth();
+  const { t } = useT();
   const [liveAgents, setLiveAgents] = useState([]);
   const [mapCases, setMapCases] = useState([]);
   const [unmappedCount, setUnmappedCount] = useState(0);
@@ -52,13 +55,13 @@ export function LiveMapPage() {
         setLastUpdatedAt(Date.now());
         setSecondsAgo(0);
       } catch (err) {
-        setError(err.message || 'Unable to load live map data.');
+        setError(translateApiError(err, t, 'map.loadError'));
       } finally {
         fetchingRef.current = false;
         setLoading(false);
       }
     },
-    [token],
+    [token, t],
   );
 
   useEffect(() => {
@@ -85,14 +88,14 @@ export function LiveMapPage() {
     <>
       <header className="mgr-page-head">
         <div className="mgr-page-head__text">
-          <h1 className="mgr-page-title">Live map</h1>
+          <h1 className="mgr-page-title">{t('map.title')}</h1>
           <p className="mgr-page-subtitle">
-            Active-shift agents inside your team only. No location history is shown on this screen.
+            {t('map.subtitle')}
           </p>
         </div>
         <div className="mgr-page-actions">
           <span className="mgr-panel__meta num" role="status">
-            {lastUpdatedAt ? `Updated ${pluralize(secondsAgo, 'second')} ago` : 'Loading…'}
+            {lastUpdatedAt ? t('map.updatedAgo', { count: secondsAgo }) : t('common.loading')}
           </span>
           <button
             type="button"
@@ -100,7 +103,7 @@ export function LiveMapPage() {
             onClick={() => setPaused((prev) => !prev)}
           >
             {paused ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
-            <span>{paused ? 'Resume auto-refresh' : 'Pause auto-refresh'}</span>
+            <span>{paused ? t('map.resumeRefresh') : t('map.pauseRefresh')}</span>
           </button>
           <button
             type="button"
@@ -109,11 +112,11 @@ export function LiveMapPage() {
             disabled={loading}
           >
             <RefreshIcon size={16} />
-            <span>Refresh</span>
+            <span>{t('common.refresh')}</span>
           </button>
           <Link to="/map/trail" className="btn">
             <HistoryIcon size={16} />
-            <span>Agent trail</span>
+            <span>{t('map.agentTrail')}</span>
           </Link>
         </div>
       </header>
@@ -126,7 +129,7 @@ export function LiveMapPage() {
             checked={showAgents}
             onChange={(e) => setShowAgents(e.target.checked)}
           />
-          <span>Agents ({liveAgents.length})</span>
+          <span>{t('map.agentsLayer', { count: liveAgents.length })}</span>
         </label>
         <label className="toggle-row" htmlFor="toggle-layer-cases">
           <input
@@ -135,33 +138,33 @@ export function LiveMapPage() {
             checked={showCases}
             onChange={(e) => setShowCases(e.target.checked)}
           />
-          <span>Cases ({mapCases.length})</span>
+          <span>{t('map.casesLayer', { count: mapCases.length })}</span>
         </label>
-        <div className="map-legend" aria-label="Map legend">
+        <div className="map-legend" aria-label={t('map.legendAria')}>
           <span className="map-legend__item">
             <span className="legend-shape legend-shape--high" aria-hidden="true">H</span>
-            <span>High risk</span>
+            <span>{t('status.riskBand.HIGH')}</span>
           </span>
           <span className="map-legend__item">
             <span className="legend-shape legend-shape--med" aria-hidden="true">M</span>
-            <span>Medium risk</span>
+            <span>{t('status.riskBand.MEDIUM')}</span>
           </span>
           <span className="map-legend__item">
             <span className="legend-shape legend-shape--low" aria-hidden="true">L</span>
-            <span>Low risk</span>
+            <span>{t('status.riskBand.LOW')}</span>
           </span>
         </div>
       </div>
 
       {loading && (
-        <section className="mgr-panel mgr-panel--padded" role="status" aria-label="Loading live map">
+        <section className="mgr-panel mgr-panel--padded" role="status" aria-label={t('map.loading')}>
           <div className="skeleton-card" />
         </section>
       )}
 
       {!loading && error && (
         <ApiErrorState
-          title="Could not load live map"
+          title={t('map.loadErrorTitle')}
           message={error}
           onRetry={() => loadMap()}
         />
@@ -171,15 +174,15 @@ export function LiveMapPage() {
         <div className="map-layout">
           <section className="mgr-panel map-sidebar" aria-labelledby="active-agents-heading">
             <div className="mgr-panel__head">
-              <h2 id="active-agents-heading" className="mgr-panel__title">Agents on shift</h2>
+              <h2 id="active-agents-heading" className="mgr-panel__title">{t('map.agentsOnShift')}</h2>
               <span className="mgr-panel__meta num">{liveAgents.length}</span>
             </div>
 
             {liveAgents.length === 0 ? (
               <div className="empty-state">
-                <p className="empty-state__title">No agents on shift right now</p>
+                <p className="empty-state__title">{t('map.emptyTitle')}</p>
                 <p className="empty-state__body">
-                  Location sharing is only active when a field agent starts a shift from their mobile app.
+                  {t('map.emptyBody')}
                 </p>
               </div>
             ) : (
@@ -211,7 +214,7 @@ export function LiveMapPage() {
                             }`}
                           >
                             {isLive ? <CheckCircleIcon size={12} /> : <ClockIcon size={12} />}
-                            <span>{isLive ? 'Live' : `Stale (${agent.minutes_since_ping} min)`}</span>
+                            <span>{isLive ? t('map.live') : t('map.stale', { min: agent.minutes_since_ping })}</span>
                           </span>
                         </div>
                         <span className="data-table__secondary num">
@@ -226,7 +229,7 @@ export function LiveMapPage() {
 
             <div className="mgr-sidebar__footer">
               <p className="mgr-sidebar__note">
-                {coordNote || 'Case pins use approximate pin-code centres.'}
+                {coordNote || t('map.defaultCoordNote')}
                 {unmappedCount > 0 ? ` ${unmappedCount} case(s) had no matching pin-code centre.` : ''}
               </p>
             </div>
@@ -248,7 +251,7 @@ export function LiveMapPage() {
       <div className="notice" role="note">
         <span className="notice__icon"><AlertIcon size={16} /></span>
         <span>
-          Privacy notice: pings are stored only during an active shift, viewed only by authorized team managers, and retained for 7 days by default.
+          {t('map.privacyNotice')}
         </span>
       </div>
     </>

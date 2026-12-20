@@ -12,16 +12,19 @@ import {
 import { SentimentMap } from '../../components/SentimentMap';
 import { SentimentChip } from '../../components/StatusChip';
 import { useAuth } from '../../context/AuthContext';
+import { useT } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
 import { formatDateTime, formatLanguage, formatRatioPercent } from '../../utils/format';
 
-const LEVELS = [
-  { value: 'state', label: 'State' },
-  { value: 'city', label: 'City' },
-  { value: 'case', label: 'Case' },
+const LEVEL_KEYS = [
+  { value: 'state', labelKey: 'sentiment.levelState' },
+  { value: 'city', labelKey: 'sentiment.levelCity' },
+  { value: 'case', labelKey: 'sentiment.levelCase' },
 ];
 
 export function SentimentPage() {
   const { token } = useAuth();
+  const { t, lang } = useT();
   const [level, setLevel] = useState('state');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -32,7 +35,7 @@ export function SentimentPage() {
   const loadSentiment = useCallback(async () => {
     if (!token) return;
     if (fromDate && toDate && fromDate > toDate) {
-      setError("The 'from' date cannot be after the 'to' date.");
+      setError(t('sentiment.dateRangeError'));
       return;
     }
     setLoading(true);
@@ -45,12 +48,12 @@ export function SentimentPage() {
       });
       setData(res);
     } catch (err) {
-      setError(err?.message || 'Unable to load sentiment summary.');
+      setError(translateApiError(err, t, 'sentiment.loadError'));
       setData(null);
     } finally {
       setLoading(false);
     }
-  }, [token, level, fromDate, toDate]);
+  }, [token, level, fromDate, toDate, t]);
 
   useEffect(() => {
     loadSentiment();
@@ -66,9 +69,9 @@ export function SentimentPage() {
     <>
       <header className="mgr-page-head">
         <div className="mgr-page-head__text">
-          <h1 className="mgr-page-title">Sentiment</h1>
+          <h1 className="mgr-page-title">{t('sentiment.title')}</h1>
           <p className="mgr-page-subtitle">
-            Rule-based sentiment from agents&apos; notes. Starter lexicon. Groups under the privacy minimum are hidden.
+            {t('sentiment.subtitle')}
           </p>
         </div>
         <div className="mgr-page-actions">
@@ -79,7 +82,7 @@ export function SentimentPage() {
             disabled={loading}
           >
             <RefreshIcon size={16} />
-            <span>Refresh</span>
+            <span>{t('common.refresh')}</span>
           </button>
         </div>
       </header>
@@ -87,17 +90,16 @@ export function SentimentPage() {
       <div className="notice notice--warning" role="note">
         <span className="notice__icon"><AlertIcon size={16} /></span>
         <span>
-          Sentiment is a transparent rule-based label from a starter lexicon (drafted for demo,
-          to be reviewed by native speakers before real use), not a verdict about a person.
-          {data?.min_notes ? ` Privacy minimum: ${data.min_notes} notes per group.` : ''}
-          {data?.mood_rule ? ` Mood rule: ${data.mood_rule}` : ''}
+          {t('sentiment.disclaimer')}
+          {data?.min_notes ? ` (${data.min_notes})` : ''}
+          {data?.mood_rule ? ` ${data.mood_rule}` : ''}
         </span>
       </div>
 
-      <section className="mgr-panel" aria-label="Sentiment filters">
+      <section className="mgr-panel" aria-label={t('sentiment.filtersAria')}>
         <div className="sentiment-controls">
-          <div className="sentiment-tabs" role="group" aria-label="Aggregation level">
-            {LEVELS.map((opt) => (
+          <div className="sentiment-tabs" role="group" aria-label={t('sentiment.levelAria')}>
+            {LEVEL_KEYS.map((opt) => (
               <button
                 key={opt.value}
                 type="button"
@@ -105,14 +107,14 @@ export function SentimentPage() {
                 aria-pressed={level === opt.value}
                 onClick={() => setLevel(opt.value)}
               >
-                {opt.label}
+                {t(opt.labelKey)}
               </button>
             ))}
           </div>
 
           <div className="sentiment-dates">
             <div className="field">
-              <label className="field__label" htmlFor="sentiment-from">From</label>
+              <label className="field__label" htmlFor="sentiment-from">{t('sentiment.from')}</label>
               <input
                 id="sentiment-from"
                 type="date"
@@ -122,7 +124,7 @@ export function SentimentPage() {
               />
             </div>
             <div className="field">
-              <label className="field__label" htmlFor="sentiment-to">To</label>
+              <label className="field__label" htmlFor="sentiment-to">{t('sentiment.to')}</label>
               <input
                 id="sentiment-to"
                 type="date"
@@ -140,7 +142,7 @@ export function SentimentPage() {
                   setToDate('');
                 }}
               >
-                Clear dates
+                {t('sentiment.clearDates')}
               </button>
             )}
           </div>
@@ -148,7 +150,7 @@ export function SentimentPage() {
       </section>
 
       {loading && (
-        <div className="skeleton-stack" role="status" aria-label="Loading sentiment summary">
+        <div className="skeleton-stack" role="status" aria-label={t('sentiment.loading')}>
           <div className="skeleton-card" />
           <div className="skeleton-row" />
           <div className="skeleton-row" />
@@ -157,7 +159,7 @@ export function SentimentPage() {
 
       {!loading && error && (
         <ApiErrorState
-          title="Could not load sentiment"
+          title={t('sentiment.loadErrorTitle')}
           message={error}
           onRetry={loadSentiment}
         />
@@ -166,7 +168,7 @@ export function SentimentPage() {
       {isEmpty && (
         <section className="mgr-panel">
           <p className="home-subtitle">
-            No borrower notes found in your scope for the selected filters. Capture notes on a case or widen the date range.
+            {t('sentiment.emptyBody')}
           </p>
         </section>
       )}
@@ -176,20 +178,20 @@ export function SentimentPage() {
           <section className="mgr-panel" aria-labelledby="sentiment-map-heading">
             <div className="mgr-panel__head">
               <h2 id="sentiment-map-heading" className="section-heading">
-                Repayment mood by {level}
+                {t('sentiment.moodByLevel', { level: t(`sentiment.level${level.charAt(0).toUpperCase() + level.slice(1)}`) })}
               </h2>
-              <div className="sentiment-legend" aria-label="Mood shape and text legend">
+              <div className="sentiment-legend" aria-label={t('map.legendAria')}>
                 <span className="sentiment-legend__item">
                   <CheckCircleIcon size={14} />
-                  <span>Circle (+): Positive</span>
+                  <span>{t('sentiment.legendPositive')}</span>
                 </span>
                 <span className="sentiment-legend__item">
                   <DiamondIcon size={12} />
-                  <span>Rounded square (~): Mixed</span>
+                  <span>{t('sentiment.legendMixed')}</span>
                 </span>
                 <span className="sentiment-legend__item">
                   <AlertIcon size={14} />
-                  <span>Square (−): Negative</span>
+                  <span>{t('sentiment.legendNegative')}</span>
                 </span>
               </div>
             </div>
@@ -197,7 +199,7 @@ export function SentimentPage() {
               <SentimentMap groups={groups} level={level} />
             ) : (
               <p className="home-subtitle">
-                No {level} groups currently meet the privacy minimum ({data?.min_notes ?? 3} notes).
+                {t('sentiment.noneMeetMin', { level, min: data?.min_notes ?? 3 })}
               </p>
             )}
             <p className="detail-sub">
@@ -210,19 +212,19 @@ export function SentimentPage() {
 
           <section className="mgr-panel" aria-labelledby="sentiment-table-heading">
             <h2 id="sentiment-table-heading" className="section-heading">
-              {level === 'state' ? 'States' : 'Cities'} summary
+              {level === 'state' ? t('sentiment.statesSummary') : t('sentiment.citiesSummary')}
             </h2>
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th scope="col">{level === 'state' ? 'State' : 'City'}</th>
-                    <th scope="col">Notes</th>
-                    <th scope="col">Positive</th>
-                    <th scope="col">Neutral</th>
-                    <th scope="col">Negative</th>
-                    <th scope="col">Avg score</th>
-                    <th scope="col">Mood</th>
+                    <th scope="col">{level === 'state' ? t('sentiment.levelState') : t('sentiment.levelCity')}</th>
+                    <th scope="col">{t('sentiment.colNotes')}</th>
+                    <th scope="col">{t('sentiment.colPositive')}</th>
+                    <th scope="col">{t('sentiment.colNeutral')}</th>
+                    <th scope="col">{t('sentiment.colNegative')}</th>
+                    <th scope="col">{t('sentiment.colAvgScore')}</th>
+                    <th scope="col">{t('sentiment.colMood')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -231,14 +233,14 @@ export function SentimentPage() {
                       <td>{group.label}</td>
                       {group.suppressed ? (
                         <td colSpan={6} className="sentiment-suppressed">
-                          {group.privacy_message || 'Not enough notes to show (privacy minimum)'}
+                          {group.privacy_message || t('sentiment.suppressedDefault')}
                         </td>
                       ) : (
                         <>
                           <td className="num">{group.note_count}</td>
-                          <td className="num">{formatRatioPercent(group.share_positive)}</td>
-                          <td className="num">{formatRatioPercent(group.share_neutral)}</td>
-                          <td className="num">{formatRatioPercent(group.share_negative)}</td>
+                          <td className="num">{formatRatioPercent(group.share_positive, lang)}</td>
+                          <td className="num">{formatRatioPercent(group.share_neutral, lang)}</td>
+                          <td className="num">{formatRatioPercent(group.share_negative, lang)}</td>
                           <td className="num">{Number(group.average_score ?? 0).toFixed(2)}</td>
                           <td><SentimentChip sentiment={group.mood} /></td>
                         </>
@@ -255,22 +257,22 @@ export function SentimentPage() {
       {!loading && !error && !isEmpty && level === 'case' && (
         <section className="mgr-panel" aria-labelledby="sentiment-cases-heading">
           <h2 id="sentiment-cases-heading" className="section-heading">
-            Latest sentiment by case
+            {t('sentiment.latestByCase')}
           </h2>
           <p className="detail-sub">
-            Shows borrower first name and masked case reference only. Note text is hidden on this summary view.
+            {t('sentiment.latestByCaseSub')}
           </p>
           <div className="table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th scope="col">Case</th>
-                  <th scope="col">First name</th>
-                  <th scope="col">Location</th>
-                  <th scope="col">Latest label</th>
-                  <th scope="col">Language</th>
-                  <th scope="col">Source</th>
-                  <th scope="col">Captured</th>
+                  <th scope="col">{t('escalations.colCase')}</th>
+                  <th scope="col">{t('sentiment.colFirstName')}</th>
+                  <th scope="col">{t('sentiment.colLocation')}</th>
+                  <th scope="col">{t('sentiment.colLatestLabel')}</th>
+                  <th scope="col">{t('sentiment.colLanguage')}</th>
+                  <th scope="col">{t('sentiment.colSource')}</th>
+                  <th scope="col">{t('sentiment.colCaptured')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -278,16 +280,16 @@ export function SentimentPage() {
                   <tr key={item.case_id}>
                     <td className="num">{item.case_reference}</td>
                     <td>{item.borrower_first_name}</td>
-                    <td>{[item.city, item.state].filter(Boolean).join(', ') || 'Unknown pin'}</td>
+                    <td>{[item.city, item.state].filter(Boolean).join(', ') || t('common.unknown')}</td>
                     <td><SentimentChip sentiment={item.latest_sentiment} /></td>
                     <td>{formatLanguage(item.latest_language)}</td>
                     <td>
                       <span className="note-source-chip">
                         {item.latest_source === 'VOICE' ? <MicIcon size={12} /> : <KeyboardIcon size={12} />}
-                        <span>{item.latest_source === 'VOICE' ? 'Voice' : 'Typed'}</span>
+                        <span>{item.latest_source === 'VOICE' ? t('notes.voiceLabel') : t('notes.typed')}</span>
                       </span>
                     </td>
-                    <td className="num">{formatDateTime(item.latest_note_at)}</td>
+                    <td className="num">{formatDateTime(item.latest_note_at, lang)}</td>
                   </tr>
                 ))}
               </tbody>

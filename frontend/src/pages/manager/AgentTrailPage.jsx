@@ -5,10 +5,13 @@ import { ApiErrorState } from '../../components/ApiErrorState';
 import { ArrowLeftIcon, RefreshIcon } from '../../components/Icons';
 import { LeafletMap } from '../../components/LeafletMap';
 import { useAuth } from '../../context/AuthContext';
+import { useT } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
 import { formatDateTime, getTodayDateInputValue } from '../../utils/format';
 
 export function AgentTrailPage() {
   const { token } = useAuth();
+  const { t, lang } = useT();
   const [agents, setAgents] = useState([]);
   const [selectedAgentId, setSelectedAgentId] = useState('');
   const [selectedDate, setSelectedDate] = useState(getTodayDateInputValue());
@@ -28,10 +31,10 @@ export function AgentTrailPage() {
         if (list.length > 0) setSelectedAgentId(String(list[0].id));
       })
       .catch((err) => {
-        setError(err.message || 'Unable to load agents.');
+        setError(translateApiError(err, t, 'agents.loadError'));
       })
       .finally(() => setLoadingAgents(false));
-  }, [token]);
+  }, [token, t]);
 
   const loadTrail = useCallback(async () => {
     if (!token || !selectedAgentId || !selectedDate) return;
@@ -41,12 +44,12 @@ export function AgentTrailPage() {
       const res = await managerApi.getAgentTrail(token, selectedAgentId, selectedDate);
       setTrail(res);
     } catch (err) {
-      setError(err.message || 'Unable to load agent trail.');
+      setError(translateApiError(err, t, 'map.trailLoadError'));
       setTrail(null);
     } finally {
       setLoadingTrail(false);
     }
-  }, [token, selectedAgentId, selectedDate]);
+  }, [token, selectedAgentId, selectedDate, t]);
 
   useEffect(() => {
     if (selectedAgentId) {
@@ -85,11 +88,11 @@ export function AgentTrailPage() {
         <div className="mgr-page-head__text">
           <Link to="/map" className="back-link">
             <ArrowLeftIcon size={16} />
-            <span>Back to Live map</span>
+            <span>{t('map.backToMap')}</span>
           </Link>
-          <h1 className="mgr-page-title">Agent trail</h1>
+          <h1 className="mgr-page-title">{t('map.trailTitle')}</h1>
           <p className="mgr-page-subtitle">
-            Only agents inside your visible team appear here. Viewing a trail writes a LOCATION_VIEWED audit entry (without coordinates).
+            {t('map.trailSubtitle')}
           </p>
         </div>
         <div className="mgr-page-actions">
@@ -100,14 +103,14 @@ export function AgentTrailPage() {
             disabled={loadingTrail || !selectedAgentId}
           >
             <RefreshIcon size={16} />
-            <span>Refresh</span>
+            <span>{t('common.refresh')}</span>
           </button>
         </div>
       </header>
 
       <div className="mgr-filters">
         <div className="mgr-filter-field">
-          <label className="field__label" htmlFor="trail-agent">Agent</label>
+          <label className="field__label" htmlFor="trail-agent">{t('allocation.colAgent')}</label>
           <select
             id="trail-agent"
             className="field__control"
@@ -123,7 +126,7 @@ export function AgentTrailPage() {
           </select>
         </div>
         <div className="mgr-filter-field">
-          <label className="field__label" htmlFor="trail-date">Date</label>
+          <label className="field__label" htmlFor="trail-date">{t('map.trailDate')}</label>
           <input
             id="trail-date"
             type="date"
@@ -135,11 +138,11 @@ export function AgentTrailPage() {
       </div>
 
       {error && (
-        <ApiErrorState title="Could not load trail" message={error} onRetry={loadTrail} />
+        <ApiErrorState title={t('map.trailLoadErrorTitle')} message={error} onRetry={loadTrail} />
       )}
 
       {!error && (loadingAgents || loadingTrail) && (
-        <section className="mgr-panel mgr-panel--padded" role="status" aria-label="Loading trail">
+        <section className="mgr-panel mgr-panel--padded" role="status" aria-label={t('map.trailLoading')}>
           <div className="skeleton-card" />
         </section>
       )}
@@ -149,14 +152,14 @@ export function AgentTrailPage() {
           <section className="mgr-panel map-sidebar" aria-labelledby="trail-timeline-heading">
             <div className="mgr-panel__head">
               <h2 id="trail-timeline-heading" className="mgr-panel__title">
-                Visits and pings ({timelineEvents.length})
+                {t('map.visitsAndPings', { count: timelineEvents.length })}
               </h2>
             </div>
             {timelineEvents.length === 0 ? (
               <div className="empty-state">
-                <p className="empty-state__title">No activity on this date</p>
+                <p className="empty-state__title">{t('map.noActivityTitle')}</p>
                 <p className="empty-state__body">
-                  Choose another date or start a shift from the agent app.
+                  {t('map.noActivityBody')}
                 </p>
               </div>
             ) : (
@@ -167,7 +170,7 @@ export function AgentTrailPage() {
                       <span className="timeline-item__title">{ev.kind}: {ev.title}</span>
                     </div>
                     <p className="timeline-item__detail">{ev.detail}</p>
-                    <span className="timeline-item__time num">{formatDateTime(ev.ts)}</span>
+                    <span className="timeline-item__time num">{formatDateTime(ev.ts, lang)}</span>
                   </li>
                 ))}
               </ul>

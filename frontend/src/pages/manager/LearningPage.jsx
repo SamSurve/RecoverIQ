@@ -5,6 +5,8 @@ import { AlertIcon, CheckCircleIcon, LockIcon, RefreshIcon } from '../../compone
 import { ModalDialog } from '../../components/ModalDialog';
 import { SuggestionStatusChip } from '../../components/StatusChip';
 import { useAuth } from '../../context/AuthContext';
+import { useT } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
 import {
   formatDateTime,
   formatOutcomeLabel,
@@ -24,6 +26,7 @@ const OUTCOME_COLUMNS = [
 
 export function LearningPage() {
   const { token, user } = useAuth();
+  const { t, lang } = useT();
   const isReadOnly = user?.role === 'L2_MANAGER';
 
   const [outcomes, setOutcomes] = useState(null);
@@ -56,11 +59,11 @@ export function LearningPage() {
       setOutcomes(outcomesRes);
       setSuggestions(suggestionsRes?.items || []);
     } catch (err) {
-      setError(err?.message || 'Unable to load learning loop data.');
+      setError(translateApiError(err, t, 'learning.loadError'));
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, t]);
 
   useEffect(() => {
     loadData();
@@ -156,9 +159,9 @@ export function LearningPage() {
     <>
       <header className="mgr-page-head">
         <div className="mgr-page-head__text">
-          <h1 className="mgr-page-title">Learning</h1>
+          <h1 className="mgr-page-title">{t('learning.title')}</h1>
           <p className="mgr-page-subtitle">
-            Suggestions come from rule-weight tuning on past outcomes. Nothing changes until a manager approves.
+            {t('learning.subtitle')}
           </p>
         </div>
         <div className="mgr-page-actions">
@@ -169,7 +172,7 @@ export function LearningPage() {
             disabled={loading || running || rescoring}
           >
             <RefreshIcon size={16} />
-            <span>Refresh</span>
+            <span>{t('common.refresh')}</span>
           </button>
           <button
             type="button"
@@ -180,7 +183,7 @@ export function LearningPage() {
             }}
             disabled={isReadOnly || loading || running || rescoring}
           >
-            <span>Recompute suggestions</span>
+            <span>{t('learning.recompute')}</span>
           </button>
           <button
             type="button"
@@ -191,7 +194,7 @@ export function LearningPage() {
             }}
             disabled={isReadOnly || loading || running || rescoring}
           >
-            <span>Rescore open cases</span>
+            <span>{t('learning.rescore')}</span>
           </button>
         </div>
       </header>
@@ -199,7 +202,7 @@ export function LearningPage() {
       <div className="notice" role="note">
         <span className="notice__icon"><AlertIcon size={16} /></span>
         <span>
-          Transparent rule-weight tuning from confirmed outcomes only. No black-box model or machine learning accuracy claim is used. Language, state, city, and protected attributes are never scoring inputs.
+          {t('learning.transparencyNotice')}
         </span>
       </div>
 
@@ -207,7 +210,7 @@ export function LearningPage() {
         <div className="notice notice--warning" role="note">
           <span className="notice__icon"><LockIcon size={16} /></span>
           <span>
-            Read-only view. Only L1 Managers and Executives can recompute suggestions, approve or reject weight changes, or rescore open cases.
+            {t('learning.readOnlyNote')}
           </span>
         </div>
       )}
@@ -256,21 +259,21 @@ export function LearningPage() {
         <>
           <section className="mgr-stat-strip" aria-label="Active scoring model summary">
             <div className="mgr-stat">
-              <span className="mgr-stat__label">Active model version</span>
+              <span className="mgr-stat__label">{t('learning.modelVersion')}</span>
               <span className="mgr-stat__value num">{outcomes.model_version}</span>
             </div>
             <div className="mgr-stat">
-              <span className="mgr-stat__label">Total cases</span>
+              <span className="mgr-stat__label">{t('learning.totalCases')}</span>
               <span className="mgr-stat__value num">{outcomes.total_cases}</span>
             </div>
             <div className="mgr-stat">
-              <span className="mgr-stat__label">Decided outcomes</span>
+              <span className="mgr-stat__label">{t('learning.decidedOutcomes')}</span>
               <span className="mgr-stat__value num">
                 {outcomes.decided_cases} / {outcomes.min_cases}
               </span>
             </div>
             <div className="mgr-stat">
-              <span className="mgr-stat__label">Pending suggestions</span>
+              <span className="mgr-stat__label">{t('learning.pendingSuggestions')}</span>
               <span className="mgr-stat__value num">{pendingSuggestions.length}</span>
             </div>
           </section>
@@ -383,7 +386,7 @@ export function LearningPage() {
                                 setDecisionTarget({ suggestion: item, decision: 'APPROVE' });
                               }}
                             >
-                              Approve
+                              {t('learning.approve')}
                             </button>
                             <button
                               type="button"
@@ -395,7 +398,7 @@ export function LearningPage() {
                                 setDecisionTarget({ suggestion: item, decision: 'REJECT' });
                               }}
                             >
-                              Reject
+                              {t('learning.reject')}
                             </button>
                           </div>
                         </td>
@@ -410,7 +413,7 @@ export function LearningPage() {
           <section className="mgr-panel" aria-labelledby="outcome-table-heading">
             <div className="mgr-panel__head">
               <h2 id="outcome-table-heading" className="mgr-panel__title">
-                Outcome table (confirmed data only)
+                {t('learning.outcomeTableHeading')}
               </h2>
               <div className="sentiment-tabs" role="group" aria-label="Outcome breakdown view">
                 <button
@@ -419,7 +422,7 @@ export function LearningPage() {
                   aria-pressed={outcomeTab === 'band'}
                   onClick={() => setOutcomeTab('band')}
                 >
-                  By score band
+                  {t('learning.byBand')}
                 </button>
                 <button
                   type="button"
@@ -427,7 +430,7 @@ export function LearningPage() {
                   aria-pressed={outcomeTab === 'factor'}
                   onClick={() => setOutcomeTab('factor')}
                 >
-                  By scoring factor
+                  {t('learning.byFactor')}
                 </button>
               </div>
             </div>

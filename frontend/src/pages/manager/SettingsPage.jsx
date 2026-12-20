@@ -4,6 +4,8 @@ import { ApiErrorState } from '../../components/ApiErrorState';
 import { AlertIcon, CheckCircleIcon, LockIcon, RefreshIcon } from '../../components/Icons';
 import { ModalDialog } from '../../components/ModalDialog';
 import { useAuth } from '../../context/AuthContext';
+import { useT } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
 import { pluralize } from '../../utils/format';
 
 const HH_MM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -225,6 +227,7 @@ function toDraftMap(data) {
 
 export function SettingsPage() {
   const { token, user } = useAuth();
+  const { t } = useT();
   const isReadOnly = user?.role === 'L2_MANAGER';
 
   const [savedValues, setSavedValues] = useState(null);
@@ -249,11 +252,11 @@ export function SettingsPage() {
       setDraft(toDraftMap(data));
       setFieldErrors({});
     } catch (err) {
-      setError(err.message || 'Unable to load settings.');
+      setError(translateApiError(err, t, 'settings.loadError'));
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, t]);
 
   useEffect(() => {
     loadSettings();
@@ -354,9 +357,9 @@ export function SettingsPage() {
     <>
       <header className="mgr-page-head">
         <div className="mgr-page-head__text">
-          <h1 className="mgr-page-title">Settings</h1>
+          <h1 className="mgr-page-title">{t('settings.title')}</h1>
           <p className="mgr-page-subtitle">
-            Operational guardrails validated server-side and recorded in the hash-chained audit log.
+            {t('settings.subtitle')}
           </p>
         </div>
         <div className="mgr-page-actions">
@@ -367,7 +370,7 @@ export function SettingsPage() {
             disabled={loading || Boolean(savingGroup)}
           >
             <RefreshIcon size={16} />
-            <span>Reload</span>
+            <span>{t('settings.reload')}</span>
           </button>
         </div>
       </header>
@@ -376,13 +379,13 @@ export function SettingsPage() {
         <div className="notice notice--warning" role="note">
           <span className="notice__icon"><LockIcon size={16} /></span>
           <span>
-            Read-only view. Only L1 Managers and Executives can modify settings or reclassify defaults.
+            {t('settings.readOnlyNote')}
           </span>
         </div>
       )}
 
       {loading && (
-        <section className="mgr-panel mgr-panel--padded" role="status" aria-label="Loading settings">
+        <section className="mgr-panel mgr-panel--padded" role="status" aria-label={t('settings.loading')}>
           <div className="skeleton-stack">
             <div className="skeleton-row" />
             <div className="skeleton-row" />
@@ -393,7 +396,7 @@ export function SettingsPage() {
 
       {!loading && error && (
         <ApiErrorState
-          title="Could not load settings"
+          title={t('settings.loadErrorTitle')}
           message={error}
           onRetry={loadSettings}
         />

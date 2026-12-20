@@ -7,6 +7,8 @@ import {
   UploadIcon,
 } from '../../components/Icons';
 import { useAuth } from '../../context/AuthContext';
+import { useT } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
 import { maskAccount } from '../../utils/masking';
 
 const MAX_CSV_BYTES = 5 * 1024 * 1024;
@@ -57,6 +59,7 @@ function downloadBlob(content, filename) {
 
 export function IntakePage() {
   const { token } = useAuth();
+  const { t } = useT();
   const fileInputRef = useRef(null);
 
   const [selectedFile, setSelectedFile] = useState(null);
@@ -78,17 +81,17 @@ export function IntakePage() {
     const lowerName = (file.name || '').toLowerCase();
     if (!lowerName.endsWith('.csv')) {
       setSelectedFile(null);
-      setFileError('Only .csv files are accepted. Select a comma-separated CSV file and try again.');
+      setFileError(t('intake.onlyCsvError'));
       return;
     }
     if (file.size === 0) {
       setSelectedFile(null);
-      setFileError('The selected CSV file is empty.');
+      setFileError(t('intake.emptyCsvError'));
       return;
     }
     if (file.size > MAX_CSV_BYTES) {
       setSelectedFile(null);
-      setFileError('File exceeds the 5 MB limit. Split the CSV into smaller batches and retry.');
+      setFileError(t('intake.tooLargeError'));
       return;
     }
     setSelectedFile(file);
@@ -105,7 +108,7 @@ export function IntakePage() {
     event.preventDefault();
     if (uploading) return;
     if (!selectedFile) {
-      setFileError('Choose a .csv file before uploading.');
+      setFileError(t('intake.missingFileError'));
       return;
     }
     setUploading(true);
@@ -115,7 +118,7 @@ export function IntakePage() {
       const summary = await managerApi.intakeCsv(token, selectedFile, autoRoute);
       setResult(summary);
     } catch (err) {
-      setUploadError(err.message || 'CSV upload failed. Check the file format and try again.');
+      setUploadError(translateApiError(err, t, 'intake.uploadError'));
     } finally {
       setUploading(false);
     }
@@ -144,9 +147,9 @@ export function IntakePage() {
     <>
       <header className="mgr-page-head">
         <div className="mgr-page-head__text">
-          <h1 className="mgr-page-title">Case intake</h1>
+          <h1 className="mgr-page-title">{t('intake.title')}</h1>
           <p className="mgr-page-subtitle">
-            Upload overdue accounts from CSV. Duplicate account numbers are blocked from creating second cases.
+            {t('intake.subtitle')}
           </p>
         </div>
         <div className="mgr-page-actions">
@@ -156,12 +159,12 @@ export function IntakePage() {
             onClick={handleDownloadSample}
           >
             <DownloadIcon size={16} />
-            <span>Sample CSV</span>
+            <span>{t('intake.sampleCsv')}</span>
           </button>
         </div>
       </header>
 
-      <section className="mgr-panel mgr-panel--padded" aria-label="CSV upload form">
+      <section className="mgr-panel mgr-panel--padded" aria-label={t('intake.formAria')}>
         <form className="form-stack" onSubmit={handleUpload} noValidate>
           <div
             className={`dropzone ${dragActive ? 'dropzone--active' : ''}`}
@@ -174,12 +177,12 @@ export function IntakePage() {
           >
             <span className="dropzone__icon"><UploadIcon size={24} /></span>
             <p className="dropzone__title">
-              {selectedFile ? selectedFile.name : 'Drop a CSV file here'}
+              {selectedFile ? selectedFile.name : t('intake.dropTitle')}
             </p>
             <p className="dropzone__meta">
               {selectedFile
-                ? `${(selectedFile.size / 1024).toFixed(1)} KB selected`
-                : 'Accepts .csv files up to 5 MB'}
+                ? t('intake.selectedMeta', { kb: (selectedFile.size / 1024).toFixed(1) })
+                : t('intake.acceptsMeta')}
             </p>
             <input
               ref={fileInputRef}
@@ -196,7 +199,7 @@ export function IntakePage() {
               disabled={uploading}
               onClick={() => fileInputRef.current?.click()}
             >
-              Choose CSV file
+              {t('intake.chooseCsv')}
             </button>
           </div>
 
@@ -215,7 +218,7 @@ export function IntakePage() {
               onChange={(event) => setAutoRoute(event.target.checked)}
               disabled={uploading}
             />
-            <span>Allocate automatically after upload (routes and assigns NEW cases)</span>
+            <span>{t('intake.autoRouteLabel')}</span>
           </label>
 
           {uploadError && (
@@ -228,7 +231,7 @@ export function IntakePage() {
           {uploading && (
             <div className="notice notice--warning" role="status">
               <span className="spinner" aria-hidden="true" />
-              <span>Uploading and scoring CSV rows. Please wait.</span>
+              <span>{t('intake.uploadingNotice')}</span>
             </div>
           )}
 
@@ -240,46 +243,49 @@ export function IntakePage() {
               aria-busy={uploading}
             >
               {uploading ? <span className="spinner" aria-hidden="true" /> : <UploadIcon size={16} />}
-              <span>{uploading ? 'Uploading CSV…' : 'Upload CSV'}</span>
+              <span>{uploading ? t('intake.uploadingBtn') : t('intake.uploadBtn')}</span>
             </button>
           </div>
         </form>
       </section>
 
       {result && (
-        <section className="form-stack" aria-label="Intake result summary">
+        <section className="form-stack" aria-label={t('intake.resultAria')}>
           <div className="notice notice--success" role="status">
             <span className="notice__icon"><CheckCircleIcon size={16} /></span>
             <span>
-              CSV processed successfully. All cases remain open until a gateway-confirmed payment settles them.
+              {t('intake.successNotice')}
             </span>
           </div>
 
           <div className="mgr-stat-strip">
             <div className="mgr-stat">
               <span className="mgr-stat__value">{result.created}</span>
-              <span className="mgr-stat__label">Created</span>
+              <span className="mgr-stat__label">{t('intake.created')}</span>
             </div>
             <div className="mgr-stat">
               <span className="mgr-stat__value">{result.updated}</span>
-              <span className="mgr-stat__label">Updated</span>
+              <span className="mgr-stat__label">{t('intake.updated')}</span>
             </div>
             <div className="mgr-stat">
               <span className="mgr-stat__value">{result.duplicates_blocked}</span>
-              <span className="mgr-stat__label">Duplicates blocked</span>
+              <span className="mgr-stat__label">{t('intake.duplicatesBlocked')}</span>
             </div>
             <div className="mgr-stat">
               <span className="mgr-stat__value">{result.skipped?.length || 0}</span>
-              <span className="mgr-stat__label">Skipped rows</span>
+              <span className="mgr-stat__label">{t('intake.skippedRows')}</span>
             </div>
           </div>
 
           {result.allocation && (
             <div className="notice" role="status">
               <span>
-                Auto-allocation completed: {result.allocation.routed_field} routed to field,{' '}
-                {result.allocation.routed_digital} routed to digital, {result.allocation.allocated}{' '}
-                allocated, {result.allocation.unassigned?.length || 0} unassigned.
+                {t('intake.autoAllocDone', {
+                  field: result.allocation.routed_field,
+                  digital: result.allocation.routed_digital,
+                  allocated: result.allocation.allocated,
+                  unassigned: result.allocation.unassigned?.length || 0,
+                })}
               </span>
             </div>
           )}
@@ -287,30 +293,30 @@ export function IntakePage() {
           {result.skipped?.length > 0 && (
             <div className="mgr-panel">
               <div className="mgr-panel__head">
-                <h2 className="mgr-panel__title">Skipped rows</h2>
+                <h2 className="mgr-panel__title">{t('intake.skippedRows')}</h2>
                 <button
                   type="button"
                   className="btn btn--secondary"
                   onClick={handleDownloadSkipped}
                 >
                   <DownloadIcon size={16} />
-                  <span>Download skipped CSV</span>
+                  <span>{t('intake.downloadSkipped')}</span>
                 </button>
               </div>
               <div className="table-scroll">
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th scope="col" className="data-table__num">Row</th>
-                      <th scope="col">Account (masked)</th>
-                      <th scope="col">Reason</th>
+                      <th scope="col" className="data-table__num">{t('intake.colRow')}</th>
+                      <th scope="col">{t('intake.colAccountMasked')}</th>
+                      <th scope="col">{t('intake.colReason')}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {result.skipped.map((row, idx) => (
                       <tr key={`${row.row}-${idx}`}>
                         <td className="data-table__num">{row.row}</td>
-                        <td className="num">{row.masked_account || (row.account_number ? maskAccount(row.account_number) : 'None')}</td>
+                        <td className="num">{row.masked_account || (row.account_number ? maskAccount(row.account_number) : t('common.none'))}</td>
                         <td>{row.reason}</td>
                       </tr>
                     ))}
@@ -324,15 +330,15 @@ export function IntakePage() {
 
       <section className="mgr-panel" aria-labelledby="sample-columns-heading">
         <div className="mgr-panel__head">
-          <h2 id="sample-columns-heading" className="mgr-panel__title">Sample file format</h2>
-          <span className="mgr-panel__meta">16 required columns (UTF-8 CSV header row)</span>
+          <h2 id="sample-columns-heading" className="mgr-panel__title">{t('intake.sampleFormatHeading')}</h2>
+          <span className="mgr-panel__meta">{t('intake.sampleFormatMeta')}</span>
         </div>
         <div className="table-scroll">
           <table className="data-table">
             <thead>
               <tr>
-                <th scope="col">Column name</th>
-                <th scope="col">Description</th>
+                <th scope="col">{t('intake.colName')}</th>
+                <th scope="col">{t('intake.colDesc')}</th>
               </tr>
             </thead>
             <tbody>

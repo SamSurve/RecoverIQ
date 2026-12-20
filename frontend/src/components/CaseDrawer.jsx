@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { managerApi } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useT } from '../i18n';
+import { translateApiError } from '../i18n/errorMap';
 import {
   formatCaseChannel,
   formatChannel,
@@ -68,6 +70,7 @@ function getBrokenPromisesFromReasons(reasons, fallbackCount) {
 
 export function CaseDrawer({ caseId, caseSummary, onClose, onCaseUpdated }) {
   const { token, user } = useAuth();
+  const { t, lang } = useT();
   const panelRef = useRef(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -117,11 +120,11 @@ export function CaseDrawer({ caseId, caseSummary, onClose, onCaseUpdated }) {
         nextActionsRes?.disclaimer || 'Suggestions are rule-based hints only. No automated action is taken.',
       );
     } catch (err) {
-      setError(err.message || 'Unable to load case details.');
+      setError(translateApiError(err, t, 'drawer.loadError'));
     } finally {
       setLoading(false);
     }
-  }, [token, caseId]);
+  }, [token, caseId, t]);
 
   useEffect(() => {
     loadDrawerData();
@@ -217,40 +220,40 @@ export function CaseDrawer({ caseId, caseSummary, onClose, onCaseUpdated }) {
           {!loading && !error && detail && (
             <>
               <section className="detail-section" aria-labelledby="drawer-borrower-heading">
-                <h3 id="drawer-borrower-heading" className="section-heading">Masked borrower</h3>
+                <h3 id="drawer-borrower-heading" className="section-heading">{t('drawer.maskedBorrower')}</h3>
                 <dl className="kv-list">
                   <div className="kv-item">
-                    <dt>First name</dt>
+                    <dt>{t('drawer.firstName')}</dt>
                     <dd>{borrowerFirst}</dd>
                   </div>
                   <div className="kv-item">
-                    <dt>Phone (masked)</dt>
+                    <dt>{t('drawer.phoneMasked')}</dt>
                     <dd className="num">{maskPhone(borrower?.phone)}</dd>
                   </div>
                   <div className="kv-item">
-                    <dt>Email (masked)</dt>
-                    <dd>{borrower?.email ? maskEmail(borrower.email) : 'Not recorded'}</dd>
+                    <dt>{t('caseDetail.emailMasked')}</dt>
+                    <dd>{borrower?.email ? maskEmail(borrower.email) : t('caseDetail.noneRecorded')}</dd>
                   </div>
                   <div className="kv-item">
-                    <dt>Language</dt>
+                    <dt>{t('caseDetail.language')}</dt>
                     <dd>{borrower?.preferred_language || 'en'}</dd>
                   </div>
                   <div className="kv-item kv-item--wide">
-                    <dt>Area (city, state, pin)</dt>
+                    <dt>{t('drawer.areaFull')}</dt>
                     <dd>{formatMaskedArea(borrower?.city, borrower?.state, borrower?.pin_code)}</dd>
                   </div>
                   <div className="kv-item kv-item--wide">
-                    <dt>Contact reveals</dt>
+                    <dt>{t('drawer.contactReveals')}</dt>
                     <dd className="num">
-                      Contact revealed {pluralize(detail.contact_reveal_count ?? 0, 'time')}
+                      {t('drawer.contactRevealedCount', { count: detail.contact_reveal_count ?? 0 })}
                     </dd>
                   </div>
                   <div className="kv-item kv-item--wide">
-                    <dt>Digital reminders</dt>
+                    <dt>{t('drawer.digitalReminders')}</dt>
                     <dd>
                       {borrower?.do_not_contact
-                        ? `Opted out (${borrower.do_not_contact_source || 'UNKNOWN'})`
-                        : 'Allowed'}
+                        ? t('drawer.optedOut', { source: borrower.do_not_contact_source || 'UNKNOWN' })
+                        : t('drawer.allowed')}
                     </dd>
                   </div>
                 </dl>
@@ -275,7 +278,7 @@ export function CaseDrawer({ caseId, caseSummary, onClose, onCaseUpdated }) {
                       setPrefOpen(true);
                     }}
                   >
-                    {borrower?.do_not_contact ? 'Clear opt-out' : 'Mark do not contact'}
+                    {borrower?.do_not_contact ? t('drawer.clearOptOut') : t('drawer.markDnc')}
                   </button>
                 ) : (
                   <form
@@ -346,64 +349,64 @@ export function CaseDrawer({ caseId, caseSummary, onClose, onCaseUpdated }) {
                   </form>
                 )}
                 <p className="detail-sub">
-                  Full phone, email, street address, and account numbers are hidden in the manager console.
+                  {t('drawer.hiddenNotice')}
                 </p>
               </section>
 
               <section className="detail-section" aria-labelledby="drawer-account-heading">
-                <h3 id="drawer-account-heading" className="section-heading">Loan summary</h3>
+                <h3 id="drawer-account-heading" className="section-heading">{t('drawer.loanSummary')}</h3>
                 <dl className="kv-list">
                   <div className="kv-item">
-                    <dt>Account (masked)</dt>
+                    <dt>{t('drawer.accountMasked')}</dt>
                     <dd className="num">{maskedAcc}</dd>
                   </div>
                   <div className="kv-item">
-                    <dt>Channel</dt>
+                    <dt>{t('cases.channel')}</dt>
                     <dd>{formatCaseChannel(detail.channel)}</dd>
                   </div>
                   <div className="kv-item">
-                    <dt>Overdue amount</dt>
-                    <dd className="num">{formatInr(account?.overdue_amount)}</dd>
+                    <dt>{t('caseDetail.overdueAmount')}</dt>
+                    <dd className="num">{formatInr(account?.overdue_amount, lang)}</dd>
                   </div>
                   <div className="kv-item">
-                    <dt>Amount due</dt>
-                    <dd className="num">{formatInr(detail.amount_due)}</dd>
+                    <dt>{t('caseDetail.amountDue')}</dt>
+                    <dd className="num">{formatInr(detail.amount_due, lang)}</dd>
                   </div>
                   <div className="kv-item">
-                    <dt>Confirmed paid</dt>
-                    <dd className="num">{formatInr(detail.amount_paid)}</dd>
+                    <dt>{t('drawer.confirmedPaid')}</dt>
+                    <dd className="num">{formatInr(detail.amount_paid, lang)}</dd>
                   </div>
                   <div className="kv-item">
-                    <dt>Payment status</dt>
+                    <dt>{t('drawer.paymentStatus')}</dt>
                     <dd>{formatPaymentSummary(detail.payment_summary)}</dd>
                   </div>
                   <div className="kv-item">
-                    <dt>Days past due</dt>
+                    <dt>{t('caseDetail.daysPastDue')}</dt>
                     <dd className="num">{account?.dpd ?? 0}</dd>
                   </div>
                   <div className="kv-item">
-                    <dt>Missed EMIs</dt>
+                    <dt>{t('caseDetail.missedEmis')}</dt>
                     <dd className="num">{account?.missed_emis ?? 0}</dd>
                   </div>
                   <div className="kv-item">
-                    <dt>Broken promises</dt>
+                    <dt>{t('drawer.brokenPromises')}</dt>
                     <dd className="num">{getBrokenPromisesFromReasons(detail.reasons, account?.broken_promises)}</dd>
                   </div>
                   <div className="kv-item">
-                    <dt>Default flag</dt>
-                    <dd>{detail.is_default ? 'Default' : 'Standard'}</dd>
+                    <dt>{t('drawer.defaultFlag')}</dt>
+                    <dd>{detail.is_default ? t('drawer.defaultValue') : t('drawer.standardValue')}</dd>
                   </div>
                   <div className="kv-item">
-                    <dt>Next action</dt>
-                    <dd>{formatNextAction(detail.next_action) || 'None'}</dd>
+                    <dt>{t('cases.colNextAction')}</dt>
+                    <dd>{formatNextAction(detail.next_action) || t('common.none')}</dd>
                   </div>
                   <div className="kv-item">
-                    <dt>Last payment</dt>
-                    <dd className="num">{account?.last_payment_date ? formatDate(account.last_payment_date) : 'None recorded'}</dd>
+                    <dt>{t('caseDetail.lastPayment')}</dt>
+                    <dd className="num">{account?.last_payment_date ? formatDate(account.last_payment_date, lang) : t('caseDetail.noneRecorded')}</dd>
                   </div>
                   {detail.next_action_note && (
                     <div className="kv-item kv-item--wide">
-                      <dt>Manager note</dt>
+                      <dt>{t('drawer.managerNote')}</dt>
                       <dd>{detail.next_action_note}</dd>
                     </div>
                   )}
@@ -411,7 +414,7 @@ export function CaseDrawer({ caseId, caseSummary, onClose, onCaseUpdated }) {
               </section>
 
               <section className="detail-section" aria-labelledby="drawer-reasons-heading">
-                <h3 id="drawer-reasons-heading" className="section-heading">Risk score reasons</h3>
+                <h3 id="drawer-reasons-heading" className="section-heading">{t('caseDetail.riskReasonsHeading')}</h3>
                 {detail.reasons?.length > 0 ? (
                   <ul className="reason-list">
                     {detail.reasons.map((reason) => (
@@ -419,7 +422,7 @@ export function CaseDrawer({ caseId, caseSummary, onClose, onCaseUpdated }) {
                     ))}
                   </ul>
                 ) : (
-                  <p className="detail-sub">No risk reasons recorded yet.</p>
+                  <p className="detail-sub">{t('common.noData')}</p>
                 )}
               </section>
 
@@ -444,14 +447,14 @@ export function CaseDrawer({ caseId, caseSummary, onClose, onCaseUpdated }) {
               />
 
               <section className="detail-section" aria-labelledby="drawer-score-history-heading">
-                <h3 id="drawer-score-history-heading" className="section-heading">Score history</h3>
+                <h3 id="drawer-score-history-heading" className="section-heading">{t('caseDetail.scoreHistoryHeading')}</h3>
                 {detail.score_history?.length > 0 ? (
                   <ul className="history-list">
                     {detail.score_history.map((entry) => (
                       <li key={entry.id} className="history-item">
                         <div className="timeline-item__top">
                           <RiskBadge band={entry.band} score={entry.score} />
-                          <span className="timeline-item__time num">{formatDateTime(entry.created_at)}</span>
+                          <span className="timeline-item__time num">{formatDateTime(entry.created_at, lang)}</span>
                         </div>
                         <p className="timeline-item__detail">
                           {entry.reasons?.join('; ')} ({entry.model_version})
@@ -460,12 +463,12 @@ export function CaseDrawer({ caseId, caseSummary, onClose, onCaseUpdated }) {
                     ))}
                   </ul>
                 ) : (
-                  <p className="detail-sub">No score history entries yet.</p>
+                  <p className="detail-sub">{t('common.noData')}</p>
                 )}
               </section>
 
               <section className="detail-section" aria-labelledby="drawer-promises-heading">
-                <h3 id="drawer-promises-heading" className="section-heading">Promises</h3>
+                <h3 id="drawer-promises-heading" className="section-heading">{t('drawer.promises')}</h3>
                 {promises.length > 0 ? (
                   <ul className="history-list">
                     {promises.map((item) => (
@@ -473,27 +476,27 @@ export function CaseDrawer({ caseId, caseSummary, onClose, onCaseUpdated }) {
                         <div className="timeline-item__top">
                           <PromiseStatusChip status={item.status} />
                           <span className="timeline-item__title num">
-                            {formatInr(item.promised_amount)}
+                            {formatInr(item.promised_amount, lang)}
                           </span>
                         </div>
                         <p className="timeline-item__detail num">
-                          Due {formatDate(item.promised_date)}
-                          {item.escalated_to_username ? `, escalated to ${item.escalated_to_username}` : ''}
+                          {t('promise.promisedDateMeta', { date: formatDate(item.promised_date, lang) })}
+                          {item.escalated_to_username ? `, ${t('promise.escalatedToMeta', { name: item.escalated_to_username })}` : ''}
                         </p>
                         {item.note && <p className="timeline-item__detail">{item.note}</p>}
                         {item.cancel_reason && (
-                          <p className="timeline-item__detail">Cancel reason: {item.cancel_reason}</p>
+                          <p className="timeline-item__detail">{t('promise.cancelReasonMeta', { reason: item.cancel_reason })}</p>
                         )}
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="detail-sub">No promises recorded for this case.</p>
+                  <p className="detail-sub">{t('drawer.noPromises')}</p>
                 )}
               </section>
 
               <section className="detail-section" aria-labelledby="drawer-contacts-heading">
-                <h3 id="drawer-contacts-heading" className="section-heading">Contact history</h3>
+                <h3 id="drawer-contacts-heading" className="section-heading">{t('caseDetail.contactHistoryHeading')}</h3>
                 {attempts.length > 0 ? (
                   <ul className="contact-list">
                     {attempts.map((attempt) => (
@@ -502,23 +505,23 @@ export function CaseDrawer({ caseId, caseSummary, onClose, onCaseUpdated }) {
                           <span className="contact-item__channel">
                             {formatChannel(attempt.channel)}
                             {attempt.language ? `, ${formatLanguage(attempt.language)}` : ''}
-                            {attempt.is_mock ? ' (MOCK)' : ''}
+                            {attempt.is_mock ? ` (${t('common.mock')})` : ''}
                           </span>
                           <AttemptStatusChip status={attempt.status} />
                         </div>
                         <p className="contact-item__reason">{sanitizeContactReason(attempt.reason)}</p>
-                        <span className="timeline-item__time num">{formatDateTime(attempt.sent_at)}</span>
+                        <span className="timeline-item__time num">{formatDateTime(attempt.sent_at, lang)}</span>
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="detail-sub">No outbound contacts or calls logged yet.</p>
+                  <p className="detail-sub">{t('caseDetail.noContacts')}</p>
                 )}
               </section>
 
               {disputes.length > 0 && (
                 <section className="detail-section" aria-labelledby="drawer-disputes-heading">
-                  <h3 id="drawer-disputes-heading" className="section-heading">Disputes</h3>
+                  <h3 id="drawer-disputes-heading" className="section-heading">{t('nav.disputes')}</h3>
                   <ul className="history-list">
                     {disputes.map((dispute) => (
                       <li key={dispute.id} className="history-item">
@@ -543,7 +546,7 @@ export function CaseDrawer({ caseId, caseSummary, onClose, onCaseUpdated }) {
 
               <section className="detail-section" aria-labelledby="drawer-notes-heading">
                 <div className="note-item__head">
-                  <h3 id="drawer-notes-heading" className="section-heading">Borrower notes</h3>
+                  <h3 id="drawer-notes-heading" className="section-heading">{t('notes.listHeading')}</h3>
                   {latestSentiment && <SentimentChip sentiment={latestSentiment} />}
                 </div>
                 {overrideFeedback && (
@@ -653,9 +656,9 @@ export function CaseDrawer({ caseId, caseSummary, onClose, onCaseUpdated }) {
                               onChange={(e) => setOverrideSentiment(e.target.value)}
                               disabled={savingOverride}
                             >
-                              <option value="POSITIVE">Positive</option>
-                              <option value="NEUTRAL">Neutral</option>
-                              <option value="NEGATIVE">Negative</option>
+                              <option value="POSITIVE">{t('status.sentiment.POSITIVE')}</option>
+                              <option value="NEUTRAL">{t('status.sentiment.NEUTRAL')}</option>
+                              <option value="NEGATIVE">{t('status.sentiment.NEGATIVE')}</option>
                             </select>
                             <label className="field__label" htmlFor={`override-reason-${note.id}`}>
                               Reason for correction
@@ -689,12 +692,12 @@ export function CaseDrawer({ caseId, caseSummary, onClose, onCaseUpdated }) {
                     ))}
                   </ul>
                 ) : (
-                  <p className="detail-sub">No borrower notes recorded for this case.</p>
+                  <p className="detail-sub">{t('notes.emptyList')}</p>
                 )}
               </section>
 
               <section className="detail-section" aria-labelledby="drawer-timeline-heading">
-                <h3 id="drawer-timeline-heading" className="section-heading">Merged timeline</h3>
+                <h3 id="drawer-timeline-heading" className="section-heading">{t('drawer.mergedTimeline')}</h3>
                 {timeline.length > 0 ? (
                   <ul className="timeline-list">
                     {timeline.map((event) => (
@@ -703,17 +706,17 @@ export function CaseDrawer({ caseId, caseSummary, onClose, onCaseUpdated }) {
                           <span className="timeline-item__title">
                             {EVENT_LABELS[event.event_type] || event.event_type}: {event.title}
                           </span>
-                          <span className="timeline-item__time num">{formatDateTime(event.timestamp)}</span>
+                          <span className="timeline-item__time num">{formatDateTime(event.timestamp, lang)}</span>
                         </div>
                         <p className="timeline-item__detail">{event.detail}</p>
                         {event.actor && (
-                          <span className="timeline-item__time">By {event.actor}</span>
+                          <span className="timeline-item__time">{t('notes.byAgent', { name: event.actor })}</span>
                         )}
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="detail-sub">No timeline events recorded yet.</p>
+                  <p className="detail-sub">{t('drawer.noTimeline')}</p>
                 )}
               </section>
             </>

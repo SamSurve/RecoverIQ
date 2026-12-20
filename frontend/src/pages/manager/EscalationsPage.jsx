@@ -5,12 +5,13 @@ import { AlertIcon, CheckCircleIcon, RefreshIcon } from '../../components/Icons'
 import { ModalDialog } from '../../components/ModalDialog';
 import { EscalationChip, StatusChip } from '../../components/StatusChip';
 import { useAuth } from '../../context/AuthContext';
+import { useT } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
 import {
   ESCALATION_ACTION_OPTIONS,
   formatDate,
   formatDateTime,
   formatNextAction,
-  pluralize,
 } from '../../utils/format';
 import {
   formatAge,
@@ -21,6 +22,7 @@ import {
 
 export function EscalationsPage() {
   const { token, user } = useAuth();
+  const { t, lang } = useT();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -40,11 +42,11 @@ export function EscalationsPage() {
       const response = await managerApi.listEscalations(token, { page: 1, pageSize: 50 });
       setItems(response?.items || []);
     } catch (err) {
-      setError(err.message || 'Unable to load escalations.');
+      setError(translateApiError(err, t, 'escalations.loadError'));
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, t]);
 
   useEffect(() => {
     loadEscalations();
@@ -66,7 +68,7 @@ export function EscalationsPage() {
     if (!activeTarget || saving) return;
     const trimmed = note.trim();
     if (!trimmed) {
-      setFormError('Enter an acknowledgement note explaining the next action.');
+      setFormError(t('escalations.ackNoteRequired'));
       return;
     }
     setSaving(true);
@@ -97,12 +99,16 @@ export function EscalationsPage() {
       const caseRef = formatCaseReference(activeTarget.case_id, activeTarget.case_reference);
       setFeedback({
         type: 'success',
-        text: `Escalation for ${caseRef} acknowledged by ${res.acknowledged_by} on ${formatDateTime(res.acknowledged_at)}. Payment status is unchanged.`,
+        text: t('escalations.ackSuccess', {
+          ref: caseRef,
+          by: res.acknowledged_by,
+          at: formatDateTime(res.acknowledged_at, lang),
+        }),
       });
       setActiveTarget(null);
       setNote('');
     } catch (err) {
-      setFormError(err.message || 'Could not acknowledge this escalation.');
+      setFormError(translateApiError(err, t, 'escalations.ackError'));
     } finally {
       setSaving(false);
     }
@@ -112,9 +118,9 @@ export function EscalationsPage() {
     <>
       <header className="mgr-page-head">
         <div className="mgr-page-head__text">
-          <h1 className="mgr-page-title">Escalations</h1>
+          <h1 className="mgr-page-title">{t('escalations.title')}</h1>
           <p className="mgr-page-subtitle">
-            Broken-promise cases escalated to managers. Acknowledging records a next action without settling the case.
+            {t('escalations.subtitle')}
           </p>
         </div>
         <div className="mgr-page-actions">
@@ -125,7 +131,7 @@ export function EscalationsPage() {
             disabled={loading}
           >
             <RefreshIcon size={16} />
-            <span>Refresh</span>
+            <span>{t('common.refresh')}</span>
           </button>
         </div>
       </header>
@@ -143,7 +149,7 @@ export function EscalationsPage() {
       )}
 
       {loading && (
-        <section className="mgr-panel mgr-panel--padded" role="status" aria-label="Loading escalations">
+        <section className="mgr-panel mgr-panel--padded" role="status" aria-label={t('escalations.loading')}>
           <div className="skeleton-stack">
             <div className="skeleton-row" />
             <div className="skeleton-row" />
@@ -154,7 +160,7 @@ export function EscalationsPage() {
 
       {!loading && error && (
         <ApiErrorState
-          title="Could not load escalations"
+          title={t('escalations.loadErrorTitle')}
           message={error}
           onRetry={loadEscalations}
         />
@@ -162,32 +168,32 @@ export function EscalationsPage() {
 
       {!loading && !error && items.length === 0 && (
         <section className="empty-state">
-          <h2 className="empty-state__title">No broken-promise escalations</h2>
+          <h2 className="empty-state__title">{t('escalations.emptyTitle')}</h2>
           <p className="empty-state__body">
-            When a borrower misses a promise past the grace period, it appears here for manager review.
+            {t('escalations.emptyBody')}
           </p>
         </section>
       )}
 
       {!loading && !error && items.length > 0 && (
-        <section className="mgr-panel" aria-label="Broken-promise escalations table">
+        <section className="mgr-panel" aria-label={t('escalations.tableAria')}>
           <div className="mgr-panel__head">
-            <h2 className="mgr-panel__title">Escalated cases</h2>
-            <span className="mgr-panel__meta num">{pluralize(items.length, 'case')}</span>
+            <h2 className="mgr-panel__title">{t('escalations.escalatedCases')}</h2>
+            <span className="mgr-panel__meta num">{t('common.caseCount', { count: items.length })}</span>
           </div>
           <div className="table-scroll">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th scope="col">Case</th>
-                  <th scope="col">Borrower</th>
-                  <th scope="col">Reason</th>
-                  <th scope="col">Broken promise date</th>
-                  <th scope="col" className="data-table__num">Score change</th>
-                  <th scope="col">Escalated to</th>
-                  <th scope="col">Age</th>
-                  <th scope="col">Status and acknowledgement</th>
-                  <th scope="col">Action</th>
+                  <th scope="col">{t('escalations.colCase')}</th>
+                  <th scope="col">{t('cases.colBorrower')}</th>
+                  <th scope="col">{t('escalations.colReason')}</th>
+                  <th scope="col">{t('escalations.colBrokenDate')}</th>
+                  <th scope="col" className="data-table__num">{t('escalations.colScoreChange')}</th>
+                  <th scope="col">{t('escalations.colEscalatedTo')}</th>
+                  <th scope="col">{t('escalations.colAge')}</th>
+                  <th scope="col">{t('escalations.colStatusAck')}</th>
+                  <th scope="col">{t('escalations.colAction')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -206,9 +212,9 @@ export function EscalationsPage() {
                       </td>
                       <td>{getFirstName(item.borrower_name)}</td>
                       <td>{item.reason}</td>
-                      <td className="num">{formatDate(item.promised_date)}</td>
+                      <td className="num">{formatDate(item.promised_date, lang)}</td>
                       <td className="data-table__num">{scoreText}</td>
-                      <td>{item.escalated_to_username || 'Unassigned'}</td>
+                      <td>{item.escalated_to_username || t('cases.unassigned')}</td>
                       <td className="num">{formatAge(item.escalated_at)}</td>
                       <td>
                         <div className="case-card__chips">
@@ -218,11 +224,11 @@ export function EscalationsPage() {
                         {item.acknowledged_by ? (
                           <span className="data-table__secondary">
                             {formatNextAction(item.next_action)} by {item.acknowledged_by}
-                            {item.acknowledged_at ? `, ${formatDateTime(item.acknowledged_at)}` : ''}
+                            {item.acknowledged_at ? `, ${formatDateTime(item.acknowledged_at, lang)}` : ''}
                           </span>
                         ) : (
                           <span className="data-table__secondary">
-                            {formatNextAction(item.next_action) || 'Pending review'}
+                            {formatNextAction(item.next_action) || t('escalations.pendingReview')}
                           </span>
                         )}
                       </td>
@@ -232,7 +238,7 @@ export function EscalationsPage() {
                           className="btn btn--secondary"
                           onClick={() => openAcknowledge(item)}
                         >
-                          {item.acknowledged_by ? 'Update action' : 'Acknowledge'}
+                          {item.acknowledged_by ? t('escalations.updateAction') : t('escalations.acknowledge')}
                         </button>
                       </td>
                     </tr>
@@ -246,14 +252,14 @@ export function EscalationsPage() {
 
       <ModalDialog
         open={Boolean(activeTarget)}
-        title={`Acknowledge ${formatCaseReference(activeTarget?.case_id, activeTarget?.case_reference)}`}
-        description="Choose the next action and add a manager note. This never marks the case Paid or Closed."
+        title={t('escalations.ackTitle', { ref: formatCaseReference(activeTarget?.case_id, activeTarget?.case_reference) })}
+        description={t('escalations.ackDesc')}
         onClose={() => setActiveTarget(null)}
         busy={saving}
       >
         <form className="form-stack" onSubmit={handleAcknowledge} noValidate>
           <div className="field">
-            <label className="field__label" htmlFor="ack-next-action">Next action</label>
+            <label className="field__label" htmlFor="ack-next-action">{t('cases.colNextAction')}</label>
             <select
               id="ack-next-action"
               className="field__control"
@@ -262,17 +268,17 @@ export function EscalationsPage() {
               disabled={saving}
             >
               {ESCALATION_ACTION_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                <option key={opt.value} value={opt.value}>{formatNextAction(opt.value)}</option>
               ))}
             </select>
           </div>
 
           <div className="field">
-            <label className="field__label" htmlFor="ack-note">Note (required)</label>
+            <label className="field__label" htmlFor="ack-note">{t('escalations.ackNoteLabel')}</label>
             <textarea
               id="ack-note"
               className="field__control field__textarea"
-              placeholder="Assign senior field agent within 48 hours"
+              placeholder={t('escalations.ackNotePlaceholder')}
               value={note}
               onChange={(e) => {
                 setNote(e.target.value);
@@ -299,7 +305,7 @@ export function EscalationsPage() {
               disabled={saving}
               onClick={() => setActiveTarget(null)}
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
@@ -308,7 +314,7 @@ export function EscalationsPage() {
               aria-busy={saving}
             >
               {saving && <span className="spinner" aria-hidden="true" />}
-              <span>{saving ? 'Saving…' : 'Confirm acknowledgement'}</span>
+              <span>{saving ? t('common.saving') : t('escalations.ackConfirm')}</span>
             </button>
           </div>
         </form>

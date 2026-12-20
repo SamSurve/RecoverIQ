@@ -5,6 +5,8 @@ import { AlertIcon, CheckCircleIcon, RefreshIcon } from '../../components/Icons'
 import { ModalDialog } from '../../components/ModalDialog';
 import { DisputeStatusChip, StatusChip } from '../../components/StatusChip';
 import { useAuth } from '../../context/AuthContext';
+import { useT } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
 import {
   DISPUTE_OUTCOME_OPTIONS,
   formatDateTime,
@@ -18,16 +20,17 @@ import {
   maskAccount,
 } from '../../utils/masking';
 
-const STATUS_FILTERS = [
-  { value: '', label: 'All statuses' },
-  { value: 'OPEN', label: 'Open' },
-  { value: 'IN_REVIEW', label: 'In review' },
-  { value: 'RESOLVED', label: 'Resolved' },
-  { value: 'REJECTED', label: 'Rejected' },
+const STATUS_FILTER_KEYS = [
+  { value: '', labelKey: 'cases.allStatuses' },
+  { value: 'OPEN', labelKey: 'status.dispute.OPEN' },
+  { value: 'IN_REVIEW', labelKey: 'status.dispute.IN_REVIEW' },
+  { value: 'RESOLVED', labelKey: 'status.dispute.RESOLVED' },
+  { value: 'REJECTED', labelKey: 'status.dispute.REJECTED' },
 ];
 
 export function DisputesPage() {
   const { token } = useAuth();
+  const { t, lang } = useT();
   const [statusFilter, setStatusFilter] = useState('');
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -52,11 +55,11 @@ export function DisputesPage() {
       });
       setItems(response?.items || []);
     } catch (err) {
-      setError(err.message || 'Unable to load disputes.');
+      setError(translateApiError(err, t, 'disputes.loadError'));
     } finally {
       setLoading(false);
     }
-  }, [token, statusFilter]);
+  }, [token, statusFilter, t]);
 
   useEffect(() => {
     loadDisputes();
@@ -74,7 +77,7 @@ export function DisputesPage() {
     if (!activeDispute || saving) return;
     const trimmed = note.trim();
     if (outcome === 'ADJUSTMENT_REQUIRED' && !trimmed) {
-      setFormError('A note for the bank is required when outcome is Adjustment required.');
+      setFormError(t('disputes.noteRequiredError'));
       return;
     }
     setSaving(true);
@@ -93,12 +96,17 @@ export function DisputesPage() {
       const caseRef = formatCaseReference(activeDispute.case_id, activeDispute.case_reference);
       setFeedback({
         type: 'success',
-        text: `Dispute #${activeDispute.id} on ${caseRef} resolved as ${formatDisputeOutcome(updated.resolution_outcome)}. Case status is now ${updated.case_status} (never marked Paid or Closed).`,
+        text: t('disputes.resolveSuccess', {
+          id: activeDispute.id,
+          ref: caseRef,
+          outcome: formatDisputeOutcome(updated.resolution_outcome),
+          status: updated.case_status,
+        }),
       });
       setActiveDispute(null);
       setNote('');
     } catch (err) {
-      setFormError(err.message || 'Could not resolve this dispute.');
+      setFormError(translateApiError(err, t, 'disputes.resolveError'));
     } finally {
       setSaving(false);
     }
@@ -108,21 +116,21 @@ export function DisputesPage() {
     <>
       <header className="mgr-page-head">
         <div className="mgr-page-head__text">
-          <h1 className="mgr-page-title">Disputes</h1>
+          <h1 className="mgr-page-title">{t('disputes.title')}</h1>
           <p className="mgr-page-subtitle">
-            Review borrower disputes raised by field agents and record resolution outcomes.
+            {t('disputes.subtitle')}
           </p>
         </div>
         <div className="mgr-page-actions">
-          <label className="sr-only" htmlFor="disputes-status-filter">Filter by status</label>
+          <label className="sr-only" htmlFor="disputes-status-filter">{t('agent.filterStatusAria')}</label>
           <select
             id="disputes-status-filter"
             className="filter-control"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
           >
-            {STATUS_FILTERS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            {STATUS_FILTER_KEYS.map((opt) => (
+              <option key={opt.value} value={opt.value}>{t(opt.labelKey)}</option>
             ))}
           </select>
           <button
@@ -132,7 +140,7 @@ export function DisputesPage() {
             disabled={loading}
           >
             <RefreshIcon size={16} />
-            <span>Refresh</span>
+            <span>{t('common.refresh')}</span>
           </button>
         </div>
       </header>
@@ -140,7 +148,7 @@ export function DisputesPage() {
       <div className="notice notice--warning" role="note">
         <span className="notice__icon"><AlertIcon size={16} /></span>
         <span>
-          Resolving a dispute never closes or marks a case Paid. Only a gateway-confirmed payment settles a case.
+          {t('disputes.nonPaidReminder')}
         </span>
       </div>
 
@@ -157,7 +165,7 @@ export function DisputesPage() {
       )}
 
       {loading && (
-        <section className="mgr-panel mgr-panel--padded" role="status" aria-label="Loading disputes">
+        <section className="mgr-panel mgr-panel--padded" role="status" aria-label={t('disputes.loading')}>
           <div className="skeleton-stack">
             <div className="skeleton-row" />
             <div className="skeleton-row" />
@@ -167,7 +175,7 @@ export function DisputesPage() {
 
       {!loading && error && (
         <ApiErrorState
-          title="Could not load disputes"
+          title={t('disputes.loadErrorTitle')}
           message={error}
           onRetry={loadDisputes}
         />
@@ -175,33 +183,31 @@ export function DisputesPage() {
 
       {!loading && !error && items.length === 0 && (
         <section className="empty-state">
-          <h2 className="empty-state__title">No disputes found</h2>
+          <h2 className="empty-state__title">{t('disputes.emptyTitle')}</h2>
           <p className="empty-state__body">
-            {statusFilter
-              ? 'No disputes match the selected status filter.'
-              : 'Borrower disputes raised from the agent mobile app appear here.'}
+            {statusFilter ? t('disputes.emptyFiltered') : t('disputes.emptyBody')}
           </p>
         </section>
       )}
 
       {!loading && !error && items.length > 0 && (
-        <section className="mgr-panel" aria-label="Disputes queue table">
+        <section className="mgr-panel" aria-label={t('disputes.tableAria')}>
           <div className="mgr-panel__head">
-            <h2 className="mgr-panel__title">Dispute queue</h2>
+            <h2 className="mgr-panel__title">{t('disputes.disputeQueue')}</h2>
             <span className="mgr-panel__meta num">{pluralize(items.length, 'dispute')}</span>
           </div>
           <div className="table-scroll">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th scope="col">Case</th>
-                  <th scope="col">Borrower</th>
-                  <th scope="col">Reason code</th>
-                  <th scope="col">Details</th>
-                  <th scope="col">Dispute status</th>
-                  <th scope="col">Owner</th>
-                  <th scope="col">Case status</th>
-                  <th scope="col">Action</th>
+                  <th scope="col">{t('escalations.colCase')}</th>
+                  <th scope="col">{t('cases.colBorrower')}</th>
+                  <th scope="col">{t('disputes.colReasonCode')}</th>
+                  <th scope="col">{t('disputes.colDetails')}</th>
+                  <th scope="col">{t('disputes.colDisputeStatus')}</th>
+                  <th scope="col">{t('disputes.colOwner')}</th>
+                  <th scope="col">{t('disputes.colCaseStatus')}</th>
+                  <th scope="col">{t('escalations.colAction')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -221,16 +227,16 @@ export function DisputesPage() {
                         <span>{dispute.description}</span>
                         {dispute.resolution_outcome && (
                           <span className="data-table__secondary">
-                            Outcome: {formatDisputeOutcome(dispute.resolution_outcome)}
-                            {dispute.resolved_by_username ? ` by ${dispute.resolved_by_username}` : ''}
-                            {dispute.resolved_at ? `, ${formatDateTime(dispute.resolved_at)}` : ''}
+                            {t('dispute.outcomeMeta', { outcome: formatDisputeOutcome(dispute.resolution_outcome) })}
+                            {dispute.resolved_by_username ? ` (${dispute.resolved_by_username})` : ''}
+                            {dispute.resolved_at ? `, ${formatDateTime(dispute.resolved_at, lang)}` : ''}
                           </span>
                         )}
                       </td>
                       <td>
                         <DisputeStatusChip status={dispute.status} />
                       </td>
-                      <td>{dispute.owner_username || 'Unassigned'}</td>
+                      <td>{dispute.owner_username || t('cases.unassigned')}</td>
                       <td>
                         <StatusChip status={dispute.case_status} />
                       </td>
@@ -241,10 +247,10 @@ export function DisputesPage() {
                             className="btn btn--secondary"
                             onClick={() => openResolve(dispute)}
                           >
-                            Resolve
+                            {t('disputes.resolve')}
                           </button>
                         ) : (
-                          <span className="data-table__secondary">Resolved</span>
+                          <span className="data-table__secondary">{t('disputes.resolved')}</span>
                         )}
                       </td>
                     </tr>
@@ -258,14 +264,14 @@ export function DisputesPage() {
 
       <ModalDialog
         open={Boolean(activeDispute)}
-        title={`Resolve dispute on ${formatCaseReference(activeDispute?.case_id, activeDispute?.case_reference)}`}
-        description="Resolving a dispute never closes or pays a case. Only a confirmed payment does."
+        title={t('disputes.resolveTitle', { ref: formatCaseReference(activeDispute?.case_id, activeDispute?.case_reference) })}
+        description={t('disputes.resolveDesc')}
         onClose={() => setActiveDispute(null)}
         busy={saving}
       >
         <form className="form-stack" onSubmit={handleResolve} noValidate>
           <div className="field">
-            <label className="field__label" htmlFor="dispute-outcome">Outcome</label>
+            <label className="field__label" htmlFor="dispute-outcome">{t('disputes.outcomeLabel')}</label>
             <select
               id="dispute-outcome"
               className="field__control"
@@ -277,19 +283,19 @@ export function DisputesPage() {
               disabled={saving}
             >
               {DISPUTE_OUTCOME_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                <option key={opt.value} value={opt.value}>{formatDisputeOutcome(opt.value)}</option>
               ))}
             </select>
           </div>
 
           <div className="field">
             <label className="field__label" htmlFor="dispute-note">
-              Resolution note {outcome === 'ADJUSTMENT_REQUIRED' ? '(required)' : '(optional)'}
+              {outcome === 'ADJUSTMENT_REQUIRED' ? t('disputes.noteLabelRequired') : t('disputes.noteLabelOptional')}
             </label>
             <textarea
               id="dispute-note"
               className="field__control field__textarea"
-              placeholder="Summarize verification findings for the bank team"
+              placeholder={t('disputes.notePlaceholder')}
               value={note}
               onChange={(e) => {
                 setNote(e.target.value);
@@ -316,7 +322,7 @@ export function DisputesPage() {
               disabled={saving}
               onClick={() => setActiveDispute(null)}
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
@@ -325,7 +331,7 @@ export function DisputesPage() {
               aria-busy={saving}
             >
               {saving && <span className="spinner" aria-hidden="true" />}
-              <span>{saving ? 'Resolving…' : 'Confirm resolution'}</span>
+              <span>{saving ? t('disputes.resolving') : t('disputes.confirmResolve')}</span>
             </button>
           </div>
         </form>
