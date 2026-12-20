@@ -77,13 +77,19 @@ describe('BorrowerNoteSection', () => {
     fireEvent.click(saveBtn);
     fireEvent.click(saveBtn);
     expect(agentApi.createNote).toHaveBeenCalledTimes(1);
-    expect(agentApi.createNote).toHaveBeenCalledWith('jwt-1', '1', {
-      text: 'पैसे शुक्रवारी देईन',
-      language: 'mr',
-      source: 'TYPED',
-      reason_code: 'FORGOT',
-      stated_promise_date: '2026-12-25',
-    });
+    expect(agentApi.createNote).toHaveBeenCalledWith(
+      'jwt-1',
+      '1',
+      expect.objectContaining({
+        text: 'पैसे शुक्रवारी देईन',
+        language: 'mr',
+        source: 'TYPED',
+        reason_code: 'FORGOT',
+        stated_promise_date: '2026-12-25',
+        client_action_id: expect.stringMatching(/^[0-9a-f-]{36}$/i),
+        captured_at: expect.any(String),
+      }),
+    );
 
     resolveSave({
       id: 10,
@@ -160,13 +166,19 @@ describe('BorrowerNoteSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
 
     await waitFor(() => {
-      expect(agentApi.createNote).toHaveBeenCalledWith('jwt-1', '1', {
-        text: 'पैसे उद्या नक्की देईन',
-        language: 'mr',
-        source: 'VOICE',
-        reason_code: null,
-        stated_promise_date: null,
-      });
+      expect(agentApi.createNote).toHaveBeenCalledWith(
+        'jwt-1',
+        '1',
+        expect.objectContaining({
+          text: 'पैसे उद्या नक्की देईन',
+          language: 'mr',
+          source: 'VOICE',
+          reason_code: null,
+          stated_promise_date: null,
+          client_action_id: expect.stringMatching(/^[0-9a-f-]{36}$/i),
+          captured_at: expect.any(String),
+        }),
+      );
     });
 
     // Clearing speech text and typing fresh resets source to TYPED.
