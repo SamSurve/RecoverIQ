@@ -466,4 +466,51 @@ describe('Module 5B offline privacy, outbox, sync engine, and UI', () => {
     expect(scrollSpy).toHaveBeenCalledWith(0, 0);
     scrollSpy.mockRestore();
   });
+
+  it('SyncPage shows accurate notice tone and preserves rejected reminder on manual sync', async () => {
+    setOnlineStatus(true);
+    const auth = makeAuthValue();
+    const { unmount } = render(
+      <AuthContext.Provider value={auth}>
+        <OfflineProvider>
+          <MemoryRouter initialEntries={['/agent/sync']}>
+            <SyncPage />
+          </MemoryRouter>
+        </OfflineProvider>
+      </AuthContext.Provider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Sync now/i }));
+    const upToDate = await screen.findByText('Everything is up to date.');
+    expect(upToDate.closest('.notice')).toHaveClass('notice--success');
+    unmount();
+
+    await addOutboxItem({
+      client_action_id: '55555555-5555-4555-8555-555555555555',
+      owner_user_id: 1,
+      type: 'PROMISE',
+      case_id: 7,
+      case_label: 'Ramesh Patil (CASE-0007)',
+      payload: { promised_date: '2026-01-01', promised_amount: '500.00' },
+      captured_at: '2026-12-20T09:00:00Z',
+      status: 'REJECTED',
+      reject_reason: 'Promised date must be today or later.',
+    });
+
+    render(
+      <AuthContext.Provider value={auth}>
+        <OfflineProvider>
+          <MemoryRouter initialEntries={['/agent/sync']}>
+            <SyncPage />
+          </MemoryRouter>
+        </OfflineProvider>
+      </AuthContext.Provider>,
+    );
+    await screen.findByText('Promised date must be today or later.');
+    fireEvent.click(screen.getByRole('button', { name: /Sync now/i }));
+    const reviewMsg = await screen.findByText(
+      'Nothing pending to sync. Review rejected actions below.',
+    );
+    expect(reviewMsg.closest('.notice')).toHaveClass('notice--warning');
+  });
 });

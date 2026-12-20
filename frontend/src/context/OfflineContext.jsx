@@ -38,6 +38,7 @@ export function OfflineProvider({ children }) {
   const [isSyncing, setIsSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [lastSyncMessage, setLastSyncMessage] = useState('');
+  const [lastSyncTone, setLastSyncTone] = useState('warning');
   const [storageError, setStorageError] = useState('');
   const [syncVersion, setSyncVersion] = useState(0);
 
@@ -95,6 +96,7 @@ export function OfflineProvider({ children }) {
       if (!activeToken || !activeUser || activeUser.role !== 'AGENT') return null;
       if (!onlineRef.current) {
         if (manual) {
+          setLastSyncTone('warning');
           setLastSyncMessage('Needs a connection to sync waiting actions.');
         }
         return null;
@@ -120,7 +122,10 @@ export function OfflineProvider({ children }) {
           },
         });
 
-        await refreshState();
+        const { outbox: refreshedOutbox } = await refreshState();
+        const totalRejectedNow = refreshedOutbox.filter(
+          (item) => item.status === 'REJECTED',
+        ).length;
 
         if (result.applied > 0 || result.duplicateIgnored > 0) {
           setLastSyncedAt(new Date().toISOString());
@@ -128,21 +133,30 @@ export function OfflineProvider({ children }) {
         }
 
         if (result.networkFailed && result.nextRetryMs && onlineRef.current) {
+          setLastSyncTone('warning');
           setLastSyncMessage('Connection interrupted. Retrying automatically.');
           retryTimerRef.current = window.setTimeout(() => {
             syncNow({ manual: false });
           }, result.nextRetryMs);
         } else if (result.rejected > 0) {
+          setLastSyncTone('error');
           setLastSyncMessage(
             `${result.rejected} ${result.rejected === 1 ? 'action was' : 'actions were'} rejected. Review in Sync.`,
           );
         } else if (result.applied > 0 || result.duplicateIgnored > 0) {
           const totalConfirmed = result.applied + result.duplicateIgnored;
+          setLastSyncTone('success');
           setLastSyncMessage(
             `Synced ${totalConfirmed} ${totalConfirmed === 1 ? 'action' : 'actions'}.`,
           );
         } else if (manual && result.remainingPending === 0) {
-          setLastSyncMessage('Everything is up to date.');
+          if (totalRejectedNow > 0) {
+            setLastSyncTone('warning');
+            setLastSyncMessage('Nothing pending to sync. Review rejected actions below.');
+          } else {
+            setLastSyncTone('success');
+            setLastSyncMessage('Everything is up to date.');
+          }
         }
         return result;
       } finally {
@@ -276,6 +290,7 @@ export function OfflineProvider({ children }) {
       hasUnsyncedItems: pendingItems.length > 0 || rejectedItems.length > 0,
       lastSyncedAt,
       lastSyncMessage,
+      lastSyncTone,
       storageError,
       syncVersion,
       syncNow,
@@ -295,6 +310,7 @@ export function OfflineProvider({ children }) {
       syncedItems,
       lastSyncedAt,
       lastSyncMessage,
+      lastSyncTone,
       storageError,
       syncVersion,
       syncNow,
@@ -323,6 +339,7 @@ const DEFAULT_OFFLINE_STATE = {
   hasUnsyncedItems: false,
   lastSyncedAt: null,
   lastSyncMessage: '',
+  lastSyncTone: 'warning',
   storageError: '',
   syncVersion: 0,
   syncNow: async () => null,

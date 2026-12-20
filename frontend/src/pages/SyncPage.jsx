@@ -42,6 +42,7 @@ export function SyncPage() {
     syncedCount,
     lastSyncedAt,
     lastSyncMessage,
+    lastSyncTone,
     storageError,
     syncNow,
     dismissRejected,
@@ -88,9 +89,26 @@ export function SyncPage() {
       )}
 
       {lastSyncMessage && (
-        <div className="notice notice--warning" role="status">
+        <div
+          className={`notice ${
+            lastSyncTone === 'success'
+              ? 'notice--success'
+              : lastSyncTone === 'error'
+                ? 'notice--error'
+                : 'notice--warning'
+          }`}
+          role={lastSyncTone === 'error' ? 'alert' : 'status'}
+        >
           <span className="notice__icon">
-            {isOnline ? <CheckCircleIcon size={16} /> : <WifiOffIcon size={16} />}
+            {lastSyncTone === 'success' ? (
+              <CheckCircleIcon size={16} />
+            ) : lastSyncTone === 'error' ? (
+              <AlertIcon size={16} />
+            ) : isOnline ? (
+              <AlertIcon size={16} />
+            ) : (
+              <WifiOffIcon size={16} />
+            )}
           </span>
           <span>{lastSyncMessage}</span>
         </div>
