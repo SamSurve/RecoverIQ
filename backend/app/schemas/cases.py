@@ -6,7 +6,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from app.models.enums import CaseChannel, CaseStatus
 from app.schemas.allocation import AllocationRunResponse
@@ -76,6 +76,37 @@ class RiskScoreHistoryItem(BaseModel):
     created_at: datetime
 
 
+class ScoreOverrideItem(BaseModel):
+    """Temporary manager score override attached to a case (never replaces computed history)."""
+
+    id: int
+    case_id: int
+    original_score: int
+    override_score: int
+    original_band: str
+    override_band: str
+    delta: int
+    reason: str
+    created_by: int
+    created_by_name: str | None = None
+    created_by_role: str | None = None
+    created_at: datetime
+    expires_at: datetime
+    revoked_at: datetime | None = None
+    active: bool
+
+
+class ScoreOverrideRequest(BaseModel):
+    """Validated payload for POST /cases/{id}/score-override."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    new_band: Literal["HIGH", "MEDIUM", "LOW"] | None = None
+    new_score: StrictInt | None = Field(default=None, ge=0, le=100)
+    reason: str = Field(..., min_length=10, max_length=500)
+    expires_in_days: StrictInt = Field(default=7, ge=1, le=30)
+
+
 class CaseListItem(BaseModel):
     """Row returned in GET /cases ranked queue."""
 
@@ -85,7 +116,9 @@ class CaseListItem(BaseModel):
     status: CaseStatus
     channel: CaseChannel | None = None
     risk_score: int | None = None
+    original_risk_score: int | None = None
     score_band: str | None = None
+    active_override: ScoreOverrideItem | None = None
     is_default: bool
     assigned_agent_id: int | None = None
     assigned_agent_name: str | None = None
@@ -119,7 +152,9 @@ class CaseDetailResponse(BaseModel):
     status: CaseStatus
     channel: CaseChannel | None = None
     risk_score: int | None = None
+    original_risk_score: int | None = None
     score_band: str | None = None
+    active_override: ScoreOverrideItem | None = None
     reasons: list[str]
     is_default: bool
     assigned_agent_id: int | None = None

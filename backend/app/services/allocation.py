@@ -16,6 +16,11 @@ from app.models.enums import CaseChannel, CaseStatus, PaymentStatus, UserRole
 from app.models.governance import ConfigSetting
 from app.models.users import LoanAccount, User
 from app.services.audit import log_action
+from app.services.overrides import (
+    effective_score_sql_expr,
+    get_active_override_map,
+    get_effective_score,
+)
 from app.services.routing import (
     get_dpd_bucket,
     get_dpd_buckets_spec,
@@ -173,14 +178,17 @@ def run_routing_and_allocation(session: Session, *, actor: User) -> dict[str, An
     max_capacity = get_max_cases_per_agent(session)
     buckets_spec = get_dpd_buckets_spec(session)
 
+    now = utc_now()
+    eff_expr = effective_score_sql_expr(now=now)
     unrouted_cases = (
         session.query(Case)
         .join(LoanAccount, Case.account_id == LoanAccount.id)
         .options(joinedload(Case.account).joinedload(LoanAccount.borrower))
         .filter(Case.status == CaseStatus.NEW, Case.channel.is_(None))
-        .order_by(Case.risk_score.desc().nulls_last(), Case.id.asc())
+        .order_by(eff_expr.desc().nulls_last(), Case.id.asc())
         .all()
     )
+    override_map = get_active_override_map(session, [c.id for c in unrouted_cases], now=now)
 
     visible_ids = get_visible_user_ids(session, actor)
     active_agents = _get_visible_active_agents(session, visible_ids)
@@ -194,10 +202,17 @@ def run_routing_and_allocation(session: Session, *, actor: User) -> dict[str, An
     unassigned: list[dict[str, Any]] = []
 
     for case in unrouted_cases:
-        if case.risk_score is None:
+        effective_score = get_effective_score(case, override_map.get(case.id))
+        if effective_score is None:
             continue
 
-        channel, _route_reason = route_case(session, case, actor=actor, threshold=threshold)
+        channel, _route_reason = route_case(
+            session,
+            case,
+            actor=actor,
+            threshold=threshold,
+            effective_score=effective_score,
+        )
         if channel == CaseChannel.DIGITAL:
             routed_digital += 1
             continue
@@ -232,7 +247,7 @@ def run_routing_and_allocation(session: Session, *, actor: User) -> dict[str, An
                     "case_id": case.id,
                     "pin_code": pin_code,
                     "dpd_bucket": dpd_bucket,
-                    "risk_score": case.risk_score,
+                    "risk_score": effective_score,
                     "reason": fail_reason,
                 }
             )
@@ -444,6 +459,8 @@ def get_unassigned_field_cases(session: Session, *, actor: User) -> list[dict[st
     max_capacity = get_max_cases_per_agent(session)
     buckets_spec = get_dpd_buckets_spec(session)
 
+    now = utc_now()
+    eff_expr = effective_score_sql_expr(now=now)
     cases = (
         session.query(Case)
         .join(LoanAccount, Case.account_id == LoanAccount.id)
@@ -452,9 +469,10 @@ def get_unassigned_field_cases(session: Session, *, actor: User) -> list[dict[st
             Case.channel == CaseChannel.FIELD,
             Case.assigned_agent_id.is_(None),
         )
-        .order_by(Case.risk_score.desc().nulls_last(), Case.id.asc())
+        .order_by(eff_expr.desc().nulls_last(), Case.id.asc())
         .all()
     )
+    override_map = get_active_override_map(session, [c.id for c in cases], now=now)
 
     items: list[dict[str, Any]] = []
     for case in cases:
@@ -471,7 +489,7 @@ def get_unassigned_field_cases(session: Session, *, actor: User) -> list[dict[st
             {
                 "case_id": case.id,
                 "status": case.status,
-                "risk_score": case.risk_score,
+                "risk_score": get_effective_score(case, override_map.get(case.id)),
                 "pin_code": borrower.pin_code,
                 "city": borrower.city,
                 "dpd": case.account.dpd,

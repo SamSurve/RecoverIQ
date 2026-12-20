@@ -113,15 +113,20 @@ def route_case(
     *,
     actor: User,
     threshold: int | None = None,
+    effective_score: int | None = None,
 ) -> tuple[CaseChannel, str]:
     """Assign a channel to a scored case and append a PII-free CASE_ROUTED audit entry."""
-    if case.risk_score is None:
+    score_to_use = effective_score if effective_score is not None else case.risk_score
+    if score_to_use is None:
         raise ValueError(f"Case {case.id} must be risk-scored before routing.")
 
     effective_threshold = (
         threshold if threshold is not None else get_field_score_threshold(session)
     )
-    channel, reason = decide_channel(case.risk_score, effective_threshold)
+    channel, reason = decide_channel(score_to_use, effective_threshold)
+    score_overridden = effective_score is not None and case.risk_score is not None and effective_score != case.risk_score
+    if score_overridden:
+        reason = f"{reason} (manager override {score_to_use}, computed {case.risk_score})"
     case.channel = channel
     if channel == CaseChannel.DIGITAL:
         # Digital cases remain unassigned and NEW for the nudge module.
@@ -138,7 +143,9 @@ def route_case(
         actor_role=actor.role.value,
         details={
             "channel": channel.value,
-            "score": case.risk_score,
+            "score": score_to_use,
+            "computed_score": case.risk_score,
+            "score_overridden": score_overridden,
             "threshold": effective_threshold,
             "reason": reason,
         },

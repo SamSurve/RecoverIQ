@@ -29,10 +29,24 @@ from app.schemas.cases import (
     RevealContactRequest,
     RevealContactResponse,
     RiskScoreHistoryItem,
+    ScoreOverrideItem,
+    ScoreOverrideRequest,
 )
 from app.services.allocation import run_routing_and_allocation
 from app.services.audit import log_action
 from app.services.intake import IntakeFileError, process_case_intake_csv
+from app.services.overrides import (
+    OverrideError,
+    create_score_override,
+    effective_score_sql_expr,
+    expire_stale_score_overrides,
+    get_active_override_for_case,
+    get_active_override_map,
+    get_effective_score,
+    load_users_for_overrides,
+    revoke_score_override,
+    serialize_override,
+)
 from app.services.payments import get_case_payment_totals
 from app.services.scoring import get_score_band
 from app.utils.masking import apply_masking, mask_account, mask_address, mask_email, mask_phone
@@ -219,18 +233,20 @@ def list_cases(
     )
     query = _apply_visibility_filter(query, db, current_user)
 
+    now = utc_now()
+    eff_score = effective_score_sql_expr(now=now)
     if status_filter is not None:
         query = query.filter(Case.status == status_filter)
     if channel is not None:
         query = query.filter(Case.channel == channel)
     if risk_band == "HIGH":
-        query = query.filter(Case.risk_score >= 60)
+        query = query.filter(eff_score >= 60)
     elif risk_band == "MEDIUM":
-        query = query.filter(Case.risk_score >= 35, Case.risk_score < 60)
+        query = query.filter(eff_score >= 35, eff_score < 60)
     elif risk_band == "LOW":
-        query = query.filter(Case.risk_score < 35)
+        query = query.filter(eff_score < 35)
     if min_score is not None:
-        query = query.filter(Case.risk_score >= min_score)
+        query = query.filter(eff_score >= min_score)
     if pin_code is not None:
         query = query.filter(Borrower.pin_code == pin_code.strip())
     if is_default is not None:
@@ -253,20 +269,20 @@ def list_cases(
     is_asc = sort_dir == "asc"
     if sort_by == "risk_score":
         primary = (
-            Case.risk_score.asc().nulls_last()
+            eff_score.asc().nulls_last()
             if is_asc
-            else Case.risk_score.desc().nulls_last()
+            else eff_score.desc().nulls_last()
         )
         order_cols = (primary, LoanAccount.dpd.desc(), LoanAccount.overdue_amount.desc(), Case.id.asc())
     elif sort_by == "dpd":
         primary = LoanAccount.dpd.asc() if is_asc else LoanAccount.dpd.desc()
-        order_cols = (primary, Case.risk_score.desc().nulls_last(), LoanAccount.overdue_amount.desc(), Case.id.asc())
+        order_cols = (primary, eff_score.desc().nulls_last(), LoanAccount.overdue_amount.desc(), Case.id.asc())
     elif sort_by == "overdue_amount":
         primary = LoanAccount.overdue_amount.asc() if is_asc else LoanAccount.overdue_amount.desc()
-        order_cols = (primary, Case.risk_score.desc().nulls_last(), LoanAccount.dpd.desc(), Case.id.asc())
+        order_cols = (primary, eff_score.desc().nulls_last(), LoanAccount.dpd.desc(), Case.id.asc())
     elif sort_by == "status":
         primary = Case.status.asc() if is_asc else Case.status.desc()
-        order_cols = (primary, Case.risk_score.desc().nulls_last(), Case.id.asc())
+        order_cols = (primary, eff_score.desc().nulls_last(), Case.id.asc())
     else:
         primary = Case.updated_at.asc() if is_asc else Case.updated_at.desc()
         order_cols = (primary, Case.id.asc())
@@ -278,7 +294,10 @@ def list_cases(
         .all()
     )
 
-    last_activity_map = _get_last_activity_map(db, [case.id for case in rows])
+    row_case_ids = [case.id for case in rows]
+    last_activity_map = _get_last_activity_map(db, row_case_ids)
+    override_map = get_active_override_map(db, row_case_ids, now=now)
+    override_users = load_users_for_overrides(db, list(override_map.values()))
     items: list[CaseListItem] = []
     for case in rows:
         updated_utc = _as_utc(case.updated_at) or _as_utc(case.created_at)
@@ -286,6 +305,9 @@ def list_cases(
         if activity_ts is None or (updated_utc is not None and updated_utc > activity_ts):
             activity_ts = updated_utc
         agent = case.assigned_agent
+        active_ov = override_map.get(case.id)
+        effective_score = get_effective_score(case, active_ov)
+        serialized_ov = serialize_override(active_ov, users_by_id=override_users, now=now)
         items.append(
             CaseListItem(
                 id=case.id,
@@ -293,8 +315,10 @@ def list_cases(
                 masked_account=mask_account(case.account.account_number),
                 status=case.status,
                 channel=case.channel,
-                risk_score=case.risk_score,
-                score_band=get_score_band(case.risk_score) if case.risk_score is not None else None,
+                risk_score=effective_score,
+                original_risk_score=case.risk_score,
+                score_band=get_score_band(effective_score) if effective_score is not None else None,
+                active_override=ScoreOverrideItem(**serialized_ov) if serialized_ov else None,
                 is_default=case.is_default,
                 assigned_agent_id=case.assigned_agent_id,
                 assigned_agent_name=agent.full_name if agent else None,
@@ -372,12 +396,21 @@ def get_case_detail(
         .count()
     )
 
+    now = utc_now()
+    expire_stale_score_overrides(db, now=now)
+    active_ov = get_active_override_for_case(db, case.id, now=now)
+    override_users = load_users_for_overrides(db, [active_ov] if active_ov else [])
+    effective_score = get_effective_score(case, active_ov)
+    serialized_ov = serialize_override(active_ov, users_by_id=override_users, now=now)
+
     response = CaseDetailResponse(
         id=case.id,
         status=case.status,
         channel=case.channel,
-        risk_score=case.risk_score,
-        score_band=get_score_band(case.risk_score) if case.risk_score is not None else None,
+        risk_score=effective_score,
+        original_risk_score=case.risk_score,
+        score_band=get_score_band(effective_score) if effective_score is not None else None,
+        active_override=ScoreOverrideItem(**serialized_ov) if serialized_ov else None,
         reasons=latest_reasons,
         is_default=case.is_default,
         assigned_agent_id=case.assigned_agent_id,
@@ -567,3 +600,60 @@ def update_contact_preference(
         do_not_contact_at=borrower.do_not_contact_at,
         do_not_contact_source=borrower.do_not_contact_source,
     )
+
+
+@router.post("/{case_id}/score-override", response_model=ScoreOverrideItem)
+def set_case_score_override(
+    case_id: int,
+    payload: ScoreOverrideRequest,
+    current_user: User = Depends(
+        require_roles(UserRole.L2_MANAGER, UserRole.L1_MANAGER, UserRole.EXECUTIVE)
+    ),
+    db: Session = Depends(get_db),
+) -> ScoreOverrideItem:
+    """Apply a temporary manager score override without altering computed score history."""
+    case = db.get(Case, case_id)
+    if case is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    if not can_view_case(db, current_user, case):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not authorized to override scores for this case.",
+        )
+    try:
+        saved = create_score_override(
+            db,
+            case=case,
+            manager=current_user,
+            new_band=payload.new_band,
+            new_score=payload.new_score,
+            reason=payload.reason,
+            expires_in_days=payload.expires_in_days,
+        )
+    except OverrideError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    return ScoreOverrideItem(**saved)
+
+
+@router.post("/{case_id}/score-override/revoke", response_model=ScoreOverrideItem)
+def revoke_case_score_override(
+    case_id: int,
+    current_user: User = Depends(
+        require_roles(UserRole.L2_MANAGER, UserRole.L1_MANAGER, UserRole.EXECUTIVE)
+    ),
+    db: Session = Depends(get_db),
+) -> ScoreOverrideItem:
+    """Revoke the active manager score override on a case."""
+    case = db.get(Case, case_id)
+    if case is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    if not can_view_case(db, current_user, case):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not authorized to revoke score overrides for this case.",
+        )
+    try:
+        revoked = revoke_score_override(db, case=case, manager=current_user)
+    except OverrideError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    return ScoreOverrideItem(**revoked)

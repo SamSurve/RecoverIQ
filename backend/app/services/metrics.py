@@ -29,6 +29,7 @@ from app.models.enums import (
 from app.models.governance import DEFAULT_CONFIG_SETTINGS, ConfigSetting
 from app.models.users import Borrower, LoanAccount, User
 from app.services.allocation import OPEN_CASE_STATUSES
+from app.services.overrides import get_active_override_map, get_effective_score
 from app.services.routing import get_dpd_bucket, get_dpd_buckets_spec, parse_dpd_buckets
 from app.services.scoring import get_score_band
 
@@ -716,6 +717,7 @@ def get_map_cases(session: Session, *, caller: User) -> dict[str, Any]:
     coords_map = load_pincode_coords()
     query, _tz = _scoped_case_query(session, caller)
     cases = query.options(joinedload(Case.account).joinedload(LoanAccount.borrower)).all()
+    override_map = get_active_override_map(session, [c.id for c in cases])
 
     items: list[dict[str, Any]] = []
     unmapped = 0
@@ -726,6 +728,7 @@ def get_map_cases(session: Session, *, caller: User) -> dict[str, Any]:
         if point is None:
             unmapped += 1
             continue
+        effective_score = get_effective_score(c, override_map.get(c.id))
         items.append(
             {
                 "case_id": c.id,
@@ -736,8 +739,8 @@ def get_map_cases(session: Session, *, caller: User) -> dict[str, Any]:
                 "pin_code": pin,
                 "lat": point[0],
                 "lng": point[1],
-                "risk_score": c.risk_score,
-                "risk_band": get_score_band(c.risk_score) if c.risk_score is not None else None,
+                "risk_score": effective_score,
+                "risk_band": get_score_band(effective_score) if effective_score is not None else None,
                 "status": c.status.value,
                 "channel": c.channel.value if c.channel is not None else None,
                 "overdue_amount": _quantize(c.account.overdue_amount),

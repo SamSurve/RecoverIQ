@@ -15,6 +15,7 @@ from app.models.enums import CaseStatus, ContactChannel, ContactStatus, PromiseS
 from app.models.users import User
 from app.services.allocation import OPEN_CASE_STATUSES
 from app.services.audit import log_action
+from app.services.overrides import get_active_override_map, get_effective_score
 from app.services.scoring import get_score_band
 from app.utils.offline import (
     find_existing_by_client_action_id,
@@ -524,8 +525,11 @@ def get_agent_summary(session: Session, *, agent: User) -> dict[str, int]:
         .all()
     )
     open_count = len(open_cases)
+    override_map = get_active_override_map(session, [c.id for c in open_cases])
     high_risk_count = sum(
-        1 for case in open_cases if (case.risk_score or 0) >= HIGH_RISK_MIN_SCORE
+        1
+        for case in open_cases
+        if (get_effective_score(case, override_map.get(case.id)) or 0) >= HIGH_RISK_MIN_SCORE
     )
 
     today_start = utc_now().replace(hour=0, minute=0, second=0, microsecond=0)
