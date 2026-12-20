@@ -135,3 +135,13 @@ Controls implemented today (see [docs/security.md](docs/security.md) for details
 - **Rule-weight tuning from outcomes (no auto-changes):** `/learning` compares confirmed outcomes (`PAID_IN_FULL`, `PARTIAL_PAID`, `PROMISE_KEPT`, `PROMISE_BROKEN`, `NO_CONTACT`, `DISPUTED`, `STILL_OPEN`) across score bands and scoring factors. Below `learning_min_cases` (default `20`), it honestly shows **Not enough data yet**. Suggestions stay capped at `±20%` and never change weights, routes, or scores until an `L1_MANAGER` or `EXECUTIVE` approves with a note. No black-box model or accuracy claims are made.
 - **Fairness rule & next-best actions:** Scoring inputs exclude `language`, `preferred_language`, `state`, `city`, `pin_code`, and protected attributes. Editable hints in `backend/app/data/next_actions.json` appear read-only on case views with plain-language reasons and trigger no automation.
 - **Manager score overrides & demo seed:** Managers can temporarily override queue priority (`case_score_overrides`, L2 `±30` own-team limit, expiry/revoke) without altering computed `risk_scores` history or `PAID`/`CLOSED` cases. Run `python backend/seed/demo_outcomes.py` (non-production only; `--cleanup` to remove) to populate 26 sample outcome cases. See [docs/learning.md](docs/learning.md) and [docs/qa-learning.md](docs/qa-learning.md).
+
+## Demo 50-case CSV generator
+
+Generate a reproducible 50-case fictional CSV (including Ramesh Patil and Sneha Kulkarni plus 48 accounts across 5 states and 11 cities using only illustrative pin codes from `backend/seed/pincode_coords.csv`):
+
+```powershell
+python backend/seed/generate_demo_csv.py --count 50 --seed 42 --out backend/seed/demo_cases_50.csv
+```
+
+Add `--with-errors N` to append deliberately invalid rows (bad pin code, negative amount, missing phone) for testing skipped-row reporting, or `--force` to overwrite an existing file. It writes a CSV only and does not modify your database. See **Generate 50-case demo CSV** in [docs/demo-script.md](docs/demo-script.md).

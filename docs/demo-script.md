@@ -288,3 +288,18 @@ Use this walkthrough to run the entire manager workflow in the browser at `http:
 3. Sign in as `agent1` (at `390px` width): open the **Agent worklist** (`/agent`) and tap **Ramesh Patil** (`CASE-0001`). Confirm UI chrome is in Hindi while `CASE-0001`, masked values (`98XXXXX210`, `XXXX-1234`), and rupee amounts (`₹48,000`) remain unchanged.
 4. Switch the language dropdown to **मराठी** (`<html lang="mr">`). Check the case detail sections, bottom nav, and **Profile** (`/agent/profile`) switcher stay in sync.
 5. Sign in as `l1manager` (or `l2manager`) at `1280px` width in a second window: open **Cases** (`/cases`) and **Audit** (`/audit`) in Marathi, then toggle back to Hindi and English to show instant switching with zero reload.
+
+---
+
+## Generate 50-case demo CSV
+
+Use the deterministic generator to produce `backend/seed/demo_cases_50.csv` without touching the live database:
+
+```powershell
+python backend/seed/generate_demo_csv.py --count 50 --seed 42 --out backend/seed/demo_cases_50.csv
+```
+
+- Pass `--force` to overwrite an existing output file (refused by default).
+- Pass `--with-errors 3` to append deliberately invalid rows (bad 5-digit pin code, negative overdue amount, missing phone) for demonstrating the skipped-rows report and formula-safe CSV export.
+- Contains **50 fictional accounts** matching `backend/seed/sample_cases.csv` columns: anchor cases **Ramesh Patil** (`DEMO-ACC-0001`, Pune `411030`, Rs 48,000, DPD 92) and **Sneha Kulkarni** (`DEMO-ACC-0002`, Nashik `422001`, Rs 6,500, DPD 12), plus 48 generated cases across **5 states** (`Maharashtra`, `Karnataka`, `Gujarat`, `Delhi`, `Madhya Pradesh`), **11 cities**, illustrative pin codes from `backend/seed/pincode_coords.csv`, DPD buckets `1-30` (18), `31-60` (12), `61-90` (10), `90+` (10), sequential test phones (`9000000001+`), `@demo.invalid` emails, and languages `en` (20), `hi` (15), `mr` (15).
+- Upload it through **Intake** (`/intake`) when you are ready to seed a demo database.
