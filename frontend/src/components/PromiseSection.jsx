@@ -18,6 +18,7 @@ export function PromiseSection({
   amountDue,
   promises,
   onUpdated,
+  prefill,
 }) {
   const defaultDue = Number(amountDue ?? 0);
   const [promisedDate, setPromisedDate] = useState(getTodayDateInputValue());
@@ -37,6 +38,19 @@ export function PromiseSection({
     const numericDue = Number(amountDue ?? 0);
     setPromisedAmount(numericDue > 0 ? String(numericDue) : '');
   }, [amountDue]);
+
+  useEffect(() => {
+    if (!prefill || !prefill.date) return;
+    setPromisedDate(prefill.date);
+    if (prefill.note) {
+      setNote(String(prefill.note).slice(0, 1000));
+    }
+    setFormError('');
+    setFeedback({
+      type: 'info',
+      text: 'Prefilled from borrower note. Review and click Record promise to save.',
+    });
+  }, [prefill]);
 
   const openPromise = promises.find((p) => p.status === 'OPEN') || null;
   const latestPromise = openPromise || promises[0] || null;
@@ -217,8 +231,14 @@ export function PromiseSection({
 
       {feedback && (
         <div
-          className={`notice ${feedback.type === 'success' ? 'notice--success' : 'notice--error'}`}
-          role={feedback.type === 'success' ? 'status' : 'alert'}
+          className={`notice ${
+            feedback.type === 'success'
+              ? 'notice--success'
+              : feedback.type === 'info'
+                ? 'notice--warning'
+                : 'notice--error'
+          }`}
+          role={feedback.type === 'error' ? 'alert' : 'status'}
         >
           <span className="notice__icon">
             {feedback.type === 'success' ? <CheckCircleIcon size={16} /> : <AlertIcon size={16} />}

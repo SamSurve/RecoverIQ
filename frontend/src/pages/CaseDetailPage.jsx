@@ -10,6 +10,7 @@ import {
   PhoneIcon,
   ReceiptIcon,
 } from '../components/Icons';
+import { BorrowerNoteSection, BorrowerNotesList } from '../components/BorrowerNoteSection';
 import { DisputeSection } from '../components/DisputeSection';
 import { PromiseSection } from '../components/PromiseSection';
 import { ReceiptBox } from '../components/ReceiptBox';
@@ -21,6 +22,7 @@ import {
   formatCoords,
   formatDateTime,
   formatInr,
+  formatLanguage,
   formatPaymentSummary,
   generateIdempotencyKey,
 } from '../utils/format';
@@ -75,6 +77,8 @@ export function CaseDetailPage() {
   const [casePayments, setCasePayments] = useState([]);
   const [promises, setPromises] = useState([]);
   const [disputes, setDisputes] = useState([]);
+  const [notes, setNotes] = useState([]);
+  const [promisePrefill, setPromisePrefill] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -150,7 +154,7 @@ export function CaseDetailPage() {
     setLoading(true);
     setError('');
     try {
-      const [detailData, timelineData, attemptsData, paymentsData, promisesData, disputesData] =
+      const [detailData, timelineData, attemptsData, paymentsData, promisesData, disputesData, notesData] =
         await Promise.all([
           agentApi.getCaseDetail(token, id),
           agentApi.getCaseTimeline(token, id),
@@ -158,6 +162,7 @@ export function CaseDetailPage() {
           agentApi.getCasePayments(token, id),
           agentApi.getCasePromises(token, id),
           agentApi.getCaseDisputes(token, id),
+          agentApi.getCaseNotes(token, id),
         ]);
       if (!mountedRef.current) return;
       setDetail(detailData);
@@ -166,6 +171,7 @@ export function CaseDetailPage() {
       setCasePayments(paymentsData?.items || []);
       setPromises(promisesData?.items || []);
       setDisputes(disputesData?.items || []);
+      setNotes(notesData?.items || []);
       const defaultDue = Number(detailData?.amount_due ?? detailData?.account?.overdue_amount ?? 0);
       setPayAmount(defaultDue > 0 ? String(defaultDue) : '');
     } catch (err) {
@@ -774,6 +780,23 @@ export function CaseDetailPage() {
         </form>
       </section>
 
+      <BorrowerNoteSection
+        token={token}
+        caseId={id}
+        defaultLanguage={borrower.preferred_language}
+        onSaved={async () => {
+          const notesData = await agentApi.getCaseNotes(token, id);
+          if (mountedRef.current) setNotes(notesData?.items || []);
+        }}
+        onPrefillPromise={(promisedDate, noteText) => {
+          setPromisePrefill({ date: promisedDate, note: noteText, nonce: Date.now() });
+          const el = document.getElementById('promise-heading');
+          if (el && typeof el.scrollIntoView === 'function') {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }}
+      />
+
       <PromiseSection
         token={token}
         caseId={id}
@@ -783,6 +806,7 @@ export function CaseDetailPage() {
         amountDue={detail.amount_due ?? account.overdue_amount}
         promises={promises}
         onUpdated={loadCase}
+        prefill={promisePrefill}
       />
 
       <DisputeSection
@@ -964,6 +988,7 @@ export function CaseDetailPage() {
                 <div className="contact-item__top">
                   <span className="contact-item__channel">
                     {formatChannel(attempt.channel)}
+                    {attempt.language ? `, ${formatLanguage(attempt.language)}` : ''}
                     {attempt.is_mock ? ' (MOCK)' : ''}
                   </span>
                   <AttemptStatusChip status={attempt.status} />
@@ -1023,6 +1048,26 @@ export function CaseDetailPage() {
             ))}
           </ol>
         )}
+      </section>
+
+      <section className="detail-section" aria-labelledby="notes-list-heading">
+        <h2 id="notes-list-heading" className="section-heading">Borrower notes</h2>
+        <BorrowerNotesList
+          notes={notes}
+          canCreatePromise={
+            detail.status !== 'PAID' &&
+            detail.status !== 'CLOSED' &&
+            detail.status !== 'DISPUTED' &&
+            !promises.some((p) => p.status === 'OPEN')
+          }
+          onPrefillPromise={(promisedDate, noteText) => {
+            setPromisePrefill({ date: promisedDate, note: noteText, nonce: Date.now() });
+            const el = document.getElementById('promise-heading');
+            if (el && typeof el.scrollIntoView === 'function') {
+              el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+          }}
+        />
       </section>
     </>
   );
