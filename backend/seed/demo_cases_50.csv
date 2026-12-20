@@ -1,0 +1,51 @@
+account_number,full_name,phone,email,address,city,state,pin_code,preferred_language,loan_amount,emi_amount,overdue_amount,missed_emis,dpd,last_payment_date,broken_promises
+DEMO-ACC-0001,Ramesh Patil,9876543210,ramesh.patil@demo.invalid,12 Sadashiv Peth,Pune,Maharashtra,411030,mr,250000,16000,48000,3,92,2026-08-21,1
+DEMO-ACC-0002,Sneha Kulkarni,9822011223,sneha.kulkarni@demo.invalid,45 College Road,Nashik,Maharashtra,422001,mr,90000,6500,6500,1,12,2026-11-04,0
+DEMO-ACC-0003,Shruti Shetty,9000000001,shruti.shetty.03@demo.invalid,51 Sample Road,Bengaluru,Karnataka,560001,en,522000,14500,29000,2,90,2026-09-04,2
+DEMO-ACC-0004,Pranav Shetty,9000000002,pranav.shetty.04@demo.invalid,5 Demo Street,Mumbai,Maharashtra,400050,mr,60000,2500,5000,2,55,2026-10-10,1
+DEMO-ACC-0005,Pranav Trivedi,9000000003,pranav.trivedi.05@demo.invalid,21 Demo Street,Mumbai,Maharashtra,400068,en,72000,4000,8000,2,56,2026-10-06,0
+DEMO-ACC-0006,Seema Solanki,9000000004,seema.solanki.06@demo.invalid,122 Mock Residency,Mysuru,Karnataka,570001,en,72000,6000,6000,1,26,2026-11-02,0
+DEMO-ACC-0007,Gaurav Kadam,9000000005,gaurav.kadam.07@demo.invalid,80 Example Lane,Bengaluru,Karnataka,560034,en,162000,9000,18000,2,50,2026-10-08,0
+DEMO-ACC-0008,Pranav Mishra,9000000006,pranav.mishra.08@demo.invalid,6 Mock Residency,Mysuru,Karnataka,570001,hi,108000,9000,9000,1,16,2026-11-23,0
+DEMO-ACC-0009,Tanvi Jain,9000000007,tanvi.jain.09@demo.invalid,9 Test Avenue,Mumbai,Maharashtra,400068,hi,117000,6500,13000,2,61,2026-10-17,1
+DEMO-ACC-0010,Arjun Pandey,9000000008,arjun.pandey.10@demo.invalid,122 Sample Road,Mysuru,Karnataka,570001,en,576000,12000,48000,4,133,2026-07-21,0
+DEMO-ACC-0011,Sanjay Shukla,9000000009,sanjay.shukla.11@demo.invalid,106 Example Lane,Nagpur,Maharashtra,440010,mr,279000,15500,15500,1,5,2026-12-01,0
+DEMO-ACC-0012,Ananya Saxena,9000000010,ananya.saxena.12@demo.invalid,28 Sample Road,Nagpur,Maharashtra,440010,hi,348000,14500,14500,1,22,2026-11-17,0
+DEMO-ACC-0013,Isha Jadhav,9000000011,isha.jadhav.13@demo.invalid,114 Mock Residency,Ahmedabad,Gujarat,380001,en,351000,19500,58500,3,65,2026-10-13,0
+DEMO-ACC-0014,Chetan Chavan,9000000012,chetan.chavan.14@demo.invalid,105 Example Lane,New Delhi,Delhi,110016,en,54000,4500,4500,1,19,2026-11-25,0
+DEMO-ACC-0015,Sanjay Jadhav,9000000013,sanjay.jadhav.15@demo.invalid,74 Example Lane,Bhopal,Madhya Pradesh,462001,en,720000,20000,60000,3,94,2026-09-02,1
+DEMO-ACC-0016,Tanvi Saxena,9000000014,tanvi.saxena.16@demo.invalid,139 Demo Street,Nagpur,Maharashtra,440001,hi,108000,9000,18000,2,35,2026-10-27,0
+DEMO-ACC-0017,Nisha Chavan,9000000015,nisha.chavan.17@demo.invalid,21 Sample Road,Mumbai,Maharashtra,400001,mr,84000,7000,7000,1,17,2026-11-16,0
+DEMO-ACC-0018,Arjun Rao,9000000016,arjun.rao.18@demo.invalid,11 Mock Residency,Pune,Maharashtra,411001,mr,414000,23000,46000,2,88,2026-09-04,0
+DEMO-ACC-0019,Bhavna Mehta,9000000017,bhavna.mehta.19@demo.invalid,81 Sample Road,Ahmedabad,Gujarat,380001,en,189000,10500,21000,2,49,2026-10-10,0
+DEMO-ACC-0020,Lakshmi Malhotra,9000000018,lakshmi.malhotra.20@demo.invalid,26 Demo Street,Ahmedabad,Gujarat,380009,hi,240000,10000,40000,4,132,2026-07-26,1
+DEMO-ACC-0021,Sonal Jadhav,9000000019,sonal.jadhav.21@demo.invalid,73 Sample Road,New Delhi,Delhi,110016,hi,81000,4500,9000,2,35,2026-11-03,1
+DEMO-ACC-0022,Sakshi Solanki,9000000020,sakshi.solanki.22@demo.invalid,27 Sample Road,Mumbai,Maharashtra,400050,mr,540000,22500,45000,2,70,2026-09-19,1
+DEMO-ACC-0023,Lakshmi Dubey,9000000021,lakshmi.dubey.23@demo.invalid,88 Sample Road,Nagpur,Maharashtra,440001,en,816000,17000,85000,5,138,2026-07-28,0
+DEMO-ACC-0024,Lakshmi Pandey,9000000022,lakshmi.pandey.24@demo.invalid,1 Test Avenue,Bhopal,Madhya Pradesh,462001,hi,444000,18500,37000,2,89,2026-09-20,0
+DEMO-ACC-0025,Dev Sable,9000000023,dev.sable.25@demo.invalid,29 Demo Street,Ahmedabad,Gujarat,380001,mr,666000,18500,55500,3,66,2026-10-14,1
+DEMO-ACC-0026,Divya Parekh,9000000024,divya.parekh.26@demo.invalid,11 Test Avenue,Bengaluru,Karnataka,560001,en,210000,7000,14000,2,42,2026-11-03,0
+DEMO-ACC-0027,Akash Trivedi,9000000025,akash.trivedi.27@demo.invalid,105 Mock Residency,Mysuru,Karnataka,570001,en,132000,5500,11000,2,52,2026-10-04,0
+DEMO-ACC-0028,Divya Wagh,9000000026,divya.wagh.28@demo.invalid,46 Demo Nagar,Bengaluru,Karnataka,560001,mr,240000,8000,16000,2,58,2026-10-22,0
+DEMO-ACC-0029,Omkar Shukla,9000000027,omkar.shukla.29@demo.invalid,28 Example Lane,New Delhi,Delhi,110001,en,558000,15500,77500,5,142,2026-07-25,2
+DEMO-ACC-0030,Akash Tiwari,9000000028,akash.tiwari.30@demo.invalid,50 Example Lane,Mumbai,Maharashtra,400068,mr,360000,15000,60000,4,103,2026-09-07,1
+DEMO-ACC-0031,Omkar Kadam,9000000029,omkar.kadam.31@demo.invalid,138 Test Avenue,Nagpur,Maharashtra,440001,en,324000,18000,18000,1,26,2026-11-02,0
+DEMO-ACC-0032,Aditi Dubey,9000000030,aditi.dubey.32@demo.invalid,112 Test Avenue,Bengaluru,Karnataka,560001,hi,126000,10500,21000,2,39,2026-11-07,0
+DEMO-ACC-0033,Nisha Mehta,9000000031,nisha.mehta.33@demo.invalid,112 Demo Street,Nashik,Maharashtra,422001,hi,144000,8000,8000,1,18,2026-11-30,0
+DEMO-ACC-0034,Siddharth Wagh,9000000032,siddharth.wagh.34@demo.invalid,18 Demo Nagar,Nagpur,Maharashtra,440010,en,504000,14000,70000,5,134,2026-07-25,2
+DEMO-ACC-0035,Omkar Rao,9000000033,omkar.rao.35@demo.invalid,105 Test Avenue,Bhopal,Madhya Pradesh,462001,hi,276000,11500,11500,1,29,2026-11-11,0
+DEMO-ACC-0036,Raghav Shah,9000000034,raghav.shah.36@demo.invalid,45 Mock Residency,Surat,Gujarat,395001,hi,612000,17000,34000,2,65,2026-09-22,0
+DEMO-ACC-0037,Tarun Kamath,9000000035,tarun.kamath.37@demo.invalid,83 Example Lane,Mumbai,Maharashtra,400068,mr,522000,14500,43500,3,144,2026-07-10,1
+DEMO-ACC-0038,Sakshi Mishra,9000000036,sakshi.mishra.38@demo.invalid,73 Mock Residency,Pune,Maharashtra,411001,hi,168000,7000,7000,1,18,2026-11-29,0
+DEMO-ACC-0039,Yash Khanna,9000000037,yash.khanna.39@demo.invalid,38 Demo Street,Nagpur,Maharashtra,440010,mr,216000,12000,24000,2,55,2026-10-19,0
+DEMO-ACC-0040,Akash Jain,9000000038,akash.jain.40@demo.invalid,99 Example Lane,Indore,Madhya Pradesh,452001,en,900000,25000,50000,2,80,2026-09-24,1
+DEMO-ACC-0041,Raghav Jain,9000000039,raghav.jain.41@demo.invalid,46 Demo Nagar,Ahmedabad,Gujarat,380009,hi,90000,5000,5000,1,24,2026-11-18,1
+DEMO-ACC-0042,Siddharth Mishra,9000000040,siddharth.mishra.42@demo.invalid,82 Example Lane,Nagpur,Maharashtra,440010,mr,702000,19500,39000,2,68,2026-09-26,1
+DEMO-ACC-0043,Yash Solanki,9000000041,yash.solanki.43@demo.invalid,122 Example Lane,New Delhi,Delhi,110001,en,192000,16000,16000,1,18,2026-11-08,0
+DEMO-ACC-0044,Lakshmi Shetty,9000000042,lakshmi.shetty.44@demo.invalid,71 Example Lane,New Delhi,Delhi,110001,hi,420000,17500,17500,1,22,2026-11-20,0
+DEMO-ACC-0045,Arjun Shah,9000000043,arjun.shah.45@demo.invalid,60 Example Lane,Bengaluru,Karnataka,560001,en,54000,4500,4500,1,10,2026-12-05,0
+DEMO-ACC-0046,Divya Shah,9000000044,divya.shah.46@demo.invalid,53 Example Lane,Nashik,Maharashtra,422001,mr,297000,16500,16500,1,15,2026-12-03,0
+DEMO-ACC-0047,Pooja Trivedi,9000000045,pooja.trivedi.47@demo.invalid,2 Test Avenue,Ahmedabad,Gujarat,380009,en,615000,20500,41000,2,53,2026-10-12,0
+DEMO-ACC-0048,Nikhil Shetty,9000000046,nikhil.shetty.48@demo.invalid,140 Mock Residency,Ahmedabad,Gujarat,380001,hi,360000,15000,15000,1,30,2026-10-27,0
+DEMO-ACC-0049,Kiran Naik,9000000047,kiran.naik.49@demo.invalid,104 Demo Nagar,Mysuru,Karnataka,570001,en,252000,14000,14000,1,15,2026-11-13,0
+DEMO-ACC-0050,Gaurav Solanki,9000000048,gaurav.solanki.50@demo.invalid,7 Demo Street,Nagpur,Maharashtra,440010,mr,984000,20500,90000,5,99,2026-08-24,1
