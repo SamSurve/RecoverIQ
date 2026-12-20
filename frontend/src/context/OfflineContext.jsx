@@ -18,7 +18,7 @@ import {
   removeSyncLogEntry,
 } from '../offline/idb';
 import { generateClientActionId } from '../offline/privacy';
-import { syncPendingBatch } from '../offline/syncEngine';
+import { BACKOFF_DELAYS_MS, syncPendingBatch } from '../offline/syncEngine';
 import { useAuth } from './AuthContext';
 
 export const OfflineContext = createContext(null);
@@ -237,9 +237,16 @@ export function OfflineProvider({ children }) {
         attempts: 0,
       });
       await refreshState();
+      // If browser still reports online (e.g. brief server outage on submit), schedule automatic retry.
+      if (onlineRef.current && !syncInFlightRef.current && retryTimerRef.current === null) {
+        retryTimerRef.current = window.setTimeout(() => {
+          retryTimerRef.current = null;
+          syncNow({ manual: false });
+        }, BACKOFF_DELAYS_MS[0]);
+      }
       return item;
     },
-    [refreshState],
+    [refreshState, syncNow],
   );
 
   const dismissRejected = useCallback(
