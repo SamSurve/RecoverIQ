@@ -17,7 +17,7 @@ function gpsErrorMessage(error) {
   return 'Could not capture your GPS position. Tap Retry to try again.';
 }
 
-export function useShiftLocation(token) {
+export function useShiftLocation(token, { isOnline = true } = {}) {
   const [shift, setShift] = useState(null);
   const [loadingShift, setLoadingShift] = useState(true);
   const [toggling, setToggling] = useState(false);
@@ -28,10 +28,15 @@ export function useShiftLocation(token) {
   const timerRef = useRef(null);
   const activeRef = useRef(false);
   const tokenRef = useRef(token);
+  const onlineRef = useRef(isOnline);
 
   useEffect(() => {
     tokenRef.current = token;
   }, [token]);
+
+  useEffect(() => {
+    onlineRef.current = isOnline;
+  }, [isOnline]);
 
   const stopTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -41,7 +46,7 @@ export function useShiftLocation(token) {
   }, []);
 
   const sendPing = useCallback(() => {
-    if (!activeRef.current || !tokenRef.current) return;
+    if (!activeRef.current || !tokenRef.current || !onlineRef.current) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     if (!navigator.geolocation) {
       setGpsError('This browser does not support GPS location sharing.');
@@ -93,13 +98,13 @@ export function useShiftLocation(token) {
 
   useEffect(() => {
     activeRef.current = Boolean(shift?.active);
-    if (shift?.active && token) {
+    if (shift?.active && token && isOnline) {
       startSender();
     } else {
       stopTimer();
     }
     return stopTimer;
-  }, [shift, token, startSender, stopTimer]);
+  }, [shift, token, isOnline, startSender, stopTimer]);
 
   // Restore active shift on load; stop sending if token clears.
   useEffect(() => {
@@ -107,6 +112,11 @@ export function useShiftLocation(token) {
     if (!token) {
       activeRef.current = false;
       setShift(null);
+      setLoadingShift(false);
+      stopTimer();
+      return undefined;
+    }
+    if (!isOnline) {
       setLoadingShift(false);
       stopTimer();
       return undefined;
@@ -129,7 +139,7 @@ export function useShiftLocation(token) {
     return () => {
       cancelled = true;
     };
-  }, [token, stopTimer]);
+  }, [token, isOnline, stopTimer]);
 
   // Pause pings when page is hidden; resume when visible while shift is active.
   useEffect(() => {
@@ -155,6 +165,10 @@ export function useShiftLocation(token) {
 
   const startShift = async () => {
     if (!token || toggling) return;
+    if (!onlineRef.current) {
+      setShiftError('Needs a connection to start shift location sharing.');
+      return;
+    }
     setToggling(true);
     setShiftError('');
     setGpsError('');
@@ -171,6 +185,10 @@ export function useShiftLocation(token) {
 
   const endShift = async () => {
     if (!token || toggling) return;
+    if (!onlineRef.current) {
+      setShiftError('Needs a connection to end your active shift.');
+      return;
+    }
     setToggling(true);
     setShiftError('');
     stopTimer();
