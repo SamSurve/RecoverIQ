@@ -8,6 +8,7 @@ stay identical. Offline sync can never mark a case PAID or CLOSED.
 from __future__ import annotations
 
 import logging
+import threading
 from datetime import datetime
 from typing import Any
 
@@ -26,6 +27,9 @@ from app.services.promises import PromiseError, create_promise
 from app.utils.offline import normalize_client_action_id, normalize_utc
 
 logger = logging.getLogger("recoveriq.sync")
+# Serialize in-process SYNC_BATCH_APPLIED audit appends to avoid hash-chain forks/collisions.
+# Multi-instance deployments should coordinate audit appends via DB lock/advisory lock.
+_SYNC_AUDIT_LOCK = threading.Lock()
 
 MAX_SYNC_BODY_BYTES = 256 * 1024
 ALLOWED_ACTION_KEYS = frozenset({"client_action_id", "type", "case_id", "payload", "captured_at"})
@@ -341,22 +345,23 @@ def process_sync_batch(
         else:
             rejected += 1
 
-    log_action(
-        session,
-        action="SYNC_BATCH_APPLIED",
-        entity_type="sync_batch",
-        entity_id=None,
-        actor_id=agent.id,
-        actor_role=agent.role.value,
-        details={
-            "total": len(results),
-            "applied": applied,
-            "duplicate_ignored": duplicate_ignored,
-            "rejected": rejected,
-            "applied_by_type": applied_by_type,
-        },
-    )
-    session.commit()
+    with _SYNC_AUDIT_LOCK:
+        log_action(
+            session,
+            action="SYNC_BATCH_APPLIED",
+            entity_type="sync_batch",
+            entity_id=None,
+            actor_id=agent.id,
+            actor_role=agent.role.value,
+            details={
+                "total": len(results),
+                "applied": applied,
+                "duplicate_ignored": duplicate_ignored,
+                "rejected": rejected,
+                "applied_by_type": applied_by_type,
+            },
+        )
+        session.commit()
 
     return {
         "total": len(results),
