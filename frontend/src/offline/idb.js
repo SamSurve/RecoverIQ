@@ -1,15 +1,17 @@
 import { sanitizeCaseBundle, sanitizeWorklistItem, stripSensitiveKeys } from './privacy';
 
 const DB_NAME = 'recoveriq-offline-v1';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 const STORE_WORKLIST = 'worklist';
 const STORE_CASES = 'cases';
 const STORE_OUTBOX = 'outbox';
 const STORE_SYNC_LOG = 'sync_log';
-const ALL_STORES = [STORE_WORKLIST, STORE_CASES, STORE_OUTBOX, STORE_SYNC_LOG];
+const STORE_META = 'meta';
+const ALL_STORES = [STORE_WORKLIST, STORE_CASES, STORE_OUTBOX, STORE_SYNC_LOG, STORE_META];
 
 let dbPromise = null;
+let memorySyncSession = null;
 
 export function isIndexedDbAvailable() {
   return typeof globalThis !== 'undefined' && typeof globalThis.indexedDB !== 'undefined' && globalThis.indexedDB !== null;
@@ -41,6 +43,9 @@ function openDatabase() {
       if (!db.objectStoreNames.contains(STORE_SYNC_LOG)) {
         const log = db.createObjectStore(STORE_SYNC_LOG, { keyPath: 'client_action_id' });
         log.createIndex('owner_user_id', 'owner_user_id', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(STORE_META)) {
+        db.createObjectStore(STORE_META, { keyPath: 'key' });
       }
     };
 
@@ -106,12 +111,111 @@ function reqToValue(request) {
 }
 
 export async function clearAllOfflineData() {
+  memorySyncSession = null;
   if (!isIndexedDbAvailable()) return;
   await runTx(ALL_STORES, 'readwrite', (tx) => {
     ALL_STORES.forEach((name) => {
       tx.objectStore(name).clear();
     });
   });
+}
+
+function hasSubtleCrypto() {
+  return (
+    typeof globalThis !== 'undefined' &&
+    typeof globalThis.crypto?.subtle?.generateKey === 'function' &&
+    typeof globalThis.crypto?.subtle?.encrypt === 'function' &&
+    typeof globalThis.crypto?.subtle?.decrypt === 'function'
+  );
+}
+
+export async function clearEncryptedSyncToken() {
+  memorySyncSession = null;
+  if (!isIndexedDbAvailable()) return;
+  await runTx([STORE_META], 'readwrite', (tx) => {
+    tx.objectStore(STORE_META).delete('sync_token');
+    tx.objectStore(STORE_META).delete('sync_key');
+  });
+}
+
+export async function saveEncryptedSyncToken(ownerUserId, syncToken, expiresInSeconds) {
+  const numericOwner = Number(ownerUserId);
+  if (!syncToken || !Number.isFinite(numericOwner)) {
+    await clearEncryptedSyncToken();
+    return;
+  }
+  const expiresAt = Date.now() + Math.max(60, Number(expiresInSeconds || 8 * 3600)) * 1000;
+  memorySyncSession = { owner_user_id: numericOwner, token: syncToken, expires_at: expiresAt };
+
+  // Never store a plaintext sync token in IndexedDB, sessionStorage, or localStorage.
+  if (!isIndexedDbAvailable() || !hasSubtleCrypto()) return;
+  try {
+    const key = await globalThis.crypto.subtle.generateKey(
+      { name: 'AES-GCM', length: 256 },
+      false, // non-extractable CryptoKey
+      ['encrypt', 'decrypt'],
+    );
+    const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+    const encoded = new TextEncoder().encode(syncToken);
+    const ciphertext = await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoded);
+
+    await runTx([STORE_META], 'readwrite', (tx) => {
+      const store = tx.objectStore(STORE_META);
+      store.put({ key: 'sync_key', owner_user_id: numericOwner, crypto_key: key });
+      store.put({
+        key: 'sync_token',
+        owner_user_id: numericOwner,
+        iv,
+        ciphertext,
+        expires_at: expiresAt,
+      });
+    });
+  } catch {
+    // Fall back safely to memory-only sync token if Web Crypto fails.
+  }
+}
+
+export async function readDecryptedSyncToken(ownerUserId) {
+  const numericOwner = Number(ownerUserId);
+  const now = Date.now();
+
+  if (memorySyncSession) {
+    if (memorySyncSession.owner_user_id === numericOwner && memorySyncSession.expires_at > now) {
+      return memorySyncSession.token;
+    }
+    if (memorySyncSession.owner_user_id !== numericOwner || memorySyncSession.expires_at <= now) {
+      memorySyncSession = null;
+    }
+  }
+
+  if (!isIndexedDbAvailable() || !hasSubtleCrypto()) return null;
+  try {
+    const db = await openDatabase();
+    const tx = db.transaction([STORE_META], 'readonly');
+    const store = tx.objectStore(STORE_META);
+    const [keyRec, tokRec] = await Promise.all([
+      reqToValue(store.get('sync_key')),
+      reqToValue(store.get('sync_token')),
+    ]);
+    if (!keyRec?.crypto_key || !tokRec?.ciphertext || !tokRec?.iv) return null;
+    if (Number(tokRec.owner_user_id) !== numericOwner || Number(keyRec.owner_user_id) !== numericOwner) {
+      return null;
+    }
+    if (Number(tokRec.expires_at || 0) <= now) {
+      await clearEncryptedSyncToken();
+      return null;
+    }
+    const plainBuf = await globalThis.crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: tokRec.iv },
+      keyRec.crypto_key,
+      tokRec.ciphertext,
+    );
+    const token = new TextDecoder().decode(plainBuf);
+    memorySyncSession = { owner_user_id: numericOwner, token, expires_at: Number(tokRec.expires_at) };
+    return token;
+  } catch {
+    return null;
+  }
 }
 
 export async function clearCaseCachesOnly() {
@@ -132,7 +236,11 @@ export async function ensureOwnerOrClear(ownerUserId) {
       const req = tx.objectStore(storeName).getAll();
       req.onsuccess = () => {
         const rows = req.result || [];
-        if (rows.some((row) => Number(row?.owner_user_id) !== numericOwner)) {
+        if (
+          rows.some(
+            (row) => row?.owner_user_id !== undefined && Number(row.owner_user_id) !== numericOwner,
+          )
+        ) {
           foreignFound = true;
         }
       };

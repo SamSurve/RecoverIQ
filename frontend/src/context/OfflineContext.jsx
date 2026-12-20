@@ -29,7 +29,7 @@ function readInitialOnline() {
 }
 
 export function OfflineProvider({ children }) {
-  const { token, user, isAuthenticated, expireSessionPreserveOutbox } = useAuth();
+  const { token, syncToken, clearSyncToken, user, isAuthenticated, expireSessionPreserveOutbox } = useAuth();
   const isAgent = Boolean(isAuthenticated && user?.role === 'AGENT');
 
   const [isOnline, setIsOnline] = useState(readInitialOnline);
@@ -45,13 +45,15 @@ export function OfflineProvider({ children }) {
   const syncInFlightRef = useRef(false);
   const retryTimerRef = useRef(null);
   const tokenRef = useRef(token);
+  const syncTokenRef = useRef(syncToken);
   const userRef = useRef(user);
   const onlineRef = useRef(isOnline);
 
   useEffect(() => {
     tokenRef.current = token;
+    syncTokenRef.current = syncToken;
     userRef.current = user;
-  }, [token, user]);
+  }, [token, syncToken, user]);
 
   useEffect(() => {
     onlineRef.current = isOnline;
@@ -91,7 +93,7 @@ export function OfflineProvider({ children }) {
 
   const syncNow = useCallback(
     async ({ manual = false } = {}) => {
-      const activeToken = tokenRef.current;
+      const activeToken = syncTokenRef.current || tokenRef.current;
       const activeUser = userRef.current;
       if (!activeToken || !activeUser || activeUser.role !== 'AGENT') return null;
       if (!onlineRef.current) {
@@ -114,6 +116,9 @@ export function OfflineProvider({ children }) {
           ownerUserId: activeUser.id,
           apiSyncBatch: (tok, actions) => agentApi.syncBatch(tok, actions),
           onUnauthorized: () => {
+            if (typeof clearSyncToken === 'function') {
+              clearSyncToken();
+            }
             if (typeof expireSessionPreserveOutbox === 'function') {
               expireSessionPreserveOutbox(
                 'Your session expired. Sign in again to sync pending actions.',
@@ -164,7 +169,7 @@ export function OfflineProvider({ children }) {
         setIsSyncing(false);
       }
     },
-    [clearRetryTimer, expireSessionPreserveOutbox, refreshState],
+    [clearRetryTimer, clearSyncToken, expireSessionPreserveOutbox, refreshState],
   );
 
   // Track browser online/offline transitions and trigger sync automatically on reconnect.
@@ -173,7 +178,7 @@ export function OfflineProvider({ children }) {
       onlineRef.current = true;
       setIsOnline(true);
       setLastSyncMessage('');
-      if (userRef.current?.role === 'AGENT' && tokenRef.current) {
+      if (userRef.current?.role === 'AGENT' && (syncTokenRef.current || tokenRef.current)) {
         syncNow({ manual: false });
       }
     };

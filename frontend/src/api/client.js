@@ -79,10 +79,11 @@ export const authApi = {
       body: { username, password },
       skipAuthRedirect: true,
     }),
-  logout: (token) =>
+  logout: (token, syncToken = null) =>
     apiRequest('/auth/logout', {
       method: 'POST',
       token,
+      body: syncToken ? { sync_token: syncToken } : undefined,
       skipAuthRedirect: true,
     }),
   refresh: (token) =>
@@ -102,6 +103,7 @@ export const agentApi = {
     return apiRequest(`/cases?${params.toString()}`, { token });
   },
   getCaseDetail: (token, caseId) => apiRequest(`/cases/${caseId}`, { token }),
+  getNextActions: (token, caseId) => apiRequest(`/cases/${caseId}/next-actions`, { token }),
   revealContact: (token, caseId, reason) =>
     apiRequest(`/cases/${caseId}/reveal-contact`, {
       method: 'POST',
@@ -193,6 +195,31 @@ export const managerApi = {
     return apiRequest(`/cases?${params.toString()}`, { token });
   },
   getCaseDetail: (token, caseId) => apiRequest(`/cases/${caseId}`, { token }),
+  getNextActions: (token, caseId) => apiRequest(`/cases/${caseId}/next-actions`, { token }),
+  setScoreOverride: (token, caseId, payload) =>
+    apiRequest(`/cases/${caseId}/score-override`, {
+      method: 'POST',
+      token,
+      body: payload,
+    }),
+  revokeScoreOverride: (token, caseId) =>
+    apiRequest(`/cases/${caseId}/score-override/revoke`, {
+      method: 'POST',
+      token,
+    }),
+  getLearningOutcomes: (token) => apiRequest('/learning/outcomes', { token }),
+  getLearningSuggestions: (token, status) => {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    return apiRequest(`/learning/suggestions${qs}`, { token });
+  },
+  runLearning: (token) => apiRequest('/learning/run', { method: 'POST', token }),
+  decideLearningSuggestion: (token, suggestionId, { decision, note }) =>
+    apiRequest(`/learning/suggestions/${suggestionId}/decide`, {
+      method: 'POST',
+      token,
+      body: { decision, note },
+    }),
+  rescoreOpenCases: (token) => apiRequest('/learning/rescore', { method: 'POST', token }),
   updateContactPreference: (token, caseId, { doNotContact, reason }) =>
     apiRequest(`/cases/${caseId}/contact-preference`, {
       method: 'POST',

@@ -1,7 +1,7 @@
 import { maskAccount, maskEmail, maskPhone } from '../utils/masking';
 
 const SENSITIVE_KEY_RE =
-  /^(access_?token|token|password|passwd|secret|authorization|jwt|api_?key|credential|revealed_?phone|account_number)$/i;
+  /^(access_?token|sync_?token|token|password|passwd|secret|authorization|jwt|api_?key|credential|revealed_?phone|account_number)$/i;
 const PAY_TOKEN_URL_RE = /\/pay\/[A-Za-z0-9_-]{8,}/g;
 
 export function stripSensitiveKeys(value) {
@@ -93,6 +93,10 @@ export function sanitizeCaseBundle(ownerUserId, bundle = {}) {
     ? bundle.timeline.map((event) => stripSensitiveKeys(event))
     : [];
 
+  const sanitizedNextActions = Array.isArray(bundle.nextActions)
+    ? bundle.nextActions.map((item) => stripSensitiveKeys(item))
+    : [];
+
   return {
     detail: rawDetail,
     timeline: sanitizedTimeline,
@@ -101,6 +105,7 @@ export function sanitizeCaseBundle(ownerUserId, bundle = {}) {
     promises: sanitizedPromises,
     disputes: sanitizedDisputes,
     notes: ownNotes,
+    nextActions: sanitizedNextActions,
   };
 }
 

@@ -3,7 +3,10 @@ import { authApi, setUnauthorizedHandler } from '../api/client';
 import {
   clearAllOfflineData,
   clearCaseCachesOnly,
+  clearEncryptedSyncToken,
   ensureOwnerOrClear,
+  readDecryptedSyncToken,
+  saveEncryptedSyncToken,
 } from '../offline/idb';
 
 const TOKEN_KEY = 'recoveriq.token';
@@ -34,6 +37,7 @@ function clearStorage() {
 
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY));
+  const [syncToken, setSyncToken] = useState(null);
   const [user, setUser] = useState(() => readStoredUser());
   const [initializing, setInitializing] = useState(() => Boolean(sessionStorage.getItem(TOKEN_KEY)));
   const [authNotice, setAuthNotice] = useState('');
@@ -43,11 +47,16 @@ export function AuthProvider({ children }) {
   const lastActiveRef = useRef(Number(sessionStorage.getItem(LAST_ACTIVE_KEY)) || Date.now());
   const lastRefreshRef = useRef(Date.now());
   const tokenRef = useRef(token);
+  const syncTokenRef = useRef(null);
   const idleWarningRef = useRef(false);
 
   useEffect(() => {
     tokenRef.current = token;
   }, [token]);
+
+  useEffect(() => {
+    syncTokenRef.current = syncToken;
+  }, [syncToken]);
 
   useEffect(() => {
     idleWarningRef.current = idleWarning;
@@ -60,6 +69,10 @@ export function AuthProvider({ children }) {
     setIdleWarning(false);
     setIdleSecondsLeft(60);
     setAuthNotice(notice);
+    if (wipeOutbox) {
+      setSyncToken(null);
+      syncTokenRef.current = null;
+    }
     const cleanup = wipeOutbox ? clearAllOfflineData() : clearCaseCachesOnly();
     Promise.resolve(cleanup).catch(() => {});
     if (typeof window !== 'undefined') {
@@ -76,15 +89,32 @@ export function AuthProvider({ children }) {
     [clearSession],
   );
 
+  const clearSyncToken = useCallback(() => {
+    setSyncToken(null);
+    syncTokenRef.current = null;
+    Promise.resolve(clearEncryptedSyncToken()).catch(() => {});
+  }, []);
+
   const logout = useCallback(
     async (notice = '') => {
       const currentToken = tokenRef.current;
+      const currentSyncToken = syncTokenRef.current;
       clearSession(notice, { wipeOutbox: true });
-      if (currentToken) {
+      if (currentToken || currentSyncToken) {
         try {
-          await authApi.logout(currentToken);
-        } catch {
-          // Local session and offline storage are already cleared; ignore offline logout errors.
+          if (currentToken) {
+            await authApi.logout(currentToken, currentSyncToken);
+          } else {
+            await authApi.logout(currentSyncToken, null);
+          }
+        } catch (err) {
+          if (currentToken && currentSyncToken && err?.status === 401) {
+            try {
+              await authApi.logout(currentSyncToken, null);
+            } catch {
+              // Local session and offline storage are already cleared; ignore offline errors.
+            }
+          }
         }
       }
     },
@@ -97,6 +127,19 @@ export function AuthProvider({ children }) {
       await ensureOwnerOrClear(response.user.id);
     } catch {
       // Non-fatal if browser blocks IndexedDB.
+    }
+    if (response.sync_token && response.user.role === 'AGENT') {
+      setSyncToken(response.sync_token);
+      syncTokenRef.current = response.sync_token;
+      await saveEncryptedSyncToken(
+        response.user.id,
+        response.sync_token,
+        response.sync_expires_in,
+      );
+    } else {
+      setSyncToken(null);
+      syncTokenRef.current = null;
+      await clearEncryptedSyncToken().catch(() => {});
     }
     const now = Date.now();
     sessionStorage.setItem(TOKEN_KEY, response.access_token);
@@ -126,23 +169,55 @@ export function AuthProvider({ children }) {
 
     const savedLastActive = Number(sessionStorage.getItem(LAST_ACTIVE_KEY)) || 0;
     if (savedLastActive && Date.now() - savedLastActive >= IDLE_TIMEOUT_MS) {
-      logout('You were signed out after 15 minutes of inactivity.');
-      setInitializing(false);
+      const storedUser = readStoredUser();
+      const finishIdleLogout = (storedSync) => {
+        if (storedSync) {
+          syncTokenRef.current = storedSync;
+        }
+        logout('You were signed out after 15 minutes of inactivity.');
+        setInitializing(false);
+      };
+      if (storedUser?.role === 'AGENT') {
+        readDecryptedSyncToken(storedUser.id)
+          .catch(() => null)
+          .then((storedSync) => {
+            if (!cancelled) finishIdleLogout(storedSync);
+          });
+        return () => {
+          cancelled = true;
+        };
+      }
+      finishIdleLogout(null);
       return undefined;
     }
 
     authApi
       .me(savedToken)
-      .then((profile) => {
+      .then(async (profile) => {
         if (cancelled) return;
         sessionStorage.setItem(USER_KEY, JSON.stringify(profile));
         setUser(profile);
+        if (profile?.role === 'AGENT') {
+          const restoredSync = await readDecryptedSyncToken(profile.id).catch(() => null);
+          if (!cancelled && restoredSync) {
+            setSyncToken(restoredSync);
+            syncTokenRef.current = restoredSync;
+          }
+        }
         setInitializing(false);
       })
-      .catch((err) => {
+      .catch(async (err) => {
         if (cancelled) return;
-        // Network error (offline reload): preserve session so cached worklist & outbox stay usable.
+        // Network error (offline reload): preserve session & restore encrypted sync token so outbox syncs on reconnect.
         if (err?.status === 0 || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+          const storedUser = readStoredUser();
+          if (storedUser?.role === 'AGENT') {
+            const restoredSync = await readDecryptedSyncToken(storedUser.id).catch(() => null);
+            if (!cancelled && restoredSync) {
+              setSyncToken(restoredSync);
+              syncTokenRef.current = restoredSync;
+            }
+          }
           setInitializing(false);
           return;
         }
@@ -244,6 +319,8 @@ export function AuthProvider({ children }) {
   const value = useMemo(
     () => ({
       token,
+      syncToken,
+      clearSyncToken,
       user,
       initializing,
       authNotice,
@@ -258,6 +335,8 @@ export function AuthProvider({ children }) {
     }),
     [
       token,
+      syncToken,
+      clearSyncToken,
       user,
       initializing,
       authNotice,
