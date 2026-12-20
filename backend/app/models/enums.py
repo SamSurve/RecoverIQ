@@ -154,3 +154,23 @@ ALLOWED_NOTE_LANGUAGES: tuple[str, ...] = (
     "te",
     "ur",
 )
+
+
+class SuggestionStatus(str, enum.Enum):
+    """Review status for a rule-weight tuning suggestion."""
+
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+
+
+class CaseOutcome(str, enum.Enum):
+    """Confirmed case outcome buckets used by the learning loop."""
+
+    PAID_IN_FULL = "PAID_IN_FULL"
+    PARTIAL_PAID = "PARTIAL_PAID"
+    PROMISE_KEPT = "PROMISE_KEPT"
+    PROMISE_BROKEN = "PROMISE_BROKEN"
+    NO_CONTACT = "NO_CONTACT"
+    DISPUTED = "DISPUTED"
+    STILL_OPEN = "STILL_OPEN"

@@ -82,6 +82,7 @@ class Case(Base):
     account: Mapped[LoanAccount] = relationship(back_populates="case")
     assigned_agent: Mapped[User | None] = relationship(foreign_keys=[assigned_agent_id])
     risk_scores: Mapped[list[RiskScore]] = relationship(back_populates="case")
+    score_overrides: Mapped[list[CaseScoreOverride]] = relationship(back_populates="case")
     allocations: Mapped[list[Allocation]] = relationship(back_populates="case")
     visits: Mapped[list[Visit]] = relationship(back_populates="case")
     contact_attempts: Mapped[list[ContactAttempt]] = relationship(back_populates="case")
@@ -108,6 +109,38 @@ class RiskScore(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
 
     case: Mapped[Case] = relationship(back_populates="risk_scores")
+
+
+class CaseScoreOverride(Base):
+    """Temporary manager score override stored separately from computed risk_scores."""
+
+    __tablename__ = "case_score_overrides"
+    __table_args__ = (
+        CheckConstraint(
+            "original_score >= 0 AND original_score <= 100",
+            name="ck_score_overrides_original_range",
+        ),
+        CheckConstraint(
+            "override_score >= 0 AND override_score <= 100",
+            name="ck_score_overrides_override_range",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    case_id: Mapped[int] = mapped_column(ForeignKey("cases.id"), nullable=False, index=True)
+    original_score: Mapped[int] = mapped_column(Integer, nullable=False)
+    override_score: Mapped[int] = mapped_column(Integer, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, index=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    revoked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    expired_audited_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+    case: Mapped[Case] = relationship(back_populates="score_overrides")
+    creator: Mapped[User] = relationship(foreign_keys=[created_by])
+    revoker: Mapped[User | None] = relationship(foreign_keys=[revoked_by])
 
 
 class Allocation(Base):

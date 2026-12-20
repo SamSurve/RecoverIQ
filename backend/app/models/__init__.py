@@ -1,6 +1,12 @@
 """RecoverIQ SQLAlchemy ORM models, enums, and settlement guard exports."""
 
-from app.models.cases import Allocation, Case, RiskScore, mark_case_paid_or_closed
+from app.models.cases import (
+    Allocation,
+    Case,
+    CaseScoreOverride,
+    RiskScore,
+    mark_case_paid_or_closed,
+)
 from app.models.engagement import (
     BorrowerNote,
     ContactAttempt,
@@ -13,6 +19,7 @@ from app.models.engagement import (
 from app.models.enums import (
     ALLOWED_NOTE_LANGUAGES,
     CaseChannel,
+    CaseOutcome,
     CaseStatus,
     ContactChannel,
     ContactStatus,
@@ -26,9 +33,16 @@ from app.models.enums import (
     PaymentMode,
     PaymentStatus,
     PromiseStatus,
+    SuggestionStatus,
     UserRole,
 )
-from app.models.governance import DEFAULT_CONFIG_SETTINGS, AuditLog, ConfigSetting, RevokedToken
+from app.models.governance import (
+    DEFAULT_CONFIG_SETTINGS,
+    AuditLog,
+    ConfigSetting,
+    RevokedToken,
+    ScoringSuggestion,
+)
 from app.models.tracking import AgentLocation, AgentShift
 from app.models.users import Borrower, LoanAccount, User
 
@@ -42,6 +56,8 @@ __all__ = [
     "BorrowerNote",
     "Case",
     "CaseChannel",
+    "CaseOutcome",
+    "CaseScoreOverride",
     "CaseStatus",
     "ConfigSetting",
     "ContactAttempt",
@@ -65,6 +81,8 @@ __all__ = [
     "PromiseStatus",
     "RevokedToken",
     "RiskScore",
+    "ScoringSuggestion",
+    "SuggestionStatus",
     "User",
     "UserRole",
     "Visit",

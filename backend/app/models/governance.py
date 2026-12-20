@@ -5,10 +5,11 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, ForeignKey, Integer, String
+from sqlalchemy import JSON, CheckConstraint, Enum, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, UTCDateTime, utc_now
+from app.models.enums import SuggestionStatus
 
 DEFAULT_CONFIG_SETTINGS: dict[str, str] = {
     "quiet_hours_start": "20:00",
@@ -33,6 +34,15 @@ DEFAULT_CONFIG_SETTINGS: dict[str, str] = {
     "sentiment_positive_threshold": "0.25",
     "sentiment_negative_threshold": "-0.25",
     "sentiment_min_notes": "3",
+    # Module 9B transparent rule-weight tuning and retention settings.
+    "scoring_model_version": "rules-v1",
+    "scoring_weight_dpd": "35",
+    "scoring_weight_missed_emis": "20",
+    "scoring_weight_overdue_amount": "15",
+    "scoring_weight_broken_promises": "15",
+    "scoring_weight_days_since_last_payment": "15",
+    "learning_min_cases": "20",
+    "learning_retention_days": "365",
 }
 
 
@@ -72,3 +82,35 @@ class ConfigSetting(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     key: Mapped[str] = mapped_column(String(80), unique=True, nullable=False)
     value: Mapped[str] = mapped_column(String(255), nullable=False)
+
+
+class ScoringSuggestion(Base):
+    """Proposed rule-weight tuning adjustment awaiting manager approval or rejection."""
+
+    __tablename__ = "scoring_suggestions"
+    __table_args__ = (
+        CheckConstraint("current_weight >= 0", name="ck_scoring_suggestions_current_non_neg"),
+        CheckConstraint("proposed_weight >= 0", name="ck_scoring_suggestions_proposed_non_neg"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    factor: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    current_weight: Mapped[float] = mapped_column(Float, nullable=False)
+    proposed_weight: Mapped[float] = mapped_column(Float, nullable=False)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    status: Mapped[SuggestionStatus] = mapped_column(
+        Enum(
+            SuggestionStatus,
+            name="suggestion_status",
+            native_enum=False,
+            validate_strings=True,
+            length=16,
+        ),
+        nullable=False,
+        default=SuggestionStatus.PENDING,
+        index=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
+    decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
