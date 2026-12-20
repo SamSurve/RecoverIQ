@@ -289,3 +289,43 @@ There is **no** `POST`, `PUT`, `PATCH`, or `DELETE` endpoint for `/audit`.
 ### Audit Events Logged (Module 5B, Hash-Chained, Counts Only)
 - `SYNC_BATCH_APPLIED` (`total`, `applied`, `duplicate_ignored`, `rejected`, `applied_by_type` — zero PII, zero note text, zero GPS coordinates)
 - Normal per-action rows (`VISIT_CHECKIN`, `CALL_LOGGED`, `NOTE_CAPTURED`, `PROMISE_CREATED`) now also record boolean `recorded_offline`.
+
+---
+
+## Module 9B: Learning Loop, Manager Score Override, Sync Token & Hardening
+
+> **Governance & Privacy Invariants:** Rule-weight tuning only **suggests** — no score, route, or allocation changes without explicit `L1_MANAGER` / `EXECUTIVE` approval. No ML accuracy claims. Language, state, city, pin code, and protected attributes are strictly banned from scoring inputs. Override audit rows store IDs and numeric values only (no freeform reason text, no PII). Nothing here marks a case `PAID` or `CLOSED`.
+
+### Learning Loop & Next Actions
+| Method | Path | Auth / Roles | Description |
+|--------|------|--------------|-------------|
+| `GET` | `/learning/outcomes` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` (`AGENT` -> `403`) | Returns real confirmed outcome counts and rates (`PAID_IN_FULL`, `PARTIAL_PAID`, `PROMISE_KEPT`, `PROMISE_BROKEN`, `NO_CONTACT`, `DISPUTED`, `STILL_OPEN`) overall, by score band, and by scoring factor with sample sizes, `min_cases`, `enough_data`, and active model version/weights. |
+| `POST` | `/learning/run` | `L1_MANAGER`, `EXECUTIVE` only (`L2`/`AGENT` -> `403`) | Recomputes rule-weight tuning suggestions (`±20%` cap, `[0, factor_cap]`, inward rounding) when `decided_cases >= learning_min_cases`. Replaces older `PENDING` rows for the same factor. Returns honest `"Not enough data yet"` when below minimum. Rate-limited (`30/min/user`). |
+| `GET` | `/learning/suggestions` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` (`AGENT` -> `403`) | Optional `?status=PENDING\|APPROVED\|REJECTED`. Returns suggestions with evidence JSON, decider metadata, and active weights/version. |
+| `POST` | `/learning/suggestions/{id}/decide` | `L1_MANAGER`, `EXECUTIVE` only (`L2`/`AGENT` -> `403`) | Body `{decision: APPROVE\|REJECT, note (required, >= 3 chars), extra="forbid"}`. Re-checks bounds/active weight atomically (`409` on replay/stale). On `APPROVE`: updates `config_settings.scoring_weight_<factor>`, bumps `scoring_model_version` (`rules-v2`, ...), audits `LEARNING_WEIGHT_APPROVED`, does **not** auto-rescore. |
+| `POST` | `/learning/rescore` | `L1_MANAGER`, `EXECUTIVE` only (`L2`/`AGENT` -> `403`) | Rescores open cases only using active approved weights, appends new `risk_scores` history rows, skips `PAID`/`CLOSED` cases, and returns `{model_version, rescored_count, skipped_closed_count, moved_bands_count, band_moves}` (`CASE-XXXX` only). |
+| `GET` | `/cases/{id}/next-actions` | Assigned `AGENT` or manager in scope (`403` otherwise) | Computes read-only next-best-action hints from `backend/app/data/next_actions.json` with plain-language reasons and structured evidence (never echoes raw note text, never executes automatically). |
+
+### Manager Score Override
+| Method | Path | Auth / Roles | Description |
+|--------|------|--------------|-------------|
+| `POST` | `/cases/{id}/score-override` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` in scope (`AGENT` -> `403`) | Body `{new_band: HIGH\|MEDIUM\|LOW` **or** `new_score: 0..100` (exactly one), `reason (>= 10 chars)`, `expires_in_days (1..30, default 7)`, `extra="forbid"}`. `L2_MANAGER` limited to own team and `±30` points; `PAID`/`CLOSED` return `409`. Stores row in `case_score_overrides` without altering `cases.risk_score` or `risk_scores` history. Governs queue ordering, band filtering, and routing while active. |
+| `POST` | `/cases/{id}/score-override/revoke` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` in scope (`AGENT` -> `403`) | Revokes active override (`404` if none, `409` on `PAID`/`CLOSED`) so computed score governs immediately. |
+
+### Agent Sync Token & Auth Updates
+- `POST /auth/login`: returns `sync_token` and `sync_expires_in` (`SYNC_TOKEN_HOURS * 3600`, default `8h`) for `AGENT` accounts only (`null` for managers/executives). `access_token` stays at `15` minutes (`token_use="access"`).
+- `token_use="sync"` (`scope="sync:batch"`) is accepted **exclusively** on `POST /sync/batch` and `POST /auth/logout` (self-revocation only); it returns `401` on `/auth/refresh` and every other route.
+- `POST /auth/logout`: accepts optional body `{sync_token}` to revoke both the caller's access token and own sync token (cross-user sync revocation ignored). Also accepts caller's `sync_token` as Bearer if `access_token` already expired.
+
+### Config, Rate Limiting & Security Headers
+- `GET/PUT /config/settings`: added `learning_min_cases` (`5..500`, default `20`) and `learning_retention_days` (`30..3650`, default `365`). `scoring_weight_*` and `scoring_model_version` are intentionally excluded from `PUT /config/settings` (`422`).
+- Rate limiting: `POST /auth/login` (`LOGIN_RATE_LIMIT_PER_MINUTE`, default `20/min/IP`), `POST /auth/refresh`, `/pay/{token}/*`, `/learning/*` write routes, and override endpoints return `429` with `Retry-After`. Proxy headers are ignored unless `TRUST_PROXY_HEADERS=true` (reads right-to-left using `TRUSTED_PROXY_COUNT`).
+- Security headers on all API responses: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Cache-Control: no-store` on authenticated JSON prefixes (including `/learning`).
+
+### Audit Events Logged (Module 9B, Hash-Chained, No PII)
+- `LEARNING_RUN` (`enough_data`, `decided_cases`, `min_cases`, `created_count`, `superseded_count`, `model_version`)
+- `LEARNING_WEIGHT_APPROVED` (`suggestion_id`, `factor`, `old_weight`, `new_weight`, `old_model_version`, `new_model_version`)
+- `LEARNING_WEIGHT_REJECTED` (`suggestion_id`, `factor`, `current_weight`, `proposed_weight`)
+- `CASES_RESCORED` (`model_version`, `rescored_count`, `skipped_closed_count`, `moved_bands_count`)
+- `SCORE_OVERRIDDEN`, `SCORE_OVERRIDE_REVOKED`, `SCORE_OVERRIDE_EXPIRED` (IDs and numeric scores/delta/days **only** — no reason text)
+- `LEARNING_RECORDS_PRUNED` (counts only)

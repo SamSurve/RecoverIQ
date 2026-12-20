@@ -183,7 +183,17 @@ stateDiagram-v2
     CANCELLED --> [*]
 ```
 
-### Tables (18)
+### Module 9B: Learning Loop, Score Override, Sync Token & Hardening
+- **Schema & config (20 tables total):** Added `scoring_suggestions` (`models/governance.py`) and `case_score_overrides` (`models/cases.py`), plus `SuggestionStatus` / `CaseOutcome` enums (`models/enums.py`) and config defaults (`scoring_model_version=rules-v1`, `scoring_weight_*`, `learning_min_cases=20`, `learning_retention_days=365`).
+- **Config-backed scoring & fairness guard (`services/scoring.py`):** Loads active weights and version from `config_settings` (`intake.py` and `promises.py` read them automatically), defines `ALLOWED_SCORING_FACTORS`, `FACTOR_WEIGHT_CAPS`, and `FORBIDDEN_SCORING_INPUTS`, and enforces `validate_scoring_inputs()` to ban language, state, city, pin code, and protected attributes.
+- **Learning loop (`services/learning.py`, `routers/learning.py`, `data/next_actions.json`):** Deterministic confirmed-outcome classification (7 buckets), band/factor separation analytics, `±20%` inward-rounded suggestions gated by `learning_min_cases`, atomic approve/reject with version bump and zero auto-rescoring, explicit open-case rescoring preserving `risk_scores` history and skipping `PAID`/`CLOSED`, read-only next-best-action hints, and retention cleanup (`cleanup_expired_learning_records()` invoked in `main.py` lifespan loop).
+- **Score overrides (`services/overrides.py`, `routers/cases.py`, `routing.py`, `allocation.py`):** Portable correlated subquery `effective_score_sql_expr()` drives queue ordering, band filtering, and routing/allocation from active overrides without mutating `cases.risk_score` or `risk_scores`. `L2_MANAGER` limited to own team and `±30` points; `expire_stale_score_overrides()` runs periodically in `main.py`; audits carry IDs and numbers only.
+- **Strict sync token & offline auth (`core/security.py`, `routers/auth.py`, `idb.js`, `AuthContext.jsx`, `OfflineContext.jsx`):** `token_use="access"` (`15m`) vs `AGENT`-only `token_use="sync"` (`sync_token_hours=8`, accepted solely on `POST /sync/batch` and `POST /auth/logout` self-revocation). Stored in memory + Web Crypto non-extractable AES-GCM `meta` store in IndexedDB (`DB_VERSION = 2`), wiped on logout/idle/user switch/expiry; reload-after-idle restores and revokes the sync token server-side.
+- **Hardening & concurrency (`core/rate_limit.py`, `core/config.py`, `main.py`, `services/sync.py`):** Proxy-aware single-instance in-memory sliding-window rate limiter (multi-instance requires Redis), API security headers + `Cache-Control: no-store` on authenticated JSON prefixes, eager production secret validation (`len>=32`, entropy, key separation) in `lifespan`, and `_SYNC_AUDIT_LOCK` serializing in-process `SYNC_BATCH_APPLIED` hash-chain appends.
+- **Frontend UI (zero new packages):** `LearningPage.jsx` (`/learning`, L2 read-only), `ScoreOverridePanel.jsx`, `NextActionsList.jsx`, `OverrideChip` / `SuggestionStatusChip` / `NextActionPriorityChip` in `StatusChip.jsx`, `CasesPage.jsx` marker, and `CaseDetailPage.jsx` read-only hints and override banner.
+- **Demo seed:** `backend/seed/demo_outcomes.py` (26 `DEMO-M9B-*` accounts covering all 7 outcomes, idempotent, refuses production, `--cleanup`).
+
+### Tables (20)
 
 | # | Table | Key Columns & Constraints |
 |---|-------|---------------------------|
@@ -201,10 +211,12 @@ stateDiagram-v2
 | 12 | `disputes` | `id`, `case_id` (FK), `reason_code`, `reason`, `status` (`OPEN`, `IN_REVIEW`, `RESOLVED`, `REJECTED`), `owner_id` (FK), `created_by` (FK), `resolution_outcome`, `resolution_note`, `resolved_by` (FK), `created_at`, `resolved_at` |
 | 13 | `borrower_notes` | `id`, `case_id` (FK), `agent_id` (FK), `text` (encrypted `enc:v1:`), `language`, `source` (`TYPED`, `VOICE`), `reason_code`, `stated_promise_date` (informational only), `sentiment` (`POSITIVE`, `NEUTRAL`, `NEGATIVE`), `sentiment_score`, `sentiment_matches` (JSON), `sentiment_original`, `sentiment_original_score`, `sentiment_override_reason`, `sentiment_overridden_by`, `sentiment_overridden_at`, `created_at`, `client_action_id` (nullable UNIQUE), `captured_at` (UTC, nullable) |
 | 14 | `audit_logs` | `id`, `actor_id` (FK), `actor_role`, `action`, `entity_type`, `entity_id`, `details` (JSON), `created_at`, `prev_hash`, `hash` (UNIQUE) |
-| 15 | `config_settings` | `id`, `key` (UNIQUE), `value` (defaults: `quiet_hours_start=20:00`, `quiet_hours_end=08:00`, `timezone=Asia/Kolkata`, `max_contacts_per_week=3`, `nudge_channels_order=WHATSAPP,SMS,EMAIL`, `payment_link_ttl_hours=72`, `default_missed_emis=3`, `field_score_threshold=50`, `max_cases_per_agent=25`, `dpd_buckets=1-30,31-60,61-90,90+`, `promise_max_days=14`, `promise_grace_hours=24`, `promise_check_minutes=15`) |
+| 15 | `config_settings` | `id`, `key` (UNIQUE), `value` (includes routing, nudges, promises, sentiment, `scoring_model_version=rules-v1`, `scoring_weight_*`, `learning_min_cases=20`, `learning_retention_days=365`) |
 | 16 | `revoked_tokens` | `id`, `jti` (UNIQUE), `expires_at` (UTC), `revoked_at` (UTC) (added in Module 2 for logout revocation) |
 | 17 | `agent_shifts` | `id`, `agent_id` (FK, INDEX), `started_at` (UTC), `ended_at` (UTC, nullable — active when NULL) |
 | 18 | `agent_locations` | `id`, `agent_id` (FK, INDEX), `shift_id` (FK, INDEX), `latitude` (-90..90), `longitude` (-180..180), `accuracy_m` (>=0), `recorded_at` (UTC, INDEX, 7-day retention) |
+| 19 | `scoring_suggestions` | `id`, `factor`, `current_weight`, `proposed_weight`, `evidence` (JSON, zero PII), `status` (`PENDING`, `APPROVED`, `REJECTED`), `created_at`, `decided_by` (FK), `decided_at`, `decision_note` |
+| 20 | `case_score_overrides` | `id`, `case_id` (FK, INDEX), `original_score`, `override_score`, `reason` (scrubbed), `created_by` (FK), `created_at`, `expires_at` (UTC, INDEX), `revoked_at` (UTC), `revoked_by` (FK), `expired_audited_at` (UTC) |
 
 ### Enforced Schema & Domain Rules
 - **Uniqueness:** `cases.account_id`, `payments.idempotency_key`, `payment_links.token`, `loan_accounts.account_number`, `users.username`, `audit_logs.hash`, `config_settings.key`.

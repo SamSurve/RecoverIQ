@@ -244,3 +244,35 @@ Use this walkthrough to run the entire manager workflow in the browser at `http:
    - Confirm it defaults to **मराठी** (amount due, pay button, opt-out link, and `"डेमो पेमेंट, खरे पैसे नाहीत"` demo banner).
    - Toggle **हिन्दी** and **English** to show instant switching with zero personal data added.
    - Verify no note text or unmasked PII appears anywhere in `audit_logs` (`NOTE_CAPTURED` stores IDs, language, source, and sentiment label only).
+
+---
+
+## Learning loop and manager override (Module 9B)
+
+1. **Honest empty state first (1280px, `l1manager`):**
+   - Open `http://localhost:5173/login` and sign in as `l1manager`.
+   - Click **Learning** (`/learning`). Confirm **Pending suggestions** honestly shows **`Not enough data yet`** (for example `0 of 20 decided cases required`) and the banner explains **rule-weight tuning from outcomes** with no ML accuracy claim.
+   - *(Optional)* Sign in as `l2manager` to show the read-only banner, lock badges in the sidebar, and disabled governance buttons.
+2. **Seed DEMO-ONLY outcomes (refuses production):**
+   ```powershell
+   python backend/seed/demo_outcomes.py
+   ```
+   Confirm `26` `DEMO-M9B-*` cases (`24` decided across confirmed payments, promises, no-contact, plus `1` disputed and `1` still-open) are created idempotently.
+3. **Recompute, approve, and rescore (`l1manager`):**
+   - Refresh `/learning`. **Decided outcomes** updates to `24 / 20`, and all 7 outcome columns populate in **Outcome table (confirmed data only)**.
+   - Click **Recompute suggestions** → **Confirm recompute**. Review the `±20%` capped proposals and `n=...` evidence rationales (zero borrower PII).
+   - Click **Approve** on **Days past due (DPD)** (`35` → `42`), show that an empty note is blocked inline, enter a review note, and click **Confirm approve**. Point out that `Active model version` bumps from `rules-v1` to **`rules-v2`** and **Decision history** updates without auto-rescoring existing cases.
+   - Click **Rescore open cases** → **Confirm rescore**. Show the result summary (rescored open count, skipped paid/closed count, and band changes such as `CASE-0008` `LOW` to `MEDIUM`).
+4. **Manager score override on Ramesh (`l1manager`, `/cases`):**
+   - Open **Cases** (`/cases`), click **Ramesh Patil** (`CASE-0001`).
+   - Show the **Next best actions** list with plain-language reasons and the rule-based hint disclaimer (no raw note text echoed).
+   - Under **Score override**, click **Set score override**, pick **Exact score (0 to 100)** = `60` (computed score is `99` under `rules-v2`), test that a `< 10`-character reason is blocked inline, enter a reason (for example `QA review priority adjustment after field escalation`), and click **Save override**.
+   - Show the **`Manager override`** chip and active override banner in both the drawer and Cases table (`Computed 99`), and point out Ramesh immediately moved in queue order.
+5. **Agent sees override badge & read-only hints (`390px`, `agent1`):**
+   - Resize DevTools to `390px`, log out, sign in as `agent1`, and open **Ramesh Patil** (`CASE-0001`).
+   - Show the **`Manager override`** chip, amber banner (computed `99` → `60`, manager name, expiry, reason), read-only **Next best actions**, and confirm no override edit/revoke buttons appear.
+6. **Cleanup (optional):**
+   ```powershell
+   python backend/seed/demo_outcomes.py --cleanup
+   ```
+   Removes only `DEMO-M9B-*` cases and unapproved `PENDING` suggestions (never touches Ramesh, Sneha, or `DEMO-M10-*`).
