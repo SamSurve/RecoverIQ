@@ -11,6 +11,7 @@ from app.models.engagement import (
     Visit,
 )
 from app.models.enums import (
+    ALLOWED_NOTE_LANGUAGES,
     CaseChannel,
     CaseStatus,
     ContactChannel,
@@ -19,6 +20,7 @@ from app.models.enums import (
     DisputeReasonCode,
     DisputeStatus,
     EscalationAction,
+    NoteReasonCode,
     NoteSentiment,
     NoteSource,
     PaymentMode,
@@ -31,6 +33,7 @@ from app.models.tracking import AgentLocation, AgentShift
 from app.models.users import Borrower, LoanAccount, User
 
 __all__ = [
+    "ALLOWED_NOTE_LANGUAGES",
     "AgentLocation",
     "AgentShift",
     "Allocation",
@@ -51,6 +54,7 @@ __all__ = [
     "DisputeStatus",
     "EscalationAction",
     "LoanAccount",
+    "NoteReasonCode",
     "NoteSentiment",
     "NoteSource",
     "Payment",

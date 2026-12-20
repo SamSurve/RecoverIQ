@@ -29,6 +29,10 @@ DEFAULT_CONFIG_SETTINGS: dict[str, str] = {
     "cost_per_visit": "250",
     "cost_per_nudge": "2",
     "cost_per_call": "15",
+    # Module 10 rule-based sentiment thresholds and group privacy floor.
+    "sentiment_positive_threshold": "0.25",
+    "sentiment_negative_threshold": "-0.25",
+    "sentiment_min_notes": "3",
 }
 
 

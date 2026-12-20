@@ -126,3 +126,31 @@ class NoteSentiment(str, enum.Enum):
     POSITIVE = "POSITIVE"
     NEUTRAL = "NEUTRAL"
     NEGATIVE = "NEGATIVE"
+
+
+class NoteReasonCode(str, enum.Enum):
+    """Optional structured reason code captured with a borrower note."""
+
+    JOB_LOSS = "JOB_LOSS"
+    MEDICAL = "MEDICAL"
+    BUSINESS_SLOWDOWN = "BUSINESS_SLOWDOWN"
+    DISPUTE = "DISPUTE"
+    FORGOT = "FORGOT"
+    TRAVEL = "TRAVEL"
+    OTHER = "OTHER"
+
+
+ALLOWED_NOTE_LANGUAGES: tuple[str, ...] = (
+    "en",
+    "hi",
+    "mr",
+    "bn",
+    "gu",
+    "kn",
+    "ml",
+    "or",
+    "pa",
+    "ta",
+    "te",
+    "ur",
+)

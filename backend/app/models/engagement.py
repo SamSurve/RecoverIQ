@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
+    JSON,
     CheckConstraint,
     Date,
     Enum,
@@ -20,6 +21,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, UTCDateTime, utc_now
+from app.core.encryption import EncryptedString
 from app.models.enums import (
     ContactChannel,
     ContactStatus,
@@ -70,6 +72,7 @@ class ContactAttempt(Base):
         nullable=False,
     )
     message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    language: Mapped[str | None] = mapped_column(String(16), nullable=True)
     sent_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
 
     case: Mapped[Case] = relationship(back_populates="contact_attempts")
@@ -181,25 +184,35 @@ class Dispute(Base):
 
 
 class BorrowerNote(Base):
-    """Typed or voice-transcribed borrower note with language and sentiment."""
+    """Typed or voice-transcribed borrower note with encrypted text and rule-based sentiment."""
 
     __tablename__ = "borrower_notes"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     case_id: Mapped[int] = mapped_column(ForeignKey("cases.id"), nullable=False, index=True)
     agent_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
-    text: Mapped[str] = mapped_column(Text, nullable=False)
+    text: Mapped[str] = mapped_column(EncryptedString(), nullable=False)
     language: Mapped[str] = mapped_column(String(16), nullable=False, default="en")
     source: Mapped[NoteSource] = mapped_column(
         Enum(NoteSource, name="note_source", native_enum=False, validate_strings=True),
         nullable=False,
         default=NoteSource.TYPED,
     )
+    reason_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    stated_promise_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     sentiment: Mapped[NoteSentiment | None] = mapped_column(
         Enum(NoteSentiment, name="note_sentiment", native_enum=False, validate_strings=True),
         nullable=True,
     )
+    sentiment_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    sentiment_matches: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
+    sentiment_original: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    sentiment_original_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    sentiment_override_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    sentiment_overridden_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    sentiment_overridden_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
 
     case: Mapped[Case] = relationship(back_populates="borrower_notes")
     agent: Mapped[User] = relationship(foreign_keys=[agent_id])
+    overridden_by_user: Mapped[User | None] = relationship(foreign_keys=[sentiment_overridden_by])

@@ -141,6 +141,20 @@ def _ensure_optional_columns(target_engine: Engine) -> None:
             ("created_at", "DATETIME"),
             ("resolved_at", "DATETIME"),
         ],
+        "contact_attempts": [
+            ("language", "VARCHAR(16)"),
+        ],
+        "borrower_notes": [
+            ("reason_code", "VARCHAR(40)"),
+            ("stated_promise_date", "DATE"),
+            ("sentiment_score", "FLOAT"),
+            ("sentiment_matches", "JSON"),
+            ("sentiment_original", "VARCHAR(16)"),
+            ("sentiment_original_score", "FLOAT"),
+            ("sentiment_override_reason", "TEXT"),
+            ("sentiment_overridden_by", "INTEGER REFERENCES users(id)"),
+            ("sentiment_overridden_at", "DATETIME"),
+        ],
     }
 
     is_pg = target_engine.dialect.name == "postgresql"
