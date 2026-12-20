@@ -26,6 +26,7 @@ from app.routers import (
     nudges,
     payments,
     promises,
+    sync,
 )
 from app.services.location import cleanup_old_locations
 from app.services.promises import (
@@ -130,3 +131,4 @@ app.include_router(promises.router)
 app.include_router(disputes.router)
 app.include_router(audit.router)
 app.include_router(notes.router)
+app.include_router(sync.router)
