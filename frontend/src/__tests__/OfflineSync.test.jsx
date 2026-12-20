@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { agentApi } from '../api/client';
 import { AgentLayout } from '../components/AgentLayout';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { ScrollToTop } from '../components/ScrollToTop';
 import { SyncStatusChip } from '../components/SyncStatusChip';
 import { AuthContext } from '../context/AuthContext';
 import { OfflineContext, OfflineProvider } from '../context/OfflineContext';
@@ -450,5 +451,19 @@ describe('Module 5B offline privacy, outbox, sync engine, and UI', () => {
     await waitFor(() => {
       expect(screen.queryByText('Promised date must be today or later.')).not.toBeInTheDocument();
     });
+  });
+
+  it('ScrollToTop resets scroll position when route pathname changes', () => {
+    const scrollSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    render(
+      <MemoryRouter initialEntries={['/agent/cases/1']}>
+        <ScrollToTop />
+        <Routes>
+          <Route path="/agent/cases/1" element={<a href="/agent/sync">Go</a>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(scrollSpy).toHaveBeenCalledWith(0, 0);
+    scrollSpy.mockRestore();
   });
 });

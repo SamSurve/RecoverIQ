@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AgentLayout } from './components/AgentLayout';
 import { ManagerLayout } from './components/ManagerLayout';
 import { RouteGuard } from './components/RouteGuard';
+import { ScrollToTop } from './components/ScrollToTop';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { OfflineProvider } from './context/OfflineContext';
 import { AgentHomePage } from './pages/AgentHomePage';
@@ -55,6 +56,7 @@ export function App() {
     <AuthProvider>
       <OfflineProvider>
       <BrowserRouter>
+        <ScrollToTop />
         <Routes>
           <Route path="/" element={<RootRedirect />} />
           <Route path="/login" element={<LoginPage />} />
