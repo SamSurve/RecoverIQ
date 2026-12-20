@@ -1,22 +1,27 @@
 import { useEffect, useState } from 'react';
 import { agentApi } from '../api/client';
+import { generateClientActionId } from '../offline/privacy';
 import {
   formatDate,
   formatInr,
   formatNextAction,
   getTodayDateInputValue,
 } from '../utils/format';
-import { AlertIcon, CheckCircleIcon } from './Icons';
+import { AlertIcon, CheckCircleIcon, ClockIcon } from './Icons';
 import { PromiseStatusChip } from './StatusChip';
 
 export function PromiseSection({
   token,
   caseId,
+  caseLabel,
   caseStatus,
   nextAction,
   nextActionNote,
   amountDue,
   promises,
+  pendingPromises = [],
+  isOnline = true,
+  onQueueOffline,
   onUpdated,
   prefill,
 }) {
@@ -73,11 +78,39 @@ export function PromiseSection({
     }
 
     setSaving(true);
+    const clientActionId = generateClientActionId();
+    const capturedAt = new Date().toISOString();
+    const promisePayload = {
+      promised_date: promisedDate,
+      promised_amount: numericAmt.toFixed(2),
+      note: note.trim() || null,
+    };
+
     try {
+      if (!isOnline) {
+        if (typeof onQueueOffline !== 'function') {
+          throw new Error('Needs a connection to record a promise.');
+        }
+        await onQueueOffline({
+          type: 'PROMISE',
+          caseId,
+          caseLabel,
+          payload: promisePayload,
+          capturedAt,
+          clientActionId,
+        });
+        setNote('');
+        setFeedback({
+          type: 'info',
+          text: `Saved offline and waiting to sync: ${formatInr(promisePayload.promised_amount)} due ${formatDate(promisePayload.promised_date)}. Server will validate on sync.`,
+        });
+        return;
+      }
+
       const created = await agentApi.createPromise(token, caseId, {
-        promised_date: promisedDate,
-        promised_amount: numericAmt.toFixed(2),
-        note: note.trim() || null,
+        ...promisePayload,
+        client_action_id: clientActionId,
+        captured_at: capturedAt,
       });
       setNote('');
       setFeedback({
@@ -86,6 +119,27 @@ export function PromiseSection({
       });
       await onUpdated();
     } catch (err) {
+      if (err?.status === 0 && typeof onQueueOffline === 'function') {
+        try {
+          await onQueueOffline({
+            type: 'PROMISE',
+            caseId,
+            caseLabel,
+            payload: promisePayload,
+            capturedAt,
+            clientActionId,
+          });
+          setNote('');
+          setFeedback({
+            type: 'info',
+            text: `Connection dropped. Saved offline and waiting to sync: ${formatInr(promisePayload.promised_amount)} due ${formatDate(promisePayload.promised_date)}.`,
+          });
+          return;
+        } catch (queueErr) {
+          setFormError(queueErr.message || 'Could not save the promise offline.');
+          return;
+        }
+      }
       setFormError(err.message || 'Could not record the promise.');
     } finally {
       setSaving(false);
@@ -158,17 +212,23 @@ export function PromiseSection({
           )}
 
           {openPromise && confirmCancelId !== openPromise.id && (
-            <button
-              type="button"
-              className="btn btn--quiet"
-              onClick={() => {
-                setConfirmCancelId(openPromise.id);
-                setCancelReason('');
-                setCancelError('');
-              }}
-            >
-              Cancel promise
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn btn--quiet"
+                disabled={!isOnline}
+                onClick={() => {
+                  setConfirmCancelId(openPromise.id);
+                  setCancelReason('');
+                  setCancelError('');
+                }}
+              >
+                Cancel promise
+              </button>
+              {!isOnline && (
+                <p className="detail-sub">Cancelling a promise needs a connection.</p>
+              )}
+            </>
           )}
 
           {openPromise && confirmCancelId === openPromise.id && (
@@ -247,7 +307,25 @@ export function PromiseSection({
         </div>
       )}
 
-      {!isSettled && !isDisputed && !openPromise && (
+      {pendingPromises.map((item) => (
+        <div key={item.client_action_id} className="promise-summary">
+          <div className="promise-summary__head">
+            <span className="status-chip status-chip--warning">
+              <ClockIcon size={12} />
+              <span>Waiting to sync</span>
+            </span>
+            <span className="promise-summary__amount">
+              {formatInr(item.payload?.promised_amount)}
+            </span>
+          </div>
+          <p className="promise-summary__meta num">
+            Promised date: {formatDate(item.payload?.promised_date)}
+          </p>
+          {item.payload?.note && <p className="promise-summary__meta">{item.payload.note}</p>}
+        </div>
+      ))}
+
+      {!isSettled && !isDisputed && !openPromise && pendingPromises.length === 0 && (
         <form className="form-stack" onSubmit={handleRecordPromise} noValidate>
           <div className="field">
             <label className="field__label" htmlFor="promise-date">Promised date</label>

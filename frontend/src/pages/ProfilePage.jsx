@@ -1,14 +1,28 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { LogoutConfirmModal } from '../components/LogoutConfirmModal';
 import { useAuth } from '../context/AuthContext';
+import { useOffline } from '../context/OfflineContext';
 import { formatRole } from '../utils/format';
 
 export function ProfilePage() {
   const { user, logout } = useAuth();
+  const { hasUnsyncedItems, pendingCount, rejectedCount } = useOffline();
   const navigate = useNavigate();
+  const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
 
-  const handleLogout = async () => {
+  const performLogout = async () => {
+    setConfirmLogoutOpen(false);
     await logout('');
     navigate('/login', { replace: true });
+  };
+
+  const handleLogoutClick = () => {
+    if (hasUnsyncedItems) {
+      setConfirmLogoutOpen(true);
+      return;
+    }
+    performLogout();
   };
 
   return (
@@ -45,9 +59,17 @@ export function ProfilePage() {
         )}
       </section>
 
-      <button type="button" className="btn btn--secondary btn--full" onClick={handleLogout}>
+      <button type="button" className="btn btn--secondary btn--full" onClick={handleLogoutClick}>
         Log out
       </button>
+
+      <LogoutConfirmModal
+        open={confirmLogoutOpen}
+        pendingCount={pendingCount}
+        rejectedCount={rejectedCount}
+        onCancel={() => setConfirmLogoutOpen(false)}
+        onConfirm={performLogout}
+      />
     </>
   );
 }

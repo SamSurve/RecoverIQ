@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { agentApi } from '../api/client';
-import { AlertIcon, MapPinIcon, RefreshIcon } from '../components/Icons';
+import { AlertIcon, ClockIcon, MapPinIcon, RefreshIcon } from '../components/Icons';
+import { OfflineBanner } from '../components/OfflineBanner';
 import { RiskBadge } from '../components/RiskBadge';
 import { EscalationChip, StatusChip } from '../components/StatusChip';
 import { useAuth } from '../context/AuthContext';
+import { useOffline } from '../context/OfflineContext';
 import { useShiftLocation } from '../hooks/useShiftLocation';
+import { getWorklistCache, saveWorklistCache } from '../offline/idb';
 import { formatDateTime, formatInr, pluralize } from '../utils/format';
 
 const STATUS_OPTIONS = [
@@ -25,6 +28,7 @@ const BAND_OPTIONS = [
 
 export function AgentHomePage() {
   const { token, user } = useAuth();
+  const { isOnline, pendingItems, syncVersion } = useOffline();
   const [searchParams, setSearchParams] = useSearchParams();
   const {
     isShiftActive,
@@ -36,20 +40,49 @@ export function AgentHomePage() {
     startShift,
     endShift,
     retryPing,
-  } = useShiftLocation(token);
+  } = useShiftLocation(token, { isOnline });
 
   const statusFilter = searchParams.get('status') || '';
   const bandFilter = searchParams.get('risk_band') || '';
 
   const [summary, setSummary] = useState(null);
   const [cases, setCases] = useState([]);
+  const [cacheSavedAt, setCacheSavedAt] = useState(null);
+  const [usingCache, setUsingCache] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
+  const pendingCountByCase = useMemo(() => {
+    const map = new Map();
+    for (const item of pendingItems) {
+      const cid = Number(item.case_id);
+      map.set(cid, (map.get(cid) || 0) + 1);
+    }
+    return map;
+  }, [pendingItems]);
+
+  const applyCachedWorklist = useCallback(async (ownerId) => {
+    try {
+      const cached = await getWorklistCache(ownerId);
+      if (cached) {
+        setSummary(cached.summary || null);
+        setCases(Array.isArray(cached.items) ? cached.items : []);
+        setCacheSavedAt(cached.saved_at || null);
+        setUsingCache(true);
+        return true;
+      }
+    } catch {
+      // Ignore cache read error and surface message below.
+    }
+    setUsingCache(true);
+    setCacheSavedAt(null);
+    return false;
+  }, []);
+
   const loadWorklist = useCallback(
     async ({ silent = false } = {}) => {
-      if (!token) return;
+      if (!token || !user?.id) return;
       if (silent) {
         setRefreshing(true);
       } else {
@@ -57,31 +90,59 @@ export function AgentHomePage() {
       }
       setError('');
 
+      if (!isOnline) {
+        const hit = await applyCachedWorklist(user.id);
+        if (!hit) {
+          setSummary(null);
+          setCases([]);
+        }
+        setLoading(false);
+        setRefreshing(false);
+        return;
+      }
+
       try {
         const [summaryData, casesData] = await Promise.all([
           agentApi.getSummary(token),
           agentApi.listCases(token, { status: statusFilter || undefined, pageSize: 100 }),
         ]);
+        const items = casesData?.items || [];
         setSummary(summaryData);
-        setCases(casesData?.items || []);
+        setCases(items);
+        setUsingCache(false);
+        setCacheSavedAt(new Date().toISOString());
+        // Save the full unfiltered worklist snapshot so offline filters keep all cases.
+        if (!statusFilter) {
+          saveWorklistCache(user.id, { summary: summaryData, items }).catch(() => {});
+        }
       } catch (err) {
-        setError(err.message || 'Could not load your worklist.');
+        if (err?.status === 0) {
+          const hit = await applyCachedWorklist(user.id);
+          if (!hit) {
+            setError('You are offline and no saved worklist is available yet.');
+          }
+        } else {
+          setError(err.message || 'Could not load your worklist.');
+        }
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [token, statusFilter],
+    [token, user?.id, statusFilter, isOnline, applyCachedWorklist],
   );
 
   useEffect(() => {
     loadWorklist();
-  }, [loadWorklist]);
+  }, [loadWorklist, syncVersion]);
 
   const filteredCases = useMemo(() => {
-    if (!bandFilter) return cases;
-    return cases.filter((item) => item.score_band === bandFilter);
-  }, [cases, bandFilter]);
+    return cases.filter((item) => {
+      if (usingCache && statusFilter && item.status !== statusFilter) return false;
+      if (bandFilter && item.score_band !== bandFilter) return false;
+      return true;
+    });
+  }, [cases, usingCache, statusFilter, bandFilter]);
 
   const updateFilter = (key, value) => {
     const next = new URLSearchParams(searchParams);
@@ -106,7 +167,7 @@ export function AgentHomePage() {
           type="button"
           className="btn btn--quiet"
           onClick={() => loadWorklist({ silent: true })}
-          disabled={loading || refreshing}
+          disabled={!isOnline || loading || refreshing}
           aria-busy={refreshing}
         >
           <RefreshIcon size={16} />
@@ -114,15 +175,20 @@ export function AgentHomePage() {
         </button>
       </section>
 
+      {(!isOnline || usingCache) && <OfflineBanner savedAt={cacheSavedAt} />}
+
       <section className="shift-bar" aria-label="Shift and location sharing">
         <div className="shift-bar__head">
           <div>
             <p className="shift-bar__title">
               {isShiftActive ? 'Shift active' : 'Shift off'}
             </p>
-            {isShiftActive ? (
+            {!isOnline && !isShiftActive ? (
+              <p className="shift-bar__sub">Needs a connection to start live location sharing.</p>
+            ) : isShiftActive ? (
               <p className="shift-bar__sub">
                 Location sharing is ON while your shift is active.
+                {!isOnline ? ' Paused while offline.' : ''}
                 {lastPingAt ? ` Last update: ${formatDateTime(lastPingAt)}.` : ''}
               </p>
             ) : (
@@ -134,7 +200,7 @@ export function AgentHomePage() {
           <button
             type="button"
             className={`btn ${isShiftActive ? 'btn--danger' : ''}`}
-            disabled={loadingShift || toggling}
+            disabled={loadingShift || toggling || !isOnline}
             aria-busy={toggling}
             onClick={isShiftActive ? endShift : startShift}
           >
@@ -287,6 +353,14 @@ export function AgentHomePage() {
                 <div className="case-card__chips">
                   <StatusChip status={item.status} />
                   <EscalationChip nextAction={item.next_action} />
+                  {pendingCountByCase.get(Number(item.id)) > 0 && (
+                    <span className="status-chip status-chip--warning">
+                      <ClockIcon size={12} />
+                      <span className="num">
+                        Waiting to sync ({pendingCountByCase.get(Number(item.id))})
+                      </span>
+                    </span>
+                  )}
                 </div>
               </Link>
             </li>

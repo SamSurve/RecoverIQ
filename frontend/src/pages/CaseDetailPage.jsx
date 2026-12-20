@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { agentApi, publicPayApi } from '../api/client';
 import {
@@ -12,11 +12,15 @@ import {
 } from '../components/Icons';
 import { BorrowerNoteSection, BorrowerNotesList } from '../components/BorrowerNoteSection';
 import { DisputeSection } from '../components/DisputeSection';
+import { OfflineBanner } from '../components/OfflineBanner';
 import { PromiseSection } from '../components/PromiseSection';
 import { ReceiptBox } from '../components/ReceiptBox';
 import { RiskBadge } from '../components/RiskBadge';
 import { AttemptStatusChip, EscalationChip, StatusChip } from '../components/StatusChip';
 import { useAuth } from '../context/AuthContext';
+import { useOffline } from '../context/OfflineContext';
+import { getCaseCache, saveCaseCache } from '../offline/idb';
+import { generateClientActionId } from '../offline/privacy';
 import {
   formatChannel,
   formatCoords,
@@ -69,7 +73,8 @@ const EVENT_LABELS = {
 
 export function CaseDetailPage() {
   const { id } = useParams();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const { isOnline, pendingItems, syncVersion, queueAction } = useOffline();
 
   const [detail, setDetail] = useState(null);
   const [timeline, setTimeline] = useState([]);
@@ -78,6 +83,8 @@ export function CaseDetailPage() {
   const [promises, setPromises] = useState([]);
   const [disputes, setDisputes] = useState([]);
   const [notes, setNotes] = useState([]);
+  const [cacheSavedAt, setCacheSavedAt] = useState(null);
+  const [usingCache, setUsingCache] = useState(false);
   const [promisePrefill, setPromisePrefill] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -149,10 +156,49 @@ export function CaseDetailPage() {
     };
   }, [stopPolling, stopRevealTimers]);
 
+  const applyCachedCase = useCallback(async () => {
+    if (!user?.id || !id) return false;
+    try {
+      const cached = await getCaseCache(user.id, id);
+      if (cached && cached.detail) {
+        if (!mountedRef.current) return true;
+        setDetail(cached.detail);
+        setTimeline(cached.timeline || []);
+        setContactAttempts(cached.contactAttempts || []);
+        setCasePayments(cached.payments || []);
+        setPromises(cached.promises || []);
+        setDisputes(cached.disputes || []);
+        setNotes(cached.notes || []);
+        setCacheSavedAt(cached.saved_at || null);
+        setUsingCache(true);
+        const defaultDue = Number(
+          cached.detail?.amount_due ?? cached.detail?.account?.overdue_amount ?? 0,
+        );
+        setPayAmount(defaultDue > 0 ? String(defaultDue) : '');
+        return true;
+      }
+    } catch {
+      // Ignore IndexedDB read errors and fall through to friendly offline error.
+    }
+    return false;
+  }, [user?.id, id]);
+
   const loadCase = useCallback(async () => {
     if (!token || !id) return;
     setLoading(true);
     setError('');
+
+    if (!isOnline) {
+      const hit = await applyCachedCase();
+      if (!mountedRef.current) return;
+      if (!hit) {
+        setDetail(null);
+        setError('You are offline. Open this case once while connected to view it offline.');
+      }
+      setLoading(false);
+      return;
+    }
+
     try {
       const [detailData, timelineData, attemptsData, paymentsData, promisesData, disputesData, notesData] =
         await Promise.all([
@@ -165,26 +211,93 @@ export function CaseDetailPage() {
           agentApi.getCaseNotes(token, id),
         ]);
       if (!mountedRef.current) return;
-      setDetail(detailData);
-      setTimeline(timelineData?.items || []);
-      setContactAttempts(attemptsData?.items || []);
-      setCasePayments(paymentsData?.items || []);
-      setPromises(promisesData?.items || []);
-      setDisputes(disputesData?.items || []);
-      setNotes(notesData?.items || []);
+      const bundle = {
+        detail: detailData,
+        timeline: timelineData?.items || [],
+        contactAttempts: attemptsData?.items || [],
+        payments: paymentsData?.items || [],
+        promises: promisesData?.items || [],
+        disputes: disputesData?.items || [],
+        notes: notesData?.items || [],
+      };
+      setDetail(bundle.detail);
+      setTimeline(bundle.timeline);
+      setContactAttempts(bundle.contactAttempts);
+      setCasePayments(bundle.payments);
+      setPromises(bundle.promises);
+      setDisputes(bundle.disputes);
+      setNotes(bundle.notes);
+      setUsingCache(false);
+      setCacheSavedAt(new Date().toISOString());
+      if (user?.id) {
+        // Privacy filter runs inside saveCaseCache (masked data only, own notes only).
+        saveCaseCache(user.id, id, bundle).catch(() => {});
+      }
       const defaultDue = Number(detailData?.amount_due ?? detailData?.account?.overdue_amount ?? 0);
       setPayAmount(defaultDue > 0 ? String(defaultDue) : '');
     } catch (err) {
       if (!mountedRef.current) return;
-      setError(err.message || 'Could not load this case.');
+      if (err?.status === 0) {
+        const hit = await applyCachedCase();
+        if (!hit && mountedRef.current) {
+          setError('You are offline. Open this case once while connected to view it offline.');
+        }
+      } else {
+        setError(err.message || 'Could not load this case.');
+      }
     } finally {
       if (mountedRef.current) setLoading(false);
     }
-  }, [token, id]);
+  }, [token, id, isOnline, user?.id, applyCachedCase]);
 
   useEffect(() => {
     loadCase();
-  }, [loadCase]);
+  }, [loadCase, syncVersion]);
+
+  useEffect(() => {
+    if (!isOnline) {
+      setShowRevealConfirm(false);
+    }
+  }, [isOnline]);
+
+  const pendingForCase = useMemo(
+    () => pendingItems.filter((item) => Number(item.case_id) === Number(id)),
+    [pendingItems, id],
+  );
+  const pendingVisits = useMemo(
+    () => pendingForCase.filter((item) => item.type === 'VISIT'),
+    [pendingForCase],
+  );
+  const pendingCalls = useMemo(
+    () => pendingForCase.filter((item) => item.type === 'CALL'),
+    [pendingForCase],
+  );
+  const pendingPromises = useMemo(
+    () => pendingForCase.filter((item) => item.type === 'PROMISE'),
+    [pendingForCase],
+  );
+  const displayNotes = useMemo(() => {
+    const queued = pendingForCase
+      .filter((item) => item.type === 'NOTE')
+      .map((item) => ({
+        id: `pending-${item.client_action_id}`,
+        text: item.payload?.text || '',
+        language: item.payload?.language || 'en',
+        source: item.payload?.source || 'TYPED',
+        reason_code: item.payload?.reason_code || null,
+        stated_promise_date: item.payload?.stated_promise_date || null,
+        sentiment: null,
+        agent_name: user?.full_name || user?.username || 'You',
+        created_at: item.captured_at,
+        waiting_to_sync: true,
+      }))
+      .reverse();
+    return [...queued, ...notes];
+  }, [pendingForCase, notes, user?.full_name, user?.username]);
+
+  const caseLabel = detail?.borrower?.full_name
+    ? `${detail.borrower.full_name} (CASE-${String(id).padStart(4, '0')})`
+    : `CASE-${String(id).padStart(4, '0')}`;
 
   const captureLocation = () => {
     setGeoError('');
@@ -220,12 +333,38 @@ export function CaseDetailPage() {
     }
     setSavingVisit(true);
     setVisitFeedback(null);
+    const clientActionId = generateClientActionId();
+    const capturedAt = coords.capturedAt || new Date().toISOString();
+    const visitPayload = {
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+      outcome: visitOutcome,
+      notes: visitNotes.trim() || null,
+    };
+
     try {
+      if (!isOnline) {
+        await queueAction({
+          type: 'VISIT',
+          caseId: id,
+          caseLabel,
+          payload: visitPayload,
+          capturedAt,
+          clientActionId,
+        });
+        setVisitNotes('');
+        setCoords(null);
+        setVisitFeedback({
+          type: 'info',
+          text: `Check-in saved offline (${formatDateTime(capturedAt)}). Waiting to sync.`,
+        });
+        return;
+      }
+
       const saved = await agentApi.createVisit(token, id, {
-        latitude: coords.latitude,
-        longitude: coords.longitude,
-        outcome: visitOutcome,
-        notes: visitNotes.trim() || null,
+        ...visitPayload,
+        client_action_id: clientActionId,
+        captured_at: capturedAt,
       });
       setVisitNotes('');
       setCoords(null);
@@ -235,6 +374,31 @@ export function CaseDetailPage() {
       });
       await loadCase();
     } catch (err) {
+      if (err?.status === 0) {
+        try {
+          await queueAction({
+            type: 'VISIT',
+            caseId: id,
+            caseLabel,
+            payload: visitPayload,
+            capturedAt,
+            clientActionId,
+          });
+          setVisitNotes('');
+          setCoords(null);
+          setVisitFeedback({
+            type: 'info',
+            text: `Connection dropped. Check-in saved offline (${formatDateTime(capturedAt)}) and waiting to sync.`,
+          });
+          return;
+        } catch (queueErr) {
+          setVisitFeedback({
+            type: 'error',
+            text: queueErr?.message || 'Could not queue check-in offline.',
+          });
+          return;
+        }
+      }
       setVisitFeedback({
         type: 'error',
         text: err.message || 'Could not save the visit check-in.',
@@ -248,10 +412,35 @@ export function CaseDetailPage() {
     event.preventDefault();
     setSavingCall(true);
     setCallFeedback(null);
+    const clientActionId = generateClientActionId();
+    const capturedAt = new Date().toISOString();
+    const callPayload = {
+      outcome: callOutcome,
+      notes: callNotes.trim() || null,
+    };
+
     try {
+      if (!isOnline) {
+        await queueAction({
+          type: 'CALL',
+          caseId: id,
+          caseLabel,
+          payload: callPayload,
+          capturedAt,
+          clientActionId,
+        });
+        setCallNotes('');
+        setCallFeedback({
+          type: 'info',
+          text: `Call saved offline (${formatDateTime(capturedAt)}). Waiting to sync.`,
+        });
+        return;
+      }
+
       const saved = await agentApi.createCall(token, id, {
-        outcome: callOutcome,
-        notes: callNotes.trim() || null,
+        ...callPayload,
+        client_action_id: clientActionId,
+        captured_at: capturedAt,
       });
       setCallNotes('');
       setCallFeedback({
@@ -265,6 +454,30 @@ export function CaseDetailPage() {
       setTimeline(timelineData?.items || []);
       setContactAttempts(attemptsData?.items || []);
     } catch (err) {
+      if (err?.status === 0) {
+        try {
+          await queueAction({
+            type: 'CALL',
+            caseId: id,
+            caseLabel,
+            payload: callPayload,
+            capturedAt,
+            clientActionId,
+          });
+          setCallNotes('');
+          setCallFeedback({
+            type: 'info',
+            text: `Connection dropped. Call saved offline (${formatDateTime(capturedAt)}) and waiting to sync.`,
+          });
+          return;
+        } catch (queueErr) {
+          setCallFeedback({
+            type: 'error',
+            text: queueErr?.message || 'Could not queue call offline.',
+          });
+          return;
+        }
+      }
       setCallFeedback({
         type: 'error',
         text: err.message || 'Could not save the call log.',
@@ -482,6 +695,8 @@ export function CaseDetailPage() {
         <span>Back to worklist</span>
       </Link>
 
+      {(!isOnline || usingCache) && <OfflineBanner savedAt={cacheSavedAt} />}
+
       <header className="detail-header">
         <h1 className="detail-title">{borrower.full_name}</h1>
         <p className="detail-sub">
@@ -519,16 +734,22 @@ export function CaseDetailPage() {
                 <span>{borrower.phone}</span>
               )}
               {!isClosed && !revealedPhone && !showRevealConfirm && (
-                <button
-                  type="button"
-                  className="btn btn--secondary"
-                  onClick={() => {
-                    setRevealError('');
-                    setShowRevealConfirm(true);
-                  }}
-                >
-                  Show phone number
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="btn btn--secondary"
+                    disabled={!isOnline}
+                    onClick={() => {
+                      setRevealError('');
+                      setShowRevealConfirm(true);
+                    }}
+                  >
+                    Show phone number
+                  </button>
+                  {!isOnline && (
+                    <span className="detail-sub">Needs a connection</span>
+                  )}
+                </>
               )}
             </dd>
           </div>
@@ -703,15 +924,37 @@ export function CaseDetailPage() {
 
           {visitFeedback && (
             <div
-              className={`notice ${visitFeedback.type === 'success' ? 'notice--success' : 'notice--error'}`}
-              role={visitFeedback.type === 'success' ? 'status' : 'alert'}
+              className={`notice ${
+                visitFeedback.type === 'success'
+                  ? 'notice--success'
+                  : visitFeedback.type === 'info'
+                    ? 'notice--warning'
+                    : 'notice--error'
+              }`}
+              role={visitFeedback.type === 'error' ? 'alert' : 'status'}
             >
               <span className="notice__icon">
-                {visitFeedback.type === 'success' ? <CheckCircleIcon size={16} /> : <AlertIcon size={16} />}
+                {visitFeedback.type === 'success' ? (
+                  <CheckCircleIcon size={16} />
+                ) : visitFeedback.type === 'info' ? (
+                  <ClockIcon size={16} />
+                ) : (
+                  <AlertIcon size={16} />
+                )}
               </span>
               <span>{visitFeedback.text}</span>
             </div>
           )}
+
+          {pendingVisits.map((item) => (
+            <div key={item.client_action_id} className="notice notice--warning" role="status">
+              <span className="notice__icon"><ClockIcon size={16} /></span>
+              <span>
+                Waiting to sync: {item.payload?.outcome || 'Visit check-in'} (
+                {formatDateTime(item.captured_at)})
+              </span>
+            </div>
+          ))}
 
           <button
             type="submit"
@@ -758,15 +1001,37 @@ export function CaseDetailPage() {
 
           {callFeedback && (
             <div
-              className={`notice ${callFeedback.type === 'success' ? 'notice--success' : 'notice--error'}`}
-              role={callFeedback.type === 'success' ? 'status' : 'alert'}
+              className={`notice ${
+                callFeedback.type === 'success'
+                  ? 'notice--success'
+                  : callFeedback.type === 'info'
+                    ? 'notice--warning'
+                    : 'notice--error'
+              }`}
+              role={callFeedback.type === 'error' ? 'alert' : 'status'}
             >
               <span className="notice__icon">
-                {callFeedback.type === 'success' ? <CheckCircleIcon size={16} /> : <AlertIcon size={16} />}
+                {callFeedback.type === 'success' ? (
+                  <CheckCircleIcon size={16} />
+                ) : callFeedback.type === 'info' ? (
+                  <ClockIcon size={16} />
+                ) : (
+                  <AlertIcon size={16} />
+                )}
               </span>
               <span>{callFeedback.text}</span>
             </div>
           )}
+
+          {pendingCalls.map((item) => (
+            <div key={item.client_action_id} className="notice notice--warning" role="status">
+              <span className="notice__icon"><ClockIcon size={16} /></span>
+              <span>
+                Waiting to sync: {item.payload?.outcome || 'Call logged'} (
+                {formatDateTime(item.captured_at)})
+              </span>
+            </div>
+          ))}
 
           <button
             type="submit"
@@ -783,7 +1048,10 @@ export function CaseDetailPage() {
       <BorrowerNoteSection
         token={token}
         caseId={id}
+        caseLabel={caseLabel}
         defaultLanguage={borrower.preferred_language}
+        isOnline={isOnline}
+        onQueueOffline={queueAction}
         onSaved={async () => {
           const notesData = await agentApi.getCaseNotes(token, id);
           if (mountedRef.current) setNotes(notesData?.items || []);
@@ -800,11 +1068,15 @@ export function CaseDetailPage() {
       <PromiseSection
         token={token}
         caseId={id}
+        caseLabel={caseLabel}
         caseStatus={detail.status}
         nextAction={detail.next_action}
         nextActionNote={detail.next_action_note}
         amountDue={detail.amount_due ?? account.overdue_amount}
         promises={promises}
+        pendingPromises={pendingPromises}
+        isOnline={isOnline}
+        onQueueOffline={queueAction}
         onUpdated={loadCase}
         prefill={promisePrefill}
       />
@@ -814,11 +1086,18 @@ export function CaseDetailPage() {
         caseId={id}
         caseStatus={detail.status}
         disputes={disputes}
+        isOnline={isOnline}
         onUpdated={loadCase}
       />
 
       <section className="action-panel" aria-labelledby="payment-heading">
         <h2 id="payment-heading" className="section-heading">Collect payment</h2>
+        {!isOnline && (
+          <div className="notice notice--warning" role="status">
+            <span className="notice__icon"><AlertIcon size={16} /></span>
+            <span>Needs a connection. Payments are never processed offline.</span>
+          </div>
+        )}
         <div className="payment-balance">
           <div>
             <p className="detail-sub">Amount due</p>
@@ -864,7 +1143,7 @@ export function CaseDetailPage() {
                   setPayAmount(e.target.value);
                   setPayError('');
                 }}
-                disabled={savingPayment}
+                disabled={savingPayment || !isOnline}
                 aria-invalid={Boolean(payError)}
                 aria-describedby="collect-amount-helper"
                 aria-required="true"
@@ -881,7 +1160,7 @@ export function CaseDetailPage() {
             <button
               type="submit"
               className="btn btn--full"
-              disabled={savingPayment}
+              disabled={savingPayment || !isOnline}
               aria-busy={savingPayment}
             >
               {savingPayment && <span className="spinner" aria-hidden="true" />}
@@ -904,7 +1183,7 @@ export function CaseDetailPage() {
                 type="button"
                 className="btn btn--full"
                 onClick={() => handleDemoGateway('SUCCESS')}
-                disabled={triggeringGateway}
+                disabled={triggeringGateway || !isOnline}
                 aria-busy={triggeringGateway}
               >
                 {triggeringGateway && <span className="spinner" aria-hidden="true" />}
@@ -914,7 +1193,7 @@ export function CaseDetailPage() {
                 type="button"
                 className="btn btn--secondary btn--full"
                 onClick={() => handleDemoGateway('FAILED')}
-                disabled={triggeringGateway}
+                disabled={triggeringGateway || !isOnline}
               >
                 Fail (MOCK)
               </button>
@@ -1024,7 +1303,7 @@ export function CaseDetailPage() {
 
       <section className="detail-section" aria-labelledby="timeline-heading">
         <h2 id="timeline-heading" className="section-heading">Case timeline</h2>
-        {timeline.length === 0 ? (
+        {timeline.length === 0 && pendingForCase.length === 0 ? (
           <p className="home-subtitle">No activity recorded yet.</p>
         ) : (
           <ol className="timeline-list">
@@ -1039,11 +1318,35 @@ export function CaseDetailPage() {
                   </span>
                 </div>
                 <p className="timeline-item__detail">{event.detail}</p>
+                {event.meta?.recorded_offline && (
+                  <div className="timeline-item__badges">
+                    <span className="status-chip">
+                      <ClockIcon size={12} />
+                      <span>Recorded offline</span>
+                    </span>
+                  </div>
+                )}
                 {typeof event.latitude === 'number' && typeof event.longitude === 'number' && (
                   <p className="timeline-item__time num">
                     GPS: {formatCoords(event.latitude, event.longitude)}
                   </p>
                 )}
+              </li>
+            ))}
+            {pendingForCase.map((item) => (
+              <li key={`pending-${item.client_action_id}`} className="timeline-item">
+                <div className="timeline-item__top">
+                  <span className="timeline-item__title">
+                    {EVENT_LABELS[item.type] || item.type}: {item.payload?.outcome || 'Pending action'}
+                  </span>
+                  <span className="status-chip status-chip--warning">
+                    <ClockIcon size={12} />
+                    <span>Waiting to sync</span>
+                  </span>
+                </div>
+                <p className="timeline-item__time num">
+                  Captured {formatDateTime(item.captured_at)}
+                </p>
               </li>
             ))}
           </ol>
@@ -1053,7 +1356,7 @@ export function CaseDetailPage() {
       <section className="detail-section" aria-labelledby="notes-list-heading">
         <h2 id="notes-list-heading" className="section-heading">Borrower notes</h2>
         <BorrowerNotesList
-          notes={notes}
+          notes={displayNotes}
           canCreatePromise={
             detail.status !== 'PAID' &&
             detail.status !== 'CLOSED' &&

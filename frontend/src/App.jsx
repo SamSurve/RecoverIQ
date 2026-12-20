@@ -3,10 +3,12 @@ import { AgentLayout } from './components/AgentLayout';
 import { ManagerLayout } from './components/ManagerLayout';
 import { RouteGuard } from './components/RouteGuard';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { OfflineProvider } from './context/OfflineContext';
 import { AgentHomePage } from './pages/AgentHomePage';
 import { AgentProgressPage } from './pages/AgentProgressPage';
 import { CaseDetailPage } from './pages/CaseDetailPage';
 import { LoginPage } from './pages/LoginPage';
+import { SyncPage } from './pages/SyncPage';
 import { AgentsPage } from './pages/manager/AgentsPage';
 import { AgentTrailPage } from './pages/manager/AgentTrailPage';
 import { AllocationPage } from './pages/manager/AllocationPage';
@@ -51,6 +53,7 @@ function RootRedirect() {
 export function App() {
   return (
     <AuthProvider>
+      <OfflineProvider>
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<RootRedirect />} />
@@ -83,6 +86,16 @@ export function App() {
               <RouteGuard allowedRoles={['AGENT']}>
                 <AgentLayout>
                   <AgentProgressPage />
+                </AgentLayout>
+              </RouteGuard>
+            }
+          />
+          <Route
+            path="/agent/sync"
+            element={
+              <RouteGuard allowedRoles={['AGENT']}>
+                <AgentLayout>
+                  <SyncPage />
                 </AgentLayout>
               </RouteGuard>
             }
@@ -123,6 +136,7 @@ export function App() {
           <Route path="*" element={<RootRedirect />} />
         </Routes>
       </BrowserRouter>
+      </OfflineProvider>
     </AuthProvider>
   );
 }

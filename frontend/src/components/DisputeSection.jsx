@@ -13,6 +13,7 @@ export function DisputeSection({
   caseId,
   caseStatus,
   disputes,
+  isOnline = true,
   onUpdated,
 }) {
   const [reasonCode, setReasonCode] = useState(DISPUTE_REASON_OPTIONS[0].value);
@@ -99,6 +100,12 @@ export function DisputeSection({
 
       {!isSettled && !openDispute && (
         <form className="form-stack" onSubmit={handleRaiseDispute} noValidate>
+          {!isOnline && (
+            <div className="notice notice--warning" role="status">
+              <span className="notice__icon"><AlertIcon size={16} /></span>
+              <span>Needs a connection to raise a dispute.</span>
+            </div>
+          )}
           <div className="field">
             <label className="field__label" htmlFor="dispute-reason">Dispute reason</label>
             <select
@@ -109,7 +116,7 @@ export function DisputeSection({
                 setReasonCode(e.target.value);
                 setFormError('');
               }}
-              disabled={saving}
+              disabled={saving || !isOnline}
             >
               {DISPUTE_REASON_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -128,7 +135,7 @@ export function DisputeSection({
                 setDescription(e.target.value);
                 setFormError('');
               }}
-              disabled={saving}
+              disabled={saving || !isOnline}
               maxLength={2000}
               aria-required="true"
               aria-invalid={Boolean(formError)}
@@ -145,7 +152,7 @@ export function DisputeSection({
           <button
             type="submit"
             className="btn btn--secondary btn--full"
-            disabled={saving}
+            disabled={saving || !isOnline}
             aria-busy={saving}
           >
             {saving ? <span className="spinner" aria-hidden="true" /> : <FlagIcon size={16} />}

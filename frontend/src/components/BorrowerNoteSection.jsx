@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { agentApi } from '../api/client';
+import { generateClientActionId } from '../offline/privacy';
 import {
   formatDate,
   formatDateTime,
@@ -13,6 +14,7 @@ import {
   AlertIcon,
   CalendarIcon,
   CheckCircleIcon,
+  ClockIcon,
   KeyboardIcon,
   MicIcon,
   StopCircleIcon,
@@ -30,7 +32,10 @@ function getSpeechRecognitionCtor() {
 export function BorrowerNoteSection({
   token,
   caseId,
+  caseLabel,
   defaultLanguage = 'en',
+  isOnline = true,
+  onQueueOffline,
   onSaved,
   onPrefillPromise,
 }) {
@@ -191,15 +196,53 @@ export function BorrowerNoteSection({
     submitLockRef.current = true;
     setSaving(true);
     setFormError('');
+    const clientActionId = generateClientActionId();
+    const capturedAt = new Date().toISOString();
+    const notePayload = {
+      text,
+      language,
+      source,
+      reason_code: reasonCode || null,
+      stated_promise_date: statedPromiseDate || null,
+    };
+
+    const saveOffline = async (prefixMsg) => {
+      if (typeof onQueueOffline !== 'function') {
+        throw new Error('Needs a connection to save this note.');
+      }
+      await onQueueOffline({
+        type: 'NOTE',
+        caseId,
+        caseLabel,
+        payload: notePayload,
+        capturedAt,
+        clientActionId,
+      });
+      setSavedNote({
+        ...notePayload,
+        id: `pending-${clientActionId}`,
+        created_at: capturedAt,
+        waiting_to_sync: true,
+        notice_prefix: prefixMsg,
+      });
+      setText('');
+      setSource('TYPED');
+      setReasonCode('');
+      setStatedPromiseDate('');
+      setInterimText('');
+      setVoiceMessage('');
+    };
+
     try {
-      const payload = {
-        text,
-        language,
-        source,
-        reason_code: reasonCode || null,
-        stated_promise_date: statedPromiseDate || null,
-      };
-      const created = await agentApi.createNote(token, caseId, payload);
+      if (!isOnline) {
+        await saveOffline('Saved offline. Waiting to sync.');
+        return;
+      }
+      const created = await agentApi.createNote(token, caseId, {
+        ...notePayload,
+        client_action_id: clientActionId,
+        captured_at: capturedAt,
+      });
       setSavedNote(created);
       setText('');
       setSource('TYPED');
@@ -211,6 +254,15 @@ export function BorrowerNoteSection({
         await onSaved(created);
       }
     } catch (err) {
+      if (err?.status === 0 && typeof onQueueOffline === 'function') {
+        try {
+          await saveOffline('Connection dropped. Saved offline and waiting to sync.');
+          return;
+        } catch (queueErr) {
+          setFormError(queueErr?.message || 'Could not queue the borrower note offline.');
+          return;
+        }
+      }
       setFormError(err?.message || 'Could not save the borrower note.');
     } finally {
       submitLockRef.current = false;
@@ -246,7 +298,7 @@ export function BorrowerNoteSection({
               type="button"
               className="btn btn--secondary"
               onClick={startListening}
-              disabled={saving}
+              disabled={saving || !isOnline}
             >
               <MicIcon size={16} />
               <span>Voice</span>
@@ -267,6 +319,11 @@ export function BorrowerNoteSection({
             <span>{source === 'VOICE' ? 'Voice transcript' : 'Typed'}</span>
           </span>
 
+          {!isOnline && (
+            <span className="field__helper">
+              Voice input needs a connection. Typing works offline.
+            </span>
+          )}
           {listening && (
             <span className="note-voice-status" role="status" aria-live="polite">
               Listening ({getSpeechLangCode(language)})…
@@ -364,17 +421,23 @@ export function BorrowerNoteSection({
       </form>
 
       {savedNote && (
-        <div className="notice notice--success" role="status">
-          <span className="notice__icon"><CheckCircleIcon size={16} /></span>
+        <div
+          className={`notice ${savedNote.waiting_to_sync ? 'notice--warning' : 'notice--success'}`}
+          role="status"
+        >
+          <span className="notice__icon">
+            {savedNote.waiting_to_sync ? <ClockIcon size={16} /> : <CheckCircleIcon size={16} />}
+          </span>
           <div className="form-stack">
             <div className="note-item__tags">
-              <strong>Note saved</strong>
-              <SentimentChip sentiment={savedNote.sentiment} />
+              <strong>{savedNote.waiting_to_sync ? 'Waiting to sync' : 'Note saved'}</strong>
+              {savedNote.sentiment && <SentimentChip sentiment={savedNote.sentiment} />}
               <span className="note-source-chip">
                 {savedNote.source === 'VOICE' ? <MicIcon size={12} /> : <KeyboardIcon size={12} />}
                 <span>{savedNote.source}</span>
               </span>
             </div>
+            {savedNote.notice_prefix && <span>{savedNote.notice_prefix}</span>}
             <p className="note-text" lang={savedNote.language}>{savedNote.text}</p>
             <span className="timeline-item__time num">
               {formatLanguage(savedNote.language)}
@@ -429,6 +492,18 @@ export function BorrowerNotesList({ notes = [], onPrefillPromise, canCreatePromi
             )}
             {note.sentiment_original && note.sentiment_original !== note.sentiment && (
               <span>Original rule label: {note.sentiment_original}</span>
+            )}
+            {note.recorded_offline && (
+              <span className="status-chip">
+                <ClockIcon size={12} />
+                <span>Recorded offline</span>
+              </span>
+            )}
+            {note.waiting_to_sync && (
+              <span className="status-chip status-chip--warning">
+                <ClockIcon size={12} />
+                <span>Waiting to sync</span>
+              </span>
             )}
           </div>
 

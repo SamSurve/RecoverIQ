@@ -1,17 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
 import { agentApi } from '../api/client';
 import { AlertIcon, AwardIcon, RefreshIcon } from '../components/Icons';
+import { OfflineBanner } from '../components/OfflineBanner';
 import { useAuth } from '../context/AuthContext';
+import { useOffline } from '../context/OfflineContext';
 import { formatDate, formatInr } from '../utils/format';
 
 export function AgentProgressPage() {
   const { token } = useAuth();
+  const { isOnline } = useOffline();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const loadProgress = useCallback(async () => {
     if (!token) return;
+    if (!isOnline) {
+      setLoading(false);
+      setError('');
+      return;
+    }
     setLoading(true);
     setError('');
     try {
@@ -22,7 +30,7 @@ export function AgentProgressPage() {
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, isOnline]);
 
   useEffect(() => {
     loadProgress();
@@ -41,12 +49,16 @@ export function AgentProgressPage() {
           type="button"
           className="btn btn--quiet"
           onClick={loadProgress}
-          disabled={loading}
+          disabled={loading || !isOnline}
         >
           <RefreshIcon size={16} />
           <span>Refresh</span>
         </button>
       </section>
+
+      {!isOnline && (
+        <OfflineBanner message="Needs a connection to view live progress and leaderboard rank." />
+      )}
 
       {loading && (
         <div className="skeleton-stack" role="status" aria-label="Loading progress">

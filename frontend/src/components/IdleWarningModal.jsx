@@ -1,10 +1,12 @@
 import { useAuth } from '../context/AuthContext';
+import { useOffline } from '../context/OfflineContext';
 import { formatDurationSeconds } from '../utils/format';
 import { AlertIcon } from './Icons';
 import { ModalDialog } from './ModalDialog';
 
 export function IdleWarningModal() {
   const { idleWarning, idleSecondsLeft, staySignedIn, logout } = useAuth();
+  const { hasUnsyncedItems, pendingCount, rejectedCount } = useOffline();
 
   if (!idleWarning) return null;
 
@@ -21,6 +23,12 @@ export function IdleWarningModal() {
           <span>
             You will be signed out in{' '}
             <strong className="num">{formatDurationSeconds(idleSecondsLeft)}</strong>.
+            {hasUnsyncedItems && (
+              <>
+                {' '}Auto-logout will clear {pendingCount} waiting and {rejectedCount} rejected
+                offline actions on this device.
+              </>
+            )}
           </span>
         </div>
         <div className="modal-actions">
