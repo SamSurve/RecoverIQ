@@ -19,6 +19,7 @@ vi.mock('../api/client', async (importOriginal) => {
       getContactAttempts: vi.fn(),
       getCasePromises: vi.fn(),
       getCaseDisputes: vi.fn(),
+      getCaseNotes: vi.fn(),
     },
   };
 });
@@ -190,6 +191,7 @@ describe('Manager role guard, idle warning, Cases table, drawer, and masking', (
     });
     managerApi.getCasePromises.mockResolvedValue({ items: [] });
     managerApi.getCaseDisputes.mockResolvedValue({ items: [] });
+    managerApi.getCaseNotes.mockResolvedValue({ items: [] });
 
     const { container } = render(
       <AuthContext.Provider value={MANAGER_AUTH}>
@@ -297,6 +299,7 @@ describe('Manager role guard, idle warning, Cases table, drawer, and masking', (
     managerApi.getContactAttempts.mockResolvedValueOnce({ items: [] });
     managerApi.getCasePromises.mockResolvedValueOnce({ items: [] });
     managerApi.getCaseDisputes.mockResolvedValueOnce({ items: [] });
+    managerApi.getCaseNotes.mockResolvedValueOnce({ items: [] });
 
     render(
       <AuthContext.Provider value={MANAGER_AUTH}>

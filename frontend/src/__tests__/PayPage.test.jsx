@@ -214,4 +214,27 @@ describe('PayPage', () => {
       expect(screen.getByRole('heading', { name: 'Hello Sneha' })).toBeInTheDocument();
     });
   });
+
+  it('defaults to preferred_language and lets borrowers switch between English, Hindi, and Marathi', async () => {
+    publicPayApi.getLink.mockResolvedValue({
+      ...ACTIVE_LINK,
+      preferred_language: 'mr',
+    });
+
+    renderPay();
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'नमस्कार Sneha' })).toBeInTheDocument();
+    });
+    expect(screen.getByText('डेमो पेमेंट, खरे पैसे नाहीत')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'मराठी' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'हिन्दी' }));
+    expect(screen.getByRole('heading', { name: 'नमस्ते Sneha' })).toBeInTheDocument();
+    expect(screen.getByText('डेमो भुगतान, असली पैसा नहीं')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'अभी भुगतान करें (डेमो गेटवे)' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'English' }));
+    expect(screen.getByRole('heading', { name: 'Hello Sneha' })).toBeInTheDocument();
+    expect(screen.getByText('Demo payment, no real money')).toBeInTheDocument();
+  });
 });

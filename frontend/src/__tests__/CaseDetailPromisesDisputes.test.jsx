@@ -22,6 +22,7 @@ vi.mock('../api/client', async () => {
       getCasePayments: vi.fn(),
       getCasePromises: vi.fn(),
       getCaseDisputes: vi.fn(),
+      getCaseNotes: vi.fn(),
       createPromise: vi.fn(),
       cancelPromise: vi.fn(),
       createDispute: vi.fn(),
@@ -96,6 +97,7 @@ describe('Module 7 status chips, promises, disputes, and Paid guard', () => {
     agentApi.getContactAttempts.mockResolvedValue({ items: [] });
     agentApi.getCasePromises.mockResolvedValue({ items: [] });
     agentApi.getCaseDisputes.mockResolvedValue({ items: [] });
+    agentApi.getCaseNotes.mockResolvedValue({ items: [] });
   });
 
   it('renders icon + text on Promise, Dispute, and Case status chips', () => {
