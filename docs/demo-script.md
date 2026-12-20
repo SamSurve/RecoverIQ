@@ -203,3 +203,44 @@ Use this walkthrough to run the entire manager workflow in the browser at `http:
    - Open the returned `/pay/{token}` link in a browser and click **Stop reminder messages**.
    - Show the confirmation: `"You will not receive more reminder messages. Your loan balance is unchanged and you can still pay with this link."` (and confirm **Pay now** stays active).
    - Send another nudge to Sneha (`POST /cases/{sneha_id}/nudges`) -> confirm response is `SKIPPED` with `DO_NOT_CONTACT`, visible in Sneha's **Contact history** inside the case drawer (with `Opted out (BORROWER_LINK)` and manager set/clear control).
+
+---
+
+## Voice note and sentiment (Module 10)
+
+1. *(Optional, once per demo environment — refuses production)* Seed sample notes across Pune, Nashik, Mumbai, Nagpur, Bengaluru (Karnataka), and Ahmedabad (Gujarat):
+   ```powershell
+   python backend/seed/demo_notes.py
+   ```
+   To clean up later:
+   ```powershell
+   python backend/seed/demo_notes.py --cleanup
+   ```
+2. **Record a Marathi voice note as `agent1` in Chrome or Edge (390px view):**
+   - Open `http://localhost:5173/login`, resize DevTools to `390px`, and sign in as `agent1`.
+   - Open **Ramesh Patil** (`CASE-0001`). Scroll to **Borrower note** (defaults to **Marathi (`मराठी`)**).
+   - Tap **Voice**, allow the microphone, and say a short Marathi phrase (for example `"पुढच्या शुक्रवारी पैसे नक्की देईन"`). Point out the live listening state, interim transcript, and Stop button — and remind judges that **audio is never recorded or stored** (only the confirmed text is sent).
+   - Edit the transcript if needed, pick optional **Reason** (`MEDICAL`) and a **Stated promised date**, then tap **Save note**.
+   - Show the rule-based sentiment chip (icon + text), timestamp, `VOICE` badge, and the **Create promise from this note** button (note that no promise is created until the agent saves it in **Promise to pay**).
+   - *(Optional)* Show **Brave** or denied mic displays `"Voice input is not available in this browser. Type the note instead."` while typing works normally.
+3. **Manager inspects Ramesh's drawer and overrides sentiment if needed:**
+   - Sign in as `l2manager` (or `exec`) at `1280px` width in a second window.
+   - Open **Cases** -> **Ramesh (`CASE-0001`)**. Scroll to **Borrower notes** to show language, `Voice` icon + text, sentiment chip, timestamp, note text, and matched starter-lexicon words.
+   - *(Optional)* Click **Correct label**, choose a corrected label with a reason, and save to show the original rule-based label is preserved and audited (`NOTE_SENTIMENT_OVERRIDDEN`).
+4. **Manager Sentiment map (State, City, Case):**
+   - Open **Sentiment** (`/sentiment`).
+   - Show the disclaimer: `"Rule-based sentiment from agents' notes. Starter lexicon. Groups under the privacy minimum are hidden."`
+   - **State** tab: point out bubbles sized by note count with **both shape/symbol AND text** (Maharashtra and Karnataka visible; Gujarat shows **`Not enough notes to show (privacy minimum)`**).
+   - **City** tab: Pune, Nashik, and Mumbai visible; Nagpur and Ahmedabad suppressed below the 3-note privacy floor.
+   - **Case** tab: masked `CASE-XXXX` and first name only, with zero note text.
+
+---
+
+## Multilingual reminder (Module 10)
+
+1. Trigger a mock nudge to **Sneha Kulkarni** (`CASE-0002`, `preferred_language: mr`) during allowed hours (`at: "2026-12-19T10:00:00+05:30"` via **Allocation** or `POST /cases/{sneha_id}/nudges`).
+2. Confirm **Contact history** in the manager case drawer displays **Marathi** on the sent attempt and the Marathi fair-practice message (drafted for demo, includes `STOP` opt-out and payment link).
+3. Open the returned `/pay/{token}` link in a browser (390px view):
+   - Confirm it defaults to **मराठी** (amount due, pay button, opt-out link, and `"डेमो पेमेंट, खरे पैसे नाहीत"` demo banner).
+   - Toggle **हिन्दी** and **English** to show instant switching with zero personal data added.
+   - Verify no note text or unmasked PII appears anywhere in `audit_logs` (`NOTE_CAPTURED` stores IDs, language, source, and sentiment label only).

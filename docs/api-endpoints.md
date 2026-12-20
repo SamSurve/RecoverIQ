@@ -242,3 +242,30 @@ There is **no** `POST`, `PUT`, `PATCH`, or `DELETE` endpoint for `/audit`.
 - `BORROWER_OPTED_OUT` (`borrower_id`, `case_id`, `payment_link_id`, `source`)
 - `CONTACT_PREFERENCE_CHANGED` (`borrower_id`, `case_id`, `previous_do_not_contact`, `previous_source`, `do_not_contact`, `source`, scrubbed `reason`)
 - `NUDGE_BLOCKED` (`reason_code: "DO_NOT_CONTACT"`)
+
+---
+
+## Module 10: Borrower Notes, Sentiment View & Multilingual Reminders
+
+> **Privacy & Rule-Based Transparency:** `borrower_notes.text` is encrypted at rest (`EncryptedString`, `enc:v1:`). Audit rows never contain note text or matched substrings. Sentiment uses a starter lexicon (`backend/app/data/sentiment_lexicon.json`, drafted for demo, to be reviewed by native speakers before real use) and is never a verdict about a person. Nothing in Module 10 marks a case `PAID`/`CLOSED` or creates/changes a promise automatically.
+
+| Method | Path | Auth / Roles | Description |
+|--------|------|--------------|-------------|
+| `POST` | `/cases/{id}/notes` | `AGENT` only (own assigned case) | Body `{text (1..2000 chars), language, source (TYPED\|VOICE), reason_code?, stated_promise_date?}`. Keeps borrower's exact wording, encrypts text at rest, scores sentiment in the same request, sets `Cache-Control: no-store`. Audits `NOTE_CAPTURED` with IDs, language, source, and sentiment label only. Allowed `reason_code`: `JOB_LOSS`, `MEDICAL`, `BUSINESS_SLOWDOWN`, `DISPUTE`, `FORGOT`, `TRAVEL`, `OTHER`. Allowed `language`: `en`, `hi`, `mr`, `bn`, `gu`, `kn`, `ml`, `or`, `pa`, `ta`, `te`, `ur`. |
+| `GET` | `/cases/{id}/notes` | Assigned `AGENT` or scoped manager (`L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE`) | Returns `{case_id, latest_sentiment, latest_sentiment_score, items}` newest-first with text, language, source, sentiment, score, transparent `sentiment_matches`, override history (if any), `reason_code`, `stated_promise_date`, `created_at`, and `agent_name`. Other agents and out-of-scope teams get `403`. `Cache-Control: no-store`. |
+| `POST` | `/notes/{id}/sentiment-override` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` in scope (`AGENT` -> `403`) | Body `{sentiment: POSITIVE\|NEUTRAL\|NEGATIVE, reason (3..500 chars)}`. Preserves `sentiment_original` / `sentiment_original_score`, stores scrubbed override reason/actor/time, and audits `NOTE_SENTIMENT_OVERRIDDEN` without note text. |
+| `GET` | `/dashboard/sentiment?level=state\|city\|case&from=&to=` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` (`AGENT` -> `403`) | Scoped with `get_visible_user_ids`. State/city derive strictly from `backend/seed/pincode_coords.csv` (never free text). Groups below `config_settings.sentiment_min_notes` (default `3`) suppress counts, shares, scores, mood, and coordinates and return `"Not enough notes to show (privacy minimum)"`. `mood_rule`: `POSITIVE` when `share_positive >= 0.5` and `> share_negative`; `NEGATIVE` when `share_negative >= 0.5` and `> share_positive`; `MIXED` otherwise. `level=case` returns latest label per case with first name and masked `CASE-XXXX` only (no note text). |
+
+### Updated Existing Responses (Module 10)
+- `POST /cases/{id}/nudges` and `GET /cases/{id}/contact-attempts`: now include `language` (`en`, `hi`, `mr`, or `null` for non-templated attempts such as `CALL`). Templates follow `borrowers.preferred_language` from `backend/app/data/nudge_templates.json` (fallback to `en`).
+- `GET /pay/{token}`: adds `preferred_language` (`en`, `hi`, or `mr`, fallback `en`) so the public page defaults to the borrower's language. No extra personal data added.
+
+### Config Defaults Added (Module 10)
+- `sentiment_positive_threshold`: `0.25`
+- `sentiment_negative_threshold`: `-0.25`
+- `sentiment_min_notes`: `3`
+
+### Audit Events Logged (Module 10, Hash-Chained, No Note Text)
+- `NOTE_CAPTURED` (`note_id`, `case_id`, `agent_id`, `language`, `source`, `sentiment`)
+- `NOTE_SENTIMENT_OVERRIDDEN` (`note_id`, `case_id`, `original_sentiment`, `previous_sentiment`, `new_sentiment`, scrubbed `reason`)
+- `NUDGE_SENT` (now also records resolved `language`)
