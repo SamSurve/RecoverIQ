@@ -47,29 +47,69 @@ class Base(DeclarativeBase):
     """Shared SQLAlchemy declarative base for all RecoverIQ ORM models."""
 
 
+def normalize_database_url(database_url: str) -> str:
+    """Normalize postgres:// / postgresql:// URLs to use psycopg v3 driver."""
+    parsed = make_url(database_url)
+    if parsed.drivername in ("postgres", "postgresql"):
+        return parsed.set(drivername="postgresql+psycopg").render_as_string(hide_password=False)
+    return database_url
+
+
 def _is_sqlite(database_url: str) -> bool:
     return make_url(database_url).get_backend_name() == "sqlite"
 
 
-def create_engine_for_url(database_url: str) -> Engine:
-    """Create a SQLAlchemy engine configured for SQLite (demo) or PostgreSQL."""
-    connect_args = {"check_same_thread": False, "timeout": 15} if _is_sqlite(database_url) else {}
-    target_engine = create_engine(
-        database_url,
-        connect_args=connect_args,
-        future=True,
-        pool_pre_ping=not _is_sqlite(database_url),
-    )
+def _int_env(name: str, default: int, *, minimum: int = 0) -> int:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return max(minimum, int(raw))
+    except ValueError:
+        return default
 
-    if _is_sqlite(database_url):
+
+def create_engine_for_url(
+    database_url: str,
+    *,
+    pool_size: int | None = None,
+    max_overflow: int | None = None,
+    pool_timeout: int | None = None,
+    pool_recycle: int | None = None,
+) -> Engine:
+    """Create a SQLAlchemy engine configured for SQLite (demo) or PostgreSQL (production)."""
+    normalized_url = normalize_database_url(database_url)
+    is_sqlite = _is_sqlite(normalized_url)
+    if is_sqlite:
+        target_engine = create_engine(
+            normalized_url,
+            connect_args={"check_same_thread": False, "timeout": 15},
+            future=True,
+            pool_pre_ping=False,
+        )
         # SQLite disables foreign key enforcement unless enabled per connection.
         @event.listens_for(target_engine, "connect")
         def _enable_sqlite_foreign_keys(dbapi_connection, _connection_record) -> None:
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA foreign_keys=ON")
             cursor.close()
+        return target_engine
 
-    return target_engine
+    return create_engine(
+        normalized_url,
+        future=True,
+        pool_pre_ping=True,
+        pool_size=pool_size if pool_size is not None else _int_env("DB_POOL_SIZE", 10, minimum=1),
+        max_overflow=(
+            max_overflow if max_overflow is not None else _int_env("DB_MAX_OVERFLOW", 20, minimum=0)
+        ),
+        pool_timeout=(
+            pool_timeout if pool_timeout is not None else _int_env("DB_POOL_TIMEOUT", 30, minimum=1)
+        ),
+        pool_recycle=(
+            pool_recycle if pool_recycle is not None else _int_env("DB_POOL_RECYCLE", 1800, minimum=60)
+        ),
+    )
 
 
 def get_database_url() -> str:
@@ -122,7 +162,14 @@ def _ensure_optional_columns(target_engine: Engine) -> None:
         "loan_accounts": [
             ("broken_promises", "INTEGER NOT NULL DEFAULT 0"),
         ],
+        "users": [
+            ("branch", "VARCHAR(80)"),
+            ("region", "VARCHAR(80)"),
+        ],
         "cases": [
+            ("branch", "VARCHAR(80)"),
+            ("region", "VARCHAR(80)"),
+            ("portfolio_code", "VARCHAR(64)"),
             ("next_action", "VARCHAR(64)"),
             ("next_action_note", "TEXT"),
         ],
@@ -168,6 +215,10 @@ def _ensure_optional_columns(target_engine: Engine) -> None:
     }
 
     is_pg = target_engine.dialect.name == "postgresql"
+    if is_pg:
+        # PostgreSQL schema evolution is strictly managed by Alembic migrations.
+        return
+
     inspector = inspect(target_engine)
     table_names = set(inspector.get_table_names())
     for table_name, additions in upgrades.items():
@@ -211,12 +262,24 @@ def _ensure_optional_columns(target_engine: Engine) -> None:
 
 
 def init_db(target_engine: Engine | None = None) -> None:
-    """Create all schema tables and ensure default configuration rows exist."""
+    """Create tables for dev/test (production PostgreSQL uses Alembic) and seed default config."""
+    from sqlalchemy import inspect
+
     import app.models  # noqa: F401 - register all ORM models on Base.metadata
 
     active_engine = target_engine or engine
-    Base.metadata.create_all(bind=active_engine)
-    _ensure_optional_columns(active_engine)
+    env_name = (os.getenv("ENVIRONMENT") or os.getenv("APP_ENV") or "").strip().lower()
+    is_prod_non_sqlite = env_name in ("production", "prod") and active_engine.dialect.name != "sqlite"
+
+    if is_prod_non_sqlite:
+        existing_tables = set(inspect(active_engine).get_table_names())
+        if "config_settings" not in existing_tables or "users" not in existing_tables:
+            raise RuntimeError(
+                "Database schema is not migrated. Run 'alembic upgrade head' before starting in production."
+            )
+    else:
+        Base.metadata.create_all(bind=active_engine)
+        _ensure_optional_columns(active_engine)
 
     with Session(bind=active_engine) as session:
         ensure_default_config(session)

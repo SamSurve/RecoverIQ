@@ -57,6 +57,13 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("ENVIRONMENT", "APP_ENV"),
     )
     database_url: str = DEFAULT_DATABASE_URL
+    db_pool_size: int = Field(default=10, ge=1, le=200)
+    db_max_overflow: int = Field(default=20, ge=0, le=200)
+    db_pool_timeout: int = Field(default=30, ge=1, le=300)
+    db_pool_recycle: int = Field(default=1800, ge=60, le=86400)
+    redis_url: str = ""
+    enable_in_app_scheduler: bool = True
+    seed_demo_data: bool = False
 
     secret_key: str = Field(..., min_length=16)
     jwt_algorithm: str = "HS256"

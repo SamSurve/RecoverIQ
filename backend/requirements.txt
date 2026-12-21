@@ -2,7 +2,10 @@
 # Note: password hashing uses Python stdlib hashlib.pbkdf2_hmac (pbkdf2_sha256) to avoid passlib/bcrypt conflicts.
 fastapi
 uvicorn
-sqlalchemy
+sqlalchemy>=2.0,<3.0
+alembic>=1.14,<2.0
+psycopg[binary]>=3.2,<4.0
+redis>=5.0,<6.0
 pydantic
 pydantic-settings
 python-dotenv
