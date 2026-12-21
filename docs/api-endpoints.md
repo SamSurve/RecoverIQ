@@ -329,3 +329,23 @@ There is **no** `POST`, `PUT`, `PATCH`, or `DELETE` endpoint for `/audit`.
 - `CASES_RESCORED` (`model_version`, `rescored_count`, `skipped_closed_count`, `moved_bands_count`)
 - `SCORE_OVERRIDDEN`, `SCORE_OVERRIDE_REVOKED`, `SCORE_OVERRIDE_EXPIRED` (IDs and numeric scores/delta/days **only** — no reason text)
 - `LEARNING_RECORDS_PRUNED` (counts only)
+
+---
+
+## Module P: Deployment, Health Probes & Organisation Scoping
+
+| Method | Path | Auth / Roles | Description |
+|--------|------|--------------|-------------|
+| `GET` | `/health` | Public | Fast liveness probe (`{"status": "ok"}`, no DB call). |
+| `GET` | `/ready` | Public | Readiness probe checking PostgreSQL/SQLite connectivity (`SELECT 1`) and optional Redis health (`200` when ready, `503` otherwise). |
+
+### Organisation Fields & Filters (Alembic `0002_add_org_fields`)
+- Optional CSV columns on `POST /cases/intake`: `branch` (`<= 80`), `region` (`<= 80`), `portfolio_code` (`<= 64`). Existing 16-column CSVs continue to work unchanged.
+- `GET /cases`, `GET /dashboard/summary`, and `GET /dashboard/ageing`: accept optional query params `branch`, `region`, and `portfolio_code`.
+- When `branch` and/or `region` are configured on an `L1_MANAGER` or `L2_MANAGER` user, queries and `GET /cases/{id}` enforce strict scoping to matching cases (`403` outside scope). `EXECUTIVE` sees all branches/regions.
+- `GET /cases` items and `GET /cases/{id}` include `branch`, `region`, and `portfolio_code`.
+- Full machine-readable specification: [docs/openapi.json](openapi.json) (`python scripts/export_openapi.py`).
+
+### Audit Events Logged (Module P, CLI Scripts)
+- `USER_CREATED` (`username`, `role`, `branch`, `region`, `pin_code_count` — never password)
+- `DEMO_USER_DISABLED` (`username`, `role`)

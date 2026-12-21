@@ -145,3 +145,24 @@ python backend/seed/generate_demo_csv.py --count 50 --seed 42 --out backend/seed
 ```
 
 Add `--with-errors N` to append deliberately invalid rows (bad pin code, negative amount, missing phone) for testing skipped-row reporting, or `--force` to overwrite an existing file. It writes a CSV only and does not modify your database. See **Generate 50-case demo CSV** in [docs/demo-script.md](docs/demo-script.md).
+
+## Run with Docker
+
+RecoverIQ ships with a multi-service Docker Compose stack (`postgres`, `redis`, `app`, `worker`, `frontend`):
+
+1. Copy `.env.example` to `.env` and fill unique generated secrets (see the commands inside `.env.example` and [docs/BANK_ONBOARDING.md](docs/BANK_ONBOARDING.md)).
+2. Optional for local evaluation with demo users and 50 fictional cases: copy `docker-compose.override.example.yml` to `docker-compose.override.yml` (sets `ENVIRONMENT=development` and `SEED_DEMO_DATA=true`, which is refused in `production`).
+3. Build and start:
+   ```powershell
+   docker compose up --build -d
+   ```
+4. Verify health and open the app:
+   - UI: `http://localhost:8080`
+   - Health / readiness: `http://localhost:8080/api/health` and `http://localhost:8080/api/ready`
+   - Smoke test: `python scripts/smoke_test.py --base-url http://localhost:8080/api`
+5. Stop cleanly (keep data volumes):
+   ```powershell
+   docker compose down
+   ```
+
+See [docs/BANK_ONBOARDING.md](docs/BANK_ONBOARDING.md) for bank IT setup, backups, key rotation, CSV intake, webhook integration, and honest production-readiness gaps, and [docs/load-test.md](docs/load-test.md) for measured laptop load-test results.

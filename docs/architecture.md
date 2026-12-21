@@ -1,5 +1,25 @@
 # RecoverIQ Architecture
 
+## Deployment Architecture (Module P)
+
+```mermaid
+flowchart LR
+    User["Agent (390px PWA) / Manager (1280px) / Borrower (/pay/:token)"]
+    LB["Bank TLS Reverse Proxy / HTTPS"]
+    Nginx["frontend (Nginx:1.27-alpine)\nSPA + Security Headers + /api proxy"]
+    API["app (FastAPI + Uvicorn workers)\nENABLE_IN_APP_SCHEDULER=false"]
+    Worker["worker (python -m app.worker)\nDistributed job lock"]
+    PG[("postgres:16-alpine\nAlembic migrations + advisory locks")]
+    Redis[("redis:7-alpine\nRate limits + job locks + public pin cache")]
+
+    User --> LB --> Nginx
+    Nginx -- "/api/*" --> API
+    API --> PG
+    API --> Redis
+    Worker --> PG
+    Worker --> Redis
+```
+
 ## Module 1: Database Schema
 
 SQLAlchemy 2.x declarative models configured for **SQLite** (demo, with `PRAGMA foreign_keys=ON`) and **PostgreSQL** (`DATABASE_URL`). All timestamps are stored and returned as timezone-aware **UTC** (`UTCDateTime`). All enums use `native_enum=False` with `validate_strings=True` for SQLite/PostgreSQL portability.
