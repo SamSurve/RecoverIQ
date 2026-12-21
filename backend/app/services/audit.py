@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core.database import utc_now
+from app.core.locks import acquire_audit_chain_lock
 from app.models.governance import AuditLog
 
 _SENSITIVE_KEY_PARTS = (
@@ -87,7 +88,8 @@ def log_action(
     details: dict[str, Any] | None = None,
     created_at: datetime | None = None,
 ) -> AuditLog:
-    """Append a hash-chained AuditLog entry and flush so subsequent writes link cleanly."""
+    """Append a hash-chained AuditLog entry serialized across threads and instances."""
+    acquire_audit_chain_lock(db)
     last_entry = db.query(AuditLog).order_by(AuditLog.id.desc()).first()
     prev_hash = last_entry.hash if last_entry is not None else None
     timestamp = created_at or utc_now()

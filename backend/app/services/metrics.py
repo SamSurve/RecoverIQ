@@ -13,7 +13,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import utc_now
-from app.core.security import get_visible_user_ids
+from app.core.security import apply_org_case_scope, get_visible_user_ids
 from app.models.cases import Allocation, Case
 from app.models.engagement import ContactAttempt, Dispute, Payment, Promise, Visit
 from app.models.enums import (
@@ -81,12 +81,25 @@ def _get_decimal_config(session: Session, key: str) -> Decimal:
 
 
 def load_pincode_coords() -> dict[str, tuple[float, float]]:
-    """Load illustrative pin-code centre coordinates from backend/seed/pincode_coords.csv."""
+    """Load illustrative pin-code centre coordinates (optional Redis cache for public data)."""
+    from app.core.cache import get_public_json, set_public_json
+
     if not PINCODE_CSV_PATH.exists():
         return {}
     mtime = PINCODE_CSV_PATH.stat().st_mtime
     if _PIN_CACHE["mtime"] == mtime:
         return _PIN_CACHE["coords"]
+
+    cache_key = f"pincode_coords:{int(mtime)}"
+    cached = get_public_json(cache_key)
+    if isinstance(cached, dict):
+        parsed_cached: dict[str, tuple[float, float]] = {}
+        for pin, pair in cached.items():
+            if isinstance(pair, list) and len(pair) == 2:
+                parsed_cached[str(pin)] = (float(pair[0]), float(pair[1]))
+        _PIN_CACHE["mtime"] = mtime
+        _PIN_CACHE["coords"] = parsed_cached
+        return parsed_cached
 
     coords: dict[str, tuple[float, float]] = {}
     with PINCODE_CSV_PATH.open("r", encoding="utf-8", newline="") as handle:
@@ -103,6 +116,7 @@ def load_pincode_coords() -> dict[str, tuple[float, float]]:
             if -90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0:
                 coords[pin] = (lat, lng)
 
+    set_public_json(cache_key, {pin: [lat, lng] for pin, (lat, lng) in coords.items()})
     _PIN_CACHE["mtime"] = mtime
     _PIN_CACHE["coords"] = coords
     return coords
@@ -114,6 +128,9 @@ def _scoped_case_query(
     *,
     from_date: date | None = None,
     to_date: date | None = None,
+    branch: str | None = None,
+    region: str | None = None,
+    portfolio_code: str | None = None,
 ):
     query = (
         session.query(Case)
@@ -128,6 +145,14 @@ def _scoped_case_query(
                 Case.assigned_agent_id.is_(None),
             )
         )
+        query = apply_org_case_scope(query, caller)
+
+    if branch and branch.strip():
+        query = query.filter(Case.branch == branch.strip())
+    if region and region.strip():
+        query = query.filter(Case.region == region.strip())
+    if portfolio_code and portfolio_code.strip():
+        query = query.filter(Case.portfolio_code == portfolio_code.strip())
 
     tz = _get_timezone(session)
     if from_date is not None:
@@ -162,9 +187,20 @@ def get_dashboard_summary(
     caller: User,
     from_date: date | None = None,
     to_date: date | None = None,
+    branch: str | None = None,
+    region: str | None = None,
+    portfolio_code: str | None = None,
 ) -> dict[str, Any]:
     """Compute real scoped KPIs: confirmed collected / intake overdue, status/channel/promise/dispute counts."""
-    query, tz = _scoped_case_query(session, caller, from_date=from_date, to_date=to_date)
+    query, tz = _scoped_case_query(
+        session,
+        caller,
+        from_date=from_date,
+        to_date=to_date,
+        branch=branch,
+        region=region,
+        portfolio_code=portfolio_code,
+    )
     cases = query.options(joinedload(Case.account)).all()
     case_ids = [c.id for c in cases]
 
@@ -241,9 +277,22 @@ def get_dashboard_summary(
     }
 
 
-def get_dashboard_ageing(session: Session, *, caller: User) -> dict[str, Any]:
+def get_dashboard_ageing(
+    session: Session,
+    *,
+    caller: User,
+    branch: str | None = None,
+    region: str | None = None,
+    portfolio_code: str | None = None,
+) -> dict[str, Any]:
     """Return case count and overdue amount per configured DPD bucket."""
-    query, _tz = _scoped_case_query(session, caller)
+    query, _tz = _scoped_case_query(
+        session,
+        caller,
+        branch=branch,
+        region=region,
+        portfolio_code=portfolio_code,
+    )
     cases = query.options(joinedload(Case.account)).all()
 
     spec = get_dpd_buckets_spec(session)

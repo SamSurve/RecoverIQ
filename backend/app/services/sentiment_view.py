@@ -37,12 +37,22 @@ _PIN_META_CACHE: dict[str, Any] = {"mtime": None, "data": {}}
 
 
 def load_pincode_metadata(path: Path = PINCODE_CSV_PATH) -> dict[str, dict[str, Any]]:
-    """Load pin_code -> {city, state, lat, lng} from backend/seed/pincode_coords.csv."""
+    """Load pin_code -> {city, state, lat, lng} (optional Redis cache for public data)."""
+    from app.core.cache import get_public_json, set_public_json
+
     if not path.exists():
         return {}
     mtime = path.stat().st_mtime
     if path == PINCODE_CSV_PATH and _PIN_META_CACHE["mtime"] == mtime:
         return _PIN_META_CACHE["data"]
+
+    cache_key = f"pincode_meta:{int(mtime)}"
+    if path == PINCODE_CSV_PATH:
+        cached = get_public_json(cache_key)
+        if isinstance(cached, dict):
+            _PIN_META_CACHE["mtime"] = mtime
+            _PIN_META_CACHE["data"] = cached
+            return cached
 
     meta: dict[str, dict[str, Any]] = {}
     with path.open("r", encoding="utf-8", newline="") as handle:
@@ -61,6 +71,7 @@ def load_pincode_metadata(path: Path = PINCODE_CSV_PATH) -> dict[str, dict[str, 
             meta[pin] = {"city": city, "state": state, "lat": lat, "lng": lng}
 
     if path == PINCODE_CSV_PATH:
+        set_public_json(cache_key, meta)
         _PIN_META_CACHE["mtime"] = mtime
         _PIN_META_CACHE["data"] = meta
     return meta

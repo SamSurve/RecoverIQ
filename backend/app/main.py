@@ -11,7 +11,8 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
-from app.core.database import SessionLocal, init_db, utc_now
+from app.core.database import SessionLocal, init_db
+from app.worker import run_periodic_jobs_once
 from app.routers import (
     agent_actions,
     allocation,
@@ -21,6 +22,7 @@ from app.routers import (
     config,
     dashboard,
     disputes,
+    health,
     learning,
     location,
     notes,
@@ -29,14 +31,7 @@ from app.routers import (
     promises,
     sync,
 )
-from app.services.learning import cleanup_expired_learning_records
-from app.services.location import cleanup_old_locations
-from app.services.overrides import expire_stale_score_overrides
-from app.services.promises import (
-    DEFAULT_PROMISE_CHECK_MINUTES,
-    check_promises,
-    get_promise_check_minutes,
-)
+from app.services.promises import DEFAULT_PROMISE_CHECK_MINUTES, get_promise_check_minutes
 
 logger = logging.getLogger("recoveriq.scheduler")
 
@@ -73,41 +68,10 @@ def _read_check_interval_seconds() -> int:
 
 
 def _run_periodic_promise_check() -> None:
-    db = SessionLocal()
     try:
-        now = utc_now()
-        summary = check_promises(db, now=now)
-        if summary["kept"] or summary["broken"]:
-            logger.info(
-                "Periodic promise check: checked=%s kept=%s broken=%s still_open=%s",
-                summary["checked"],
-                summary["kept"],
-                summary["broken"],
-                summary["still_open"],
-            )
-        expired_overrides = expire_stale_score_overrides(db, now=now)
-        if expired_overrides:
-            logger.info("Periodic check audited %s expired score override(s).", expired_overrides)
-        pruned = cleanup_old_locations(db, now=now)
-        if pruned:
-            logger.info("Periodic location retention pruned %s row(s).", pruned)
-        learning_pruned = cleanup_expired_learning_records(db, now=now)
-        if (
-            learning_pruned["deleted_overrides"]
-            or learning_pruned["deleted_suggestions"]
-            or learning_pruned["deleted_revoked_tokens"]
-        ):
-            logger.info(
-                "Periodic learning retention pruned overrides=%s suggestions=%s tokens=%s.",
-                learning_pruned["deleted_overrides"],
-                learning_pruned["deleted_suggestions"],
-                learning_pruned["deleted_revoked_tokens"],
-            )
+        run_periodic_jobs_once()
     except Exception:
-        db.rollback()
         logger.exception("Periodic promise check failed.")
-    finally:
-        db.close()
 
 
 async def _promise_check_loop() -> None:
@@ -119,7 +83,10 @@ async def _promise_check_loop() -> None:
 
 def _should_run_promise_scheduler() -> bool:
     try:
-        return get_settings().environment.strip().lower() != "test"
+        settings = get_settings()
+        if not settings.enable_in_app_scheduler:
+            return False
+        return settings.environment.strip().lower() != "test"
     except Exception:
         return False
 
@@ -186,6 +153,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
 )
+app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(cases.router)
 app.include_router(allocation.router)
