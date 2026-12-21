@@ -69,6 +69,9 @@ class Case(Base):
         nullable=True,
         index=True,
     )
+    branch: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    region: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    portfolio_code: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     next_action: Mapped[str | None] = mapped_column(String(64), nullable=True, default=None)
     next_action_note: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)

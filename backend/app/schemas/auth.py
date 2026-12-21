@@ -26,6 +26,8 @@ class UserSummary(BaseModel):
     full_name: str
     role: UserRole
     pin_codes: list[str]
+    branch: str | None = None
+    region: str | None = None
     last_login_at: datetime | None = None
 
 

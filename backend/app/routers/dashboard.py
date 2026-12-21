@@ -46,6 +46,9 @@ PORTFOLIO_ROLES = (UserRole.L1_MANAGER, UserRole.EXECUTIVE)
 def read_dashboard_summary(
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
+    branch: str | None = Query(default=None, min_length=1, max_length=80),
+    region: str | None = Query(default=None, min_length=1, max_length=80),
+    portfolio_code: str | None = Query(default=None, min_length=1, max_length=64),
     current_user: User = Depends(require_roles(*MANAGER_ROLES)),
     db: Session = Depends(get_db),
 ) -> DashboardSummaryResponse:
@@ -56,17 +59,36 @@ def read_dashboard_summary(
             detail="The 'from' date cannot be after the 'to' date.",
         )
     return DashboardSummaryResponse(
-        **get_dashboard_summary(db, caller=current_user, from_date=from_date, to_date=to_date)
+        **get_dashboard_summary(
+            db,
+            caller=current_user,
+            from_date=from_date,
+            to_date=to_date,
+            branch=branch,
+            region=region,
+            portfolio_code=portfolio_code,
+        )
     )
 
 
 @router.get("/dashboard/ageing", response_model=DashboardAgeingResponse, tags=["dashboard"])
 def read_dashboard_ageing(
+    branch: str | None = Query(default=None, min_length=1, max_length=80),
+    region: str | None = Query(default=None, min_length=1, max_length=80),
+    portfolio_code: str | None = Query(default=None, min_length=1, max_length=64),
     current_user: User = Depends(require_roles(*MANAGER_ROLES)),
     db: Session = Depends(get_db),
 ) -> DashboardAgeingResponse:
     """Return case count and overdue amount per configured DPD bucket."""
-    return DashboardAgeingResponse(**get_dashboard_ageing(db, caller=current_user))
+    return DashboardAgeingResponse(
+        **get_dashboard_ageing(
+            db,
+            caller=current_user,
+            branch=branch,
+            region=region,
+            portfolio_code=portfolio_code,
+        )
+    )
 
 
 @router.get(

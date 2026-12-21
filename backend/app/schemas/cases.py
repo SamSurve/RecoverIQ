@@ -123,6 +123,9 @@ class CaseListItem(BaseModel):
     assigned_agent_id: int | None = None
     assigned_agent_name: str | None = None
     assigned_agent_username: str | None = None
+    branch: str | None = None
+    region: str | None = None
+    portfolio_code: str | None = None
     next_action: str | None = None
     last_activity_at: datetime
     borrower_name: str
@@ -158,6 +161,9 @@ class CaseDetailResponse(BaseModel):
     reasons: list[str]
     is_default: bool
     assigned_agent_id: int | None = None
+    branch: str | None = None
+    region: str | None = None
+    portfolio_code: str | None = None
     next_action: str | None = None
     next_action_note: str | None = None
     borrower: BorrowerMasked

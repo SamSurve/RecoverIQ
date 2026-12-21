@@ -164,6 +164,31 @@ def get_visible_user_ids(db: Session, current_user: User) -> set[int]:
     return visible
 
 
+def apply_org_case_scope(query, user: User):
+    """Apply optional branch/region scoping on Case queries when configured on a manager."""
+    from app.models.cases import Case
+
+    if user.role in (UserRole.L1_MANAGER, UserRole.L2_MANAGER):
+        if getattr(user, "branch", None):
+            query = query.filter(Case.branch == user.branch)
+        if getattr(user, "region", None):
+            query = query.filter(Case.region == user.region)
+    return query
+
+
+def is_case_in_org_scope(user: User, case: object) -> bool:
+    """Return True when a case satisfies the user's configured branch/region scope."""
+    if user.role not in (UserRole.L1_MANAGER, UserRole.L2_MANAGER):
+        return True
+    user_branch = getattr(user, "branch", None)
+    user_region = getattr(user, "region", None)
+    if user_branch and getattr(case, "branch", None) != user_branch:
+        return False
+    if user_region and getattr(case, "region", None) != user_region:
+        return False
+    return True
+
+
 def _unauthorized(detail: str = "Invalid or expired authentication token.") -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,

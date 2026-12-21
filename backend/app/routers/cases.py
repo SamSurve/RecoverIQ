@@ -12,7 +12,13 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db, utc_now
 from app.core.rate_limit import enforce_rate_limit
-from app.core.security import get_current_user, get_visible_user_ids, require_roles
+from app.core.security import (
+    apply_org_case_scope,
+    get_current_user,
+    get_visible_user_ids,
+    is_case_in_org_scope,
+    require_roles,
+)
 from app.models.cases import Allocation, Case, RiskScore
 from app.models.engagement import BorrowerNote, ContactAttempt, Dispute, Promise, Visit
 from app.models.enums import CaseChannel, CaseStatus, UserRole
@@ -149,12 +155,13 @@ def _apply_visibility_filter(query, db: Session, current_user: User):
     if current_user.role == UserRole.AGENT:
         return query.filter(Case.assigned_agent_id == current_user.id)
     visible_ids = get_visible_user_ids(db, current_user)
-    return query.filter(
+    query = query.filter(
         or_(
             Case.assigned_agent_id.in_(visible_ids),
             Case.assigned_agent_id.is_(None),
         )
     )
+    return apply_org_case_scope(query, current_user)
 
 
 def can_view_case(db: Session, current_user: User, case: Case) -> bool:
@@ -163,6 +170,8 @@ def can_view_case(db: Session, current_user: User, case: Case) -> bool:
         return True
     if current_user.role == UserRole.AGENT:
         return case.assigned_agent_id == current_user.id
+    if not is_case_in_org_scope(current_user, case):
+        return False
     if case.assigned_agent_id is None:
         return True
     return case.assigned_agent_id in get_visible_user_ids(db, current_user)
@@ -211,6 +220,9 @@ def list_cases(
     risk_band: Literal["HIGH", "MEDIUM", "LOW"] | None = Query(default=None),
     min_score: int | None = Query(default=None, ge=0, le=100),
     pin_code: str | None = Query(default=None, min_length=1, max_length=16),
+    branch: str | None = Query(default=None, min_length=1, max_length=80),
+    region: str | None = Query(default=None, min_length=1, max_length=80),
+    portfolio_code: str | None = Query(default=None, min_length=1, max_length=64),
     is_default: bool | None = Query(default=None),
     q: str | None = Query(default=None, max_length=120),
     sort_by: Literal["risk_score", "dpd", "overdue_amount", "status", "updated_at"] = Query(
@@ -250,6 +262,12 @@ def list_cases(
         query = query.filter(eff_score >= min_score)
     if pin_code is not None:
         query = query.filter(Borrower.pin_code == pin_code.strip())
+    if branch is not None and branch.strip():
+        query = query.filter(Case.branch == branch.strip())
+    if region is not None and region.strip():
+        query = query.filter(Case.region == region.strip())
+    if portfolio_code is not None and portfolio_code.strip():
+        query = query.filter(Case.portfolio_code == portfolio_code.strip())
     if is_default is not None:
         query = query.filter(Case.is_default == is_default)
     if q is not None and q.strip():
@@ -324,6 +342,9 @@ def list_cases(
                 assigned_agent_id=case.assigned_agent_id,
                 assigned_agent_name=agent.full_name if agent else None,
                 assigned_agent_username=agent.username if agent else None,
+                branch=case.branch,
+                region=case.region,
+                portfolio_code=case.portfolio_code,
                 next_action=case.next_action,
                 last_activity_at=activity_ts,
                 borrower_name=case.account.borrower.full_name,
@@ -415,6 +436,9 @@ def get_case_detail(
         reasons=latest_reasons,
         is_default=case.is_default,
         assigned_agent_id=case.assigned_agent_id,
+        branch=case.branch,
+        region=case.region,
+        portfolio_code=case.portfolio_code,
         next_action=case.next_action,
         next_action_note=case.next_action_note,
         borrower=BorrowerMasked(

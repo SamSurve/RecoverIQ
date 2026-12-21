@@ -78,6 +78,9 @@ class ValidatedRow:
     dpd: int
     last_payment_date: date | None
     broken_promises: int
+    branch: str | None = None
+    region: str | None = None
+    portfolio_code: str | None = None
 
 
 def get_default_missed_emis_threshold(session: Session) -> int:
@@ -198,6 +201,19 @@ def _validate_row(raw_row: dict[str, str | None], reference_date: date) -> tuple
     if errors:
         return None, errors
 
+    def _opt_org_field(field_name: str, max_len: int) -> str | None:
+        raw_val = (raw_row.get(field_name) or "").strip()
+        if not raw_val:
+            return None
+        if len(raw_val) > max_len:
+            errors.append(f"{field_name} exceeds {max_len} characters")
+            return None
+        return raw_val
+
+    branch = _opt_org_field("branch", 80)
+    region = _opt_org_field("region", 80)
+    portfolio_code = _opt_org_field("portfolio_code", 64)
+
     return (
         ValidatedRow(
             account_number=account_number,
@@ -216,6 +232,9 @@ def _validate_row(raw_row: dict[str, str | None], reference_date: date) -> tuple
             dpd=dpd or 0,
             last_payment_date=last_payment_date,
             broken_promises=broken_promises or 0,
+            branch=branch,
+            region=region,
+            portfolio_code=portfolio_code,
         ),
         [],
     )
@@ -361,6 +380,9 @@ def process_case_intake_csv(
                 channel=None,
                 is_default=is_default,
                 assigned_agent_id=None,
+                branch=validated.branch,
+                region=validated.region,
+                portfolio_code=validated.portfolio_code,
             )
             session.add(case)
             session.flush()
@@ -370,6 +392,12 @@ def process_case_intake_csv(
         else:
             case = existing_case
             case.is_default = is_default
+            if validated.branch is not None:
+                case.branch = validated.branch
+            if validated.region is not None:
+                case.region = validated.region
+            if validated.portfolio_code is not None:
+                case.portfolio_code = validated.portfolio_code
             case.updated_at = utc_now()
             updated += 1
             duplicates_blocked += 1
