@@ -40,6 +40,14 @@ export function PayPage() {
 
   const t = getPayTranslator(lang);
 
+  useEffect(() => {
+    const prevLang = document.documentElement.lang;
+    document.documentElement.lang = lang;
+    return () => {
+      document.documentElement.lang = prevLang || 'en';
+    };
+  }, [lang]);
+
   const stopPolling = useCallback(() => {
     if (pollTimerRef.current) {
       clearTimeout(pollTimerRef.current);

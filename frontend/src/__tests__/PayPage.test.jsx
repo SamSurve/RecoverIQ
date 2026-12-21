@@ -225,15 +225,18 @@ describe('PayPage', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'नमस्कार Sneha' })).toBeInTheDocument();
     });
+    expect(document.documentElement.lang).toBe('mr');
     expect(screen.getByText('डेमो पेमेंट, खरे पैसे नाहीत')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'मराठी' })).toHaveAttribute('aria-pressed', 'true');
 
     fireEvent.click(screen.getByRole('button', { name: 'हिन्दी' }));
+    expect(document.documentElement.lang).toBe('hi');
     expect(screen.getByRole('heading', { name: 'नमस्ते Sneha' })).toBeInTheDocument();
     expect(screen.getByText('डेमो भुगतान, असली पैसा नहीं')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'अभी भुगतान करें (डेमो गेटवे)' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'English' }));
+    expect(document.documentElement.lang).toBe('en');
     expect(screen.getByRole('heading', { name: 'Hello Sneha' })).toBeInTheDocument();
     expect(screen.getByText('Demo payment, no real money')).toBeInTheDocument();
   });
