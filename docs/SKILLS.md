@@ -1,36 +1,32 @@
 # Agent skills used in this project
 
-RecoverIQ uses three third-party agent skill repositories as local reference guides during development. They are **not** bundled into this repo and are **not** auto-loaded by the coding agent — they are checked for patterns and workflow discipline.
+RecoverIQ uses three third-party agent skill repositories as local reference guides during development. They are **not** bundled into this repo and are **not** auto-loaded as plugins — they are read for engineering patterns, QA discipline, and UI quality gates.
 
 ## Skills
 
 - **[mattpocock/skills](https://github.com/mattpocock/skills)** (`reference/skills/mattpocock-skills`)
-  - *What it is:* Small, composable engineering and productivity skill files (such as `to-spec`, `domain-modeling`, `codebase-design`, `tdd`, `diagnosing-bugs`, `code-review`, and `grill-with-docs`) designed to reduce misalignment and improve code design and test feedback loops.
-  - *How we used it:* Followed its planning, domain-modeling, small-step engineering, TDD/testing, and code-review workflow across backend Modules 1–4.
+  - *What it is:* Small, composable engineering and productivity skill files (such as `to-spec`, `domain-modeling`, `codebase-design`, `tdd`, `diagnosing-bugs`, `code-review`, and `grill-with-docs`) built to reduce misalignment and tighten test feedback loops.
+  - *How we used it:* Guided short design notes, domain modeling, small-step commits, TDD/testing, and code reviews across Modules 1–12, Module P, and Module 11.
 
-- **[garrytan/gstack](https://github.com/garrytan/gstack)** (`reference/skills/gstack`)
-  - *What it is:* A workflow and review suite (`MIT` licensed) with role-based checklists and commands such as `/office-hours`, `/autoplan`, `/plan-eng-review`, `/review`, `/qa`, `/careful`, and `/gstack-ship` to catch bugs, guard against destructive commands, and verify diffs before shipping.
-  - *How we used it:* Applied its review checklist and QA verification mindset after each module, plus safe-command discipline (`git status` checks, no destructive git/DB commands).
+- **[garrytan/gstack](https://github.com/garrytan/gstack)** (`reference/skills/gstack`, MIT)
+  - *What it is:* A workflow and QA suite with checklists and review habits (`/review`, `/qa`, `/careful`, `/gstack-ship`) to catch bugs, guard against destructive commands, and verify diffs before shipping.
+  - *How we used it:* Applied its module QA verification checklists, safe-command rules (`git status` checks, throwaway test DBs, refusing destructive actions), and honest reporting across every module.
 
-- **[Nutlope/hallmark](https://github.com/Nutlope/hallmark)** (`reference/skills/hallmark`)
-  - *What it is:* A `MIT`-licensed frontend design skill (50 material themes, custom-design direction, Floor/Reflex/Finish quality gates, and `sloplint.mjs` checks) built to avoid generic AI-generated layouts.
-  - *How we used it:* Not yet applied to code in backend-only Modules 0–4; reserved as our UI design reference starting from Module 5 onward (clear hierarchy, consistent spacing, contrast/focus/phone-layout floor checks, no invented stats).
+- **[Nutlope/hallmark](https://github.com/Nutlope/hallmark)** (`reference/skills/hallmark`, MIT)
+  - *What it is:* A frontend design skill featuring Daylight/Cobalt OKLCH material tokens, Floor/Reflex/Finish quality gates, and the `sloplint.mjs` static audit tool to prevent generic AI-generated layouts.
+  - *How we used it:* Applied its Daylight Cobalt adaptation (`app screen` scope, plain CSS OKLCH tokens, focus-visible states, no eyebrow caps, no purple gradients, no invented metrics) across Modules 5–12 and ran `sloplint.mjs` after UI changes (and in the Module 11 final quality pass).
 
-*(Note: `RULES.md` also mentions `elephant-goldfish-model` for a design-note-first workflow; it is not stored in `reference/skills/`, though we still write a short design note before coding each module.)*
+*(Note: `RULES.md` also mentions `elephant-goldfish-model` for a design-note-first workflow; it is not stored locally in `reference/skills/`, though we still write a short design note before coding each module.)*
 
 ## How to set them up locally
 
-1. Create the folder `reference/skills/` at the project root.
-2. For each repository above, either download the GitHub ZIP and extract it, or clone a shallow copy:
+1. Create `reference/skills/` at the project root.
+2. Clone shallow copies (or extract ZIP archives):
    ```bash
    git clone --depth 1 https://github.com/mattpocock/skills.git reference/skills/mattpocock-skills
    git clone --depth 1 https://github.com/garrytan/gstack.git reference/skills/gstack
    git clone --depth 1 https://github.com/Nutlope/hallmark.git reference/skills/hallmark
    ```
-3. If you downloaded ZIP files, extract them and rename the folders inside `reference/skills/` to `mattpocock-skills`, `gstack`, and `hallmark` (for example, the local archive may contain an inner `gstack-main/` or `hallmark-main/` folder).
+3. If extracted from ZIP files, keep folder names `mattpocock-skills`, `gstack`, and `hallmark` under `reference/skills/` (archives may contain inner `gstack-main/` or `hallmark-main/` folders).
 
-`reference/` is listed in `.gitignore` and is **not committed** to this repository because these are third-party repositories with their own licenses and release histories.
-
-## How the agent uses them
-
-`RULES.md` instructs the agent to read `RULES.md`, `PROJECT_CONTEXT.md`, and the skills under `reference/skills/` before each module. In practice, these repositories are **read as plain markdown references and are not auto-loaded** (they are not installed as active plugins or slash commands inside this project). We take structure, checklists, and design principles from them and credit them in [CREDITS.md](../CREDITS.md).
+`reference/` is listed in `.gitignore` and is **never committed** to this repository. See [CREDITS.md](../CREDITS.md) for all third-party attributions.
