@@ -2,167 +2,153 @@
 
 **One case. One trail. Full visibility.**
 
-RecoverIQ is an AI-powered fintech debt-collections platform for banks and NBFCs (QUASAR 5.0 hackathon, Team OBSEDIAN SQUAD).
+RecoverIQ is a fintech debt-collections web platform built for banks and NBFCs (QUASAR 5.0 hackathon, **Team OBSEDIAN SQUAD**, Thakur Shyamnarayan Engineering College). It loads overdue loan accounts into one shared case record, scores each account `0`–`100` with human-readable reasons, routes high-risk accounts to field agents on a phone-first PWA and low-risk accounts to compliant digital reminders, tracks promises and payments, and records every action in a read-only SHA-256 hash-chained audit trail.
 
-## Tech Stack
-- **Backend:** Python FastAPI, SQLAlchemy, SQLite for demo (PostgreSQL-ready)
-- **Frontend:** Mobile-first Progressive Web App (PWA)
-- **Auth & Compliance:** JWT (4 roles: Agent, L2 Manager, L1 Manager, Executive; borrower uses a secure one-time payment link with no login), hash-chained audit log, role-based masking, quiet hours (8 PM to 8 AM)
+## What Works Today (6-Line Summary)
+1. **Single-case CSV intake & explainable scoring:** Blocks duplicate accounts, neutralizes formula prefixes in CSV exports, scores `0`–`100` with `rules-v1` reasons, and routes `FIELD` vs `DIGITAL` with workload-balanced pin-code allocation.
+2. **Phone-first agent PWA (with offline sync):** `390px` worklist, GPS shift check-in, call logs, browser voice/typed notes (`en`/`hi`/`mr`, no audio stored), audited 30-second phone reveal, and IndexedDB outbox synced idempotently via `POST /sync/batch`.
+3. **Compliant digital nudges & strict settlement:** Quiet hours (`20:00`–`08:00` IST), 7-day frequency caps, one-click borrower opt-out, no-login `/pay/:token` link, and `PAID` status set **only** after HMAC-SHA256 webhook confirmation with idempotency keys.
+4. **Promises, escalations & disputes:** Single open promise per case, atomic broken-promise detection with append-only score increase and L2 escalation, manager acknowledgement, and dispute routing that pauses nudges.
+5. **Manager console, maps & governance:** `1280px` console with real KPIs (confirmed payments only), DPD ageing chart + table, live shift map, pin-code sentiment map (privacy floor `< 3` notes), real leaderboard, human-reviewed `±20%` rule-weight tuning, and score overrides.
+6. **Production-structured security & deployment:** `Fernet` field encryption at rest, `HMAC-SHA256` blind index, identical role masking, read-only hash-chained audit trail with PostgreSQL advisory locks, `en`/`hi`/`mr` UI (`1,171` keys, exact parity), and 5-service non-root Docker Compose stack.
 
-## Languages
+## Mock vs Real (Honest Status)
 
-RecoverIQ supports **English (`en`)**, **Hindi (`hi`, हिन्दी)**, and **Marathi (`mr`, मराठी)** across the login page, agent mobile app, manager console, and borrower payment page (`/pay/:token`).
+| Component | Status | Detail |
+| --- | --- | --- |
+| Backend API, RBAC, masking, encryption, audit chain | **Real** | FastAPI + SQLAlchemy + Alembic + PyJWT + PBKDF2-SHA256 + `cryptography` Fernet/MultiFernet + SHA-256 hash chain |
+| Database, locks, rate limits & deployment | **Real** | SQLite (demo) and PostgreSQL 16 + Redis 7 + Nginx + dedicated worker via `docker-compose.yml` |
+| Offline sync, promise checks & webhook verifier | **Real** | Production app-shell SW, masked IndexedDB, UUID idempotency, atomic conditional updates, HMAC-SHA256 signature verification |
+| Payment gateway checkout | **Mock** | `POST /mock-gateway/pay` (disabled in production) fires signed test webhooks into the real `POST /webhooks/gateway` handler — no real money moves |
+| WhatsApp, SMS & Email delivery | **Mock** | `NudgeProvider` mock implementations persist `contact_attempts` rows; quiet hours, caps, opt-out, and templates execute for real |
+| Borrower / loan data & unit costs | **Illustrative** | Fictional CSV (`demo_cases_50.csv`), pin-code centroids (`pincode_coords.csv`), and editable unit-cost assumptions (`₹250`/`₹2`/`₹15`) |
+| Hindi & Marathi text + sentiment lexicon | **Draft** | AI-drafted for demo (`hi.json`, `mr.json`, `nudge_templates.json`, `sentiment_lexicon.json`); must be reviewed by native speakers and legal before real use |
 
-> **Important:** All Hindi and Marathi interface translations (and the starter sentiment lexicon) are **AI-drafted for demo purposes only** and **must be reviewed by a native speaker and legal/compliance team before real use**.
+## Quick Start
 
-See [docs/i18n.md](docs/i18n.md) and [docs/i18n-glossary.md](docs/i18n-glossary.md) for architecture details, key-parity checks (`npm --prefix frontend run i18n:check`), and the terminology glossary.
-
-## Setup & Run
-
-When `DATABASE_URL` is unset, RecoverIQ defaults to the absolute SQLite path `backend/recoveriq.db` (resolved relative to the codebase, so commands work identically from any working directory).
-
-1. Copy `.env.example` to `.env` and set a strong `SECRET_KEY` (16+ chars) and optional `DEMO_SEED_PASSWORD`.
-2. Create a Python virtual environment and install `backend/requirements.txt`:
-   ```bash
+### Option A: One-command local demo (without Docker)
+1. Copy `.env.example` to `.env` and set strong unique values for `SECRET_KEY`, `GATEWAY_WEBHOOK_SECRET`, `FIELD_ENCRYPTION_KEY`, `BLIND_INDEX_KEY`, and `DEMO_SEED_PASSWORD` (see generation commands in `.env.example`).
+2. Copy `frontend/.env.example` to `frontend/.env`, set `VITE_API_BASE_URL=http://127.0.0.1:8000` (and for dev-only quick-login buttons, set `VITE_ENABLE_DEMO_LOGIN=true` and `VITE_DEMO_PASSWORD` matching `DEMO_SEED_PASSWORD`).
+3. Install dependencies and build a **clean isolated demo database** (never touches `backend/recoveriq.db`):
+   ```powershell
    python -m venv .venv
    pip install -r backend/requirements.txt
+   npm --prefix frontend install
+   python scripts/demo_reset.py --target demo\stage_demo.db
    ```
-3. Initialize the database and seed the DEMO-ONLY staff users (from the project root):
-   ```bash
-   python backend/init_db.py
-   python backend/seed/seed_users.py
-   ```
-4. Run the FastAPI server (from the project root, or from `backend/` without `--app-dir backend`):
-   ```bash
-   uvicorn app.main:app --app-dir backend --reload
-   ```
-   Open interactive API docs at `http://127.0.0.1:8000/docs`.
-5. Run all backend tests from the project root:
-   ```bash
-   python -m pytest backend/tests -v
-   ```
-
-See [docs/SKILLS.md](docs/SKILLS.md) for the agent skills used as references during development.
-
-## Run the frontend (Windows PowerShell)
-
-1. Copy `frontend/.env.example` to `frontend/.env` and set `VITE_API_BASE_URL` (plus `VITE_ENABLE_DEMO_LOGIN=true` and `VITE_DEMO_PASSWORD` for dev-only demo login buttons).
-2. Install dependencies and start the Vite dev server (port `5173`):
+4. Start backend and frontend in two terminals:
    ```powershell
-   cd frontend
-   npm install
-   npm run dev
-   ```
-3. Keep the backend running in a second PowerShell window from the project root:
-   ```powershell
+   # Terminal 1 (PowerShell)
+   $env:DATABASE_URL = "sqlite:///demo/stage_demo.db"
+   $env:ENVIRONMENT = "development"
    uvicorn app.main:app --app-dir backend --reload
+
+   # Terminal 2
+   npm --prefix frontend run dev
    ```
-4. Open `http://localhost:5173` on your laptop (or resize DevTools to `390px` width for the mobile agent view).
-5. **Demo login not working?** If the dev-only demo login buttons return HTTP `401`, make sure `VITE_DEMO_PASSWORD` in `frontend/.env` matches `DEMO_SEED_PASSWORD` in your root `.env` (never commit real passwords). Re-run `python backend/seed/seed_users.py` if you changed the seed password on a fresh database (note: existing users keep their hashed password until updated/re-seeded), then restart the frontend (`npm run dev`).
-6. **Open from a phone on the same Wi-Fi:**
-   - Find your PC's Wi-Fi IPv4 address (`ipconfig`), e.g. `192.168.1.42`.
-   - In root `.env`, add that origin to `CORS_ORIGINS`:
-     ```env
-     CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://192.168.1.42:5173
-     ```
-   - In `frontend/.env`, set `VITE_API_BASE_URL=http://192.168.1.42:8000` (note: mobile browsers restrict `navigator.geolocation` on plain HTTP non-localhost origins, so GPS works on `localhost` or over HTTPS).
-   - Start both servers bound to `0.0.0.0`:
-     ```powershell
-     uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000 --reload
-     cd frontend; npm run dev -- --host
-     ```
-   - Open `http://192.168.1.42:5173` on the phone.
+   Open `http://localhost:5173` (`390px` DevTools for agent, `1280px` for manager). API docs: `http://127.0.0.1:8000/docs`.
 
-## Payments (mock)
+> **Demo login tip:** If dev-only quick-login buttons return HTTP `401`, check that `VITE_DEMO_PASSWORD` in `frontend/.env` matches `DEMO_SEED_PASSWORD` in root `.env`, then restart Vite. For offline-mode testing (service worker), run `npm --prefix frontend run build` and `npx --prefix frontend vite preview --host localhost --port 5173`.
 
-RecoverIQ uses **MOCK** providers for WhatsApp, SMS, email nudges, and payment gateway confirmation (no real messages or money move).
-
-- Set `GATEWAY_WEBHOOK_SECRET` (16+ random chars) and `ENVIRONMENT=development` in `.env` (production refuses to start without `GATEWAY_WEBHOOK_SECRET` and disables both `at` nudge overrides and `POST /mock-gateway/pay`).
-- Every payment starts as `INITIATED` with an `Idempotency-Key` and moves to `CONFIRMED` (or `FAILED`) **only** after `POST /webhooks/gateway` verifies the HMAC-SHA256 `X-Gateway-Signature` header.
-- Borrowers pay via the no-login public route `http://localhost:5173/pay/{token}` created when a nudge is sent; agents collect on-spot payments from the case detail screen.
-- See [docs/demo-script.md](docs/demo-script.md) for the step-by-step **Case B (Sneha)** and **Case A (Ramesh)** demos.
-
-## Promises and escalation
-
-Agents record one `OPEN` promise-to-pay per assigned case (`POST /cases/{id}/promises`, default max 14 days, up to amount still due) and can cancel it with a reason before recording another. A `KEPT` promise never marks a case `PAID` or `CLOSED` — only a gateway-confirmed payment does.
-
-- An in-process `asyncio` task runs `check_promises` every `promise_check_minutes` (default `15`) outside `ENVIRONMENT=test`; managers can also run `POST /promises/check` (with optional `at` timestamp outside production).
-- If a promise stays uncovered past the end of `promised_date` plus `promise_grace_hours` (default `24`), it transitions idempotently to `BROKEN`, increments `loan_accounts.broken_promises`, appends a new `risk_scores` entry, escalates to the agent's L2 manager (or active L1 fallback), sets `next_action=ESCALATED_TO_MANAGER`, and writes hash-chained audit logs.
-- Agents can also raise disputes (`POST /cases/{id}/disputes`) which pause digital nudges until resolved by the owning manager or a higher manager (`POST /disputes/{id}/resolve`). See `Case A: Ramesh, the broken promise` in [docs/demo-script.md](docs/demo-script.md).
-
-## Manager app
-
-L2 Managers, L1 Managers, and Executives have a laptop-first operations console (1280px default, tablet-safe at 1024px) at `http://localhost:5173/cases` so every manager workflow runs without Swagger (`/docs`). Agents are blocked by role guards on both the API (`403`) and UI routes.
-
-- **Cases** (`/cases`): ranked table with search (`q` by borrower name or masked case reference), filters, sortable headers, pagination, and a slide-over drawer showing masked borrower data, risk reasons, score history, promises, contact history, and merged timeline.
-- **Intake** (`/intake`): drag-and-drop CSV upload (`.csv`, max 5 MB), optional `auto_route` toggle, result summary, sample column guide, and downloadable skipped-rows CSV.
-- **Allocation** (`/allocation`): confirmed **Run allocation** and **Send nudges now** actions (double-submit guarded; dev-only `at` override excluded from production builds), workload bars against capacity, unassigned queue, reassign dialog (`GET /agents`), and allocation history.
-- **Escalations** (`/escalations`) and **Disputes** (`/disputes`): acknowledge broken-promise escalations with next action/note (persists who and when) and resolve disputes with an explicit reminder that resolving never marks a case `PAID` or `CLOSED`.
-- **Settings** (`/settings`): grouped configuration forms with inline validation and **Reclassify defaults** confirmation (read-only for `L2_MANAGER`; writable by `L1_MANAGER` and `EXECUTIVE`). See [docs/qa-manager.md](docs/qa-manager.md) and the **Manager flow without Swagger** section of [docs/demo-script.md](docs/demo-script.md).
-
-## Dashboards and live map
-
-- **Overview** (`/overview`, new manager landing page): real KPI tiles (only `CONFIRMED` payments count), transparent **Cost per recovery** formula using illustrative unit-cost defaults (`cost_per_visit`, `cost_per_nudge`, `cost_per_call`), plain SVG DPD ageing chart with data table fallback, status/channel breakdowns, masked recent activity feed, **Team comparison** (`L1_MANAGER`/`EXECUTIVE`), and **Portfolio by city** (`EXECUTIVE`).
-- **Live map** (`/map`) & **Agent trail** (`/map/trail`): Leaflet with OpenStreetMap tiles (attribution visible), `LIVE` vs `STALE` (>10 min) agent markers, shape+text risk-band case pins from `backend/seed/pincode_coords.csv` (no street-level geocoding), layer toggles, 15s auto-refresh with pause, and per-day visit/ping trail.
-- **Agents leaderboard** (`/agents`) & **My progress** (`/agent/progress`): real rankings sorted by confirmed collections (idle agents show zero); agents see only their own stats and rank/total.
-- **Privacy note:** Field agent location is tracked **only while a shift is active** (`Start shift` / `End shift` on mobile home), pauses when the tab is hidden, and stops on End shift, logout, and idle logout. Managers see only agents inside their visible team, coordinates are **never** written to `audit_logs`, and pings are pruned after `location_retention_days` (default `7` days).
-- **Demo seed (non-production only):** `python backend/seed/demo_activity.py` (add `--cleanup` to remove). See [docs/qa-dashboard.md](docs/qa-dashboard.md) and the **Live map and dashboards** section of [docs/demo-script.md](docs/demo-script.md).
-
-## Security and privacy
-
-Controls implemented today (see [docs/security.md](docs/security.md) for details and explicit limitations):
-- **API-level role masking:** A single `apply_masking(role, data)` policy masks `phone` (`98XXXXX210`), `email` (`a*****@domain`), and `address` (city + pin code only), and removes raw `account_number` from all API responses (`masked_account` and `case_reference` only).
-- **Audited phone reveal:** Assigned field agents can reveal a borrower's full phone number on an open case via `POST /cases/{id}/reveal-contact` (`CALL_BORROWER` / `VERIFY_IDENTITY`, 20/hour limit, `Cache-Control: no-store`, 30-second memory-only display with `tel:` link, audited without storing the number).
-- **Encryption at rest:** `borrowers.phone`, `email`, and `address` are encrypted with `Fernet` / `MultiFernet` (`cryptography`) using keys from `.env` (`FIELD_ENCRYPTION_KEY`, `BLIND_INDEX_KEY`), with an indexed `HMAC-SHA256` `phone_hash` blind index for intake deduplication and an idempotent migration (`python backend/migrate_encrypt_pii.py`). `full_name`, `city`, `state`, `pin_code`, and `loan_accounts.account_number` remain plaintext by design for search/routing/uniqueness.
-- **Read-only audit trail:** Hash-chained `audit_logs` screen at `/audit` (`GET /audit`, `/audit/verify`, `/audit/export.csv`) with no write/edit/delete endpoints, plus `python scripts/tamper_demo.py` to demonstrate tamper detection on a temporary DB copy.
-- **Borrower opt-out:** One-click **Stop reminder messages** on `/pay/:token` (`POST /pay/{token}/opt-out`) pauses digital reminders (`SKIPPED` / `DO_NOT_CONTACT`) without cancelling the debt or blocking payment; managers can set/clear with a reason (`POST /cases/{id}/contact-preference`).
-
-## Voice notes and sentiment
-
-- **Agent note capture (`en`, `hi`, `mr`):** Assigned field agents capture typed or browser-dictated (`SpeechRecognition`) borrower notes on `/agent/cases/:id` with optional reason codes and informational stated promise dates. Audio is **never** recorded or stored — Chrome/Edge may use the browser vendor's speech service (requires internet); browsers without support fall back cleanly to typing. Note text is encrypted at rest (`enc:v1:`) and never written to audit details or logs.
-- **Transparent rule-based sentiment & map:** `backend/app/data/sentiment_lexicon.json` scores notes (`POSITIVE` / `NEUTRAL` / `NEGATIVE`) with negation handling (starter lexicon drafted for demo, to be reviewed by native speakers before real use; not a verdict about a person). Managers view `/sentiment` (**State**, **City**, **Case**) using pin-code CSV coordinates and shape+text mood bubbles; groups under `sentiment_min_notes` (default `3`) are hidden. Managers can override labels with an audited reason while keeping the original rule label.
-- **Multilingual reminders & payment page:** Digital nudge and receipt templates (`backend/app/data/nudge_templates.json`) follow `borrowers.preferred_language` (`en`, `hi`, `mr`; unknown falls back to `en`; Hindi/Marathi drafted for demo pending native-speaker review). `/pay/:token` includes an `English | हिन्दी | मराठी` switch defaulting to the borrower's preferred language.
-- **Demo seed (non-production only):** `python backend/seed/demo_notes.py` (add `--cleanup` to remove). See [docs/qa-voice.md](docs/qa-voice.md) and **Voice note and sentiment** in [docs/demo-script.md](docs/demo-script.md).
-
-## Offline mode (agent app)
-
-- **App shell & cached data:** Production builds (`npm --prefix frontend run build` + `npx vite preview --host localhost --port 5173`) register a small hand-written service worker (`frontend/public/sw.js`) that caches only static app-shell assets (never API responses) so `/agent` opens offline. Opened cases and the worklist are cached in IndexedDB with masked data only (no revealed phone numbers, tokens, passwords, or other agents' notes).
-- **Offline actions & safe sync:** Agents can record **visits (with captured GPS)**, **calls**, **typed notes**, and **promises** offline; each gets a UUID `client_action_id` and `captured_at`, shows immediately as **Waiting to sync**, and syncs idempotently via `POST /sync/batch` when signal returns (duplicates return `DUPLICATE_IGNORED`, invalid/stale actions return `REJECTED` with a reason and stay visible until dismissed). **Payments, phone reveal, raising disputes, starting shift live location, and voice dictation are disabled offline** (`Needs a connection`).
-- **Privacy & logout:** Logout (with a warning modal if unsynced items exist) and 15-minute idle auto-logout clear the entire IndexedDB cache and outbox. See [docs/qa-offline.md](docs/qa-offline.md) for the Chrome DevTools walkthrough.
-
-## Learning loop
-
-- **Rule-weight tuning from outcomes (no auto-changes):** `/learning` compares confirmed outcomes (`PAID_IN_FULL`, `PARTIAL_PAID`, `PROMISE_KEPT`, `PROMISE_BROKEN`, `NO_CONTACT`, `DISPUTED`, `STILL_OPEN`) across score bands and scoring factors. Below `learning_min_cases` (default `20`), it honestly shows **Not enough data yet**. Suggestions stay capped at `±20%` and never change weights, routes, or scores until an `L1_MANAGER` or `EXECUTIVE` approves with a note. No black-box model or accuracy claims are made.
-- **Fairness rule & next-best actions:** Scoring inputs exclude `language`, `preferred_language`, `state`, `city`, `pin_code`, and protected attributes. Editable hints in `backend/app/data/next_actions.json` appear read-only on case views with plain-language reasons and trigger no automation.
-- **Manager score overrides & demo seed:** Managers can temporarily override queue priority (`case_score_overrides`, L2 `±30` own-team limit, expiry/revoke) without altering computed `risk_scores` history or `PAID`/`CLOSED` cases. Run `python backend/seed/demo_outcomes.py` (non-production only; `--cleanup` to remove) to populate 26 sample outcome cases. See [docs/learning.md](docs/learning.md) and [docs/qa-learning.md](docs/qa-learning.md).
-
-## Demo 50-case CSV generator
-
-Generate a reproducible 50-case fictional CSV (including Ramesh Patil and Sneha Kulkarni plus 48 accounts across 5 states and 11 cities using only illustrative pin codes from `backend/seed/pincode_coords.csv`):
-
-```powershell
-python backend/seed/generate_demo_csv.py --count 50 --seed 42 --out backend/seed/demo_cases_50.csv
-```
-
-Add `--with-errors N` to append deliberately invalid rows (bad pin code, negative amount, missing phone) for testing skipped-row reporting, or `--force` to overwrite an existing file. It writes a CSV only and does not modify your database. See **Generate 50-case demo CSV** in [docs/demo-script.md](docs/demo-script.md).
-
-## Run with Docker
-
-RecoverIQ ships with a multi-service Docker Compose stack (`postgres`, `redis`, `app`, `worker`, `frontend`):
-
-1. Copy `.env.example` to `.env` and fill unique generated secrets (see the commands inside `.env.example` and [docs/BANK_ONBOARDING.md](docs/BANK_ONBOARDING.md)).
-2. Optional for local evaluation with demo users and 50 fictional cases: copy `docker-compose.override.example.yml` to `docker-compose.override.yml` (sets `ENVIRONMENT=development` and `SEED_DEMO_DATA=true`, which is refused in `production`).
+### Option B: Full stack with Docker Compose (PostgreSQL + Redis + Worker + Nginx)
+1. Copy `.env.example` to `.env` with unique generated secrets.
+2. *(Optional local evaluation with demo data)* Copy `docker-compose.override.example.yml` to `docker-compose.override.yml` (`ENVIRONMENT=development`, `SEED_DEMO_DATA=true`; refused in `production`).
 3. Build and start:
    ```powershell
    docker compose up --build -d
    ```
-4. Verify health and open the app:
-   - UI: `http://localhost:8080`
-   - Health / readiness: `http://localhost:8080/api/health` and `http://localhost:8080/api/ready`
-   - Smoke test: `python scripts/smoke_test.py --base-url http://localhost:8080/api`
-5. Stop cleanly (keep data volumes):
+4. Open `http://localhost:8080`, check `http://localhost:8080/api/health` and `http://localhost:8080/api/ready`, and verify with:
+   ```powershell
+   python scripts/smoke_test.py --base-url http://localhost:8080/api
+   ```
+5. Stop cleanly (preserving volumes):
    ```powershell
    docker compose down
    ```
 
-See [docs/BANK_ONBOARDING.md](docs/BANK_ONBOARDING.md) for bank IT setup, backups, key rotation, CSV intake, webhook integration, and honest production-readiness gaps, and [docs/load-test.md](docs/load-test.md) for measured laptop load-test results.
+## Demo Day Pack & Documentation
+
+| Document | Purpose |
+| --- | --- |
+| [Demo Script — 3 Min](docs/demo/DEMO_SCRIPT_3MIN.md) | Minute-by-minute stage script with exact clicks and failure recovery |
+| [Demo Script — 7 Min](docs/demo/DEMO_SCRIPT_7MIN.md) | Extended flow adding audit tamper demo, offline mode, language switch, and learning loop |
+| [Judge Q&A Sheet](docs/demo/QA_SHEET.md) | 29 honest, code-grounded judge questions and answers |
+| [PS Traceability Matrix](docs/demo/PS_TRACEABILITY.md) | Maps every QUASAR Fintech requirement to feature, API/screen, test, and screenshot |
+| [Tech Truth Sheet](docs/demo/TECH_TRUTH_SHEET.md) | One-page comparison of submitted deck claims vs what is actually built |
+| [Pitch Notes](docs/demo/PITCH_NOTES.md) | 3-minute pitch outline, problem/solution, 3 proof points, closing line |
+| [Demo Day Checklist](docs/demo/CHECKLIST_DEMO_DAY.md) | Before-the-event and 10-minutes-before preparation checklist |
+| [Docs Index](docs/README.md) | Full index of architecture, security, API, OpenAPI, i18n, learning, load test, and QA docs |
+
+### Demo Checkpoint Scripts (Non-Production Only)
+Advance Ramesh or Sneha without extra clicking (explicit `--target` required; refuse `ENVIRONMENT=production`):
+```powershell
+python scripts/demo_step_ramesh_break_promise.py --target demo\stage_demo.db
+python scripts/demo_step_sneha_nudge.py --target demo\stage_demo.db
+```
+
+## Architecture
+
+```mermaid
+flowchart LR
+    User["Agent (390px PWA) / Manager (1280px) / Borrower (/pay/:token)"]
+    LB["TLS Reverse Proxy / HTTPS"]
+    Nginx["frontend (Nginx:1.27-alpine)\nSPA + Security Headers + /api proxy"]
+    API["app (FastAPI + Uvicorn workers)\nREST API + JWT + Webhooks"]
+    Worker["worker (python -m app.worker)\nDistributed job lock"]
+    PG[("PostgreSQL 16 / SQLite demo\nAlembic + advisory locks")]
+    Redis[("Redis 7\nRate limits + job locks + public pin cache")]
+
+    User --> LB --> Nginx
+    Nginx -- "/api/*" --> API
+    API --> PG
+    API --> Redis
+    Worker --> PG
+    Worker --> Redis
+```
+
+See [docs/architecture.md](docs/architecture.md) for sequence diagrams and module design, and [docs/openapi.json](docs/openapi.json) (`78` paths) for the generated API contract.
+
+## Screenshots
+
+All screenshots below are real captures stored in `docs/qa-screenshots/`:
+
+| Agent Mobile Worklist (`390px`) | Agent Case Detail (`390px`) | Public Borrower Payment Link (`390px`) |
+| --- | --- | --- |
+| ![Agent worklist](docs/qa-screenshots/modp-agent-worklist-390.png) | ![Agent case detail](docs/qa-screenshots/modp-agent-case-390.png) | ![Borrower payment page](docs/qa-screenshots/modp-pay-390.png) |
+
+| Manager Overview (`1280px`) | Manager Case Drawer (`1280px`) | Learning Loop (`1280px`) |
+| --- | --- | --- |
+| ![Manager overview](docs/qa-screenshots/modp-mgr-overview-1280.png) | ![Manager case drawer](docs/qa-screenshots/modp-mgr-case-drawer-1280.png) | ![Learning page](docs/qa-screenshots/m9b-learning-pending-1280.png) |
+
+| Offline Sync Complete (`390px`) | Audit Log (`1280px`) | Marathi Login (`1280px`) |
+| --- | --- | --- |
+| ![Offline sync complete](docs/qa-screenshots/07f-agent-sync-complete-390.png) | ![Audit trail](docs/qa-screenshots/07h-mgr-audit-sync-1280.png) | ![Marathi login](docs/qa-screenshots/m12-login-mr-1280.png) |
+
+## Testing & Verification
+
+```powershell
+# Backend on SQLite AND throwaway Docker PostgreSQL
+python scripts/run_tests_both_dbs.py --docker-pg
+
+# Frontend unit tests, translation parity check, and production build
+npm --prefix frontend test
+npm --prefix frontend run i18n:check
+npm --prefix frontend run build
+```
+
+Exact run outputs for the latest verification live in [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md) and laptop Docker load-test measurements live in [docs/load-test.md](docs/load-test.md).
+
+## Honest Limitations & What Is Not Built Yet
+- **Mock integrations:** Payment gateway, SMS, WhatsApp, and email are mock services only.
+- **No trained ML model:** Scoring uses transparent rule-based weights (`rules-v1`) plus human-approved `±20%` tuning from outcomes. No accuracy claims are made.
+- **No route optimisation:** Field allocation matches pin codes and balances workload; multi-stop driving-route optimization is not built.
+- **No enterprise SSO / native app:** Uses local JWT + PBKDF2-SHA256 (no SAML/OIDC SSO) and an installable PWA (no Capacitor/React Native app yet).
+- **Draft translations & lexicon:** Hindi and Marathi UI catalogs, message templates, and the starter sentiment lexicon are AI-drafted and require native-speaker and compliance review before real use.
+- **Production hardening pending:** External KMS/HSM, WORM external audit-hash anchoring, WAF, TLS termination, SIEM logging, VAPT/penetration test, and bank trial hosting are outside this hackathon build.
+- **Browser GPS / Voice caveats:** Mobile GPS requires HTTPS or `localhost`. Browser `SpeechRecognition` requires Chrome/Edge + internet and may send audio to the browser vendor's speech service (RecoverIQ never records or stores audio).
+- **Encryption scope:** `borrowers.phone`, `email`, `address`, and `borrower_notes.text` are encrypted at rest; `full_name`, `city`, `state`, `pin_code`, `preferred_language`, and `account_number` remain plaintext by design for search/routing/uniqueness (`account_number` is stripped from all API responses).
+
+## Team & Credits
+- **Team:** OBSEDIAN SQUAD — Thakur Shyamnarayan Engineering College (QUASAR 5.0 Hackathon, Fintech track)
+- **Third-party libraries, tools & reference skills:** See [CREDITS.md](CREDITS.md) and [docs/SKILLS.md](docs/SKILLS.md).
+- **Languages:** English (`en`), Hindi (`hi`, draft), Marathi (`mr`, draft) — see [docs/i18n.md](docs/i18n.md).
