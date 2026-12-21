@@ -182,7 +182,7 @@ export function EscalationsPage() {
             <span className="mgr-panel__meta num">{t('common.caseCount', { count: items.length })}</span>
           </div>
           <div className="table-scroll">
-            <table className="data-table">
+            <table className="data-table data-table--compact">
               <thead>
                 <tr>
                   <th scope="col">{t('escalations.colCase')}</th>
@@ -206,16 +206,16 @@ export function EscalationsPage() {
                       : item.risk_score ?? '-';
                   return (
                     <tr key={`${item.case_id}-${item.promise_id}`}>
-                      <td>
+                      <td className="data-table__nowrap">
                         <span className="data-table__primary num">{caseRef}</span>
                         <span className="data-table__secondary num">{maskedAcc}</span>
                       </td>
                       <td>{getFirstName(item.borrower_name)}</td>
-                      <td>{item.reason}</td>
-                      <td className="num">{formatDate(item.promised_date, lang)}</td>
+                      <td className="data-table__reason">{item.reason}</td>
+                      <td className="num data-table__nowrap">{formatDate(item.promised_date, lang)}</td>
                       <td className="data-table__num">{scoreText}</td>
                       <td>{item.escalated_to_username || t('cases.unassigned')}</td>
-                      <td className="num">{formatAge(item.escalated_at)}</td>
+                      <td className="num data-table__nowrap">{formatAge(item.escalated_at)}</td>
                       <td>
                         <div className="case-card__chips">
                           <StatusChip status={item.case_status} />
@@ -232,7 +232,7 @@ export function EscalationsPage() {
                           </span>
                         )}
                       </td>
-                      <td>
+                      <td className="data-table__nowrap">
                         <button
                           type="button"
                           className="btn btn--secondary"

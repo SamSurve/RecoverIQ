@@ -421,6 +421,50 @@
   border-bottom: var(--space-0);
 }
 
+.data-table--compact th,
+.data-table--compact td {
+  padding: var(--space-sm) var(--space-xs);
+}
+
+.data-table--compact th {
+  white-space: normal;
+  line-height: 1.25;
+}
+
+.data-table--compact th:first-child,
+.data-table--compact td:first-child {
+  padding-inline-start: var(--space-md);
+}
+
+.data-table--compact th:last-child,
+.data-table--compact td:last-child {
+  padding-inline-end: var(--space-md);
+}
+
+.data-table--compact .sort-btn {
+  white-space: normal;
+  text-align: left;
+  line-height: 1.25;
+}
+
+.data-table--compact .data-table__num .sort-btn {
+  text-align: right;
+  justify-content: flex-end;
+}
+
+.data-table__nowrap {
+  white-space: nowrap;
+}
+
+.data-table__agent {
+  min-width: 132px;
+}
+
+.data-table__reason {
+  min-width: 200px;
+  max-width: 300px;
+}
+
 .data-table__row--interactive {
   cursor: pointer;
   transition: background-color var(--dur-micro) var(--ease-out);

@@ -101,6 +101,8 @@ describe('EscalationsPage, DisputesPage, and SettingsPage', () => {
       expect(screen.getByText('CASE-0001')).toBeInTheDocument();
       expect(screen.getByText('92 to 99')).toBeInTheDocument();
     });
+    expect(container.querySelector('table.data-table--compact')).not.toBeNull();
+    expect(container.querySelector('td.data-table__reason')).not.toBeNull();
     expect(container.textContent).not.toContain('Patil');
 
     fireEvent.click(screen.getByRole('button', { name: 'Acknowledge' }));
