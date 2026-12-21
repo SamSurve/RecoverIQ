@@ -18,7 +18,8 @@ if str(BACKEND_DIR) not in sys.path:
 if str(SEED_DIR) not in sys.path:
     sys.path.insert(0, str(SEED_DIR))
 
-from app.core.database import create_engine_for_url, init_db  # noqa: E402
+from tests.db_helper import create_test_engine  # noqa: E402
+from app.core.database import init_db  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
 from app.models.enums import UserRole  # noqa: E402
 from app.models.users import User  # noqa: E402
@@ -114,7 +115,7 @@ def test_generator_refuses_overwrite_without_force(tmp_path: Path) -> None:
 
 def test_intake_accepts_full_50_csv_and_skips_with_errors_rows(tmp_path: Path) -> None:
     db_file = tmp_path / "intake_demo50.db"
-    engine = create_engine_for_url(f"sqlite:///{db_file.as_posix()}")
+    engine = create_test_engine(db_file)
     init_db(engine)
     SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
@@ -147,7 +148,7 @@ def test_intake_accepts_full_50_csv_and_skips_with_errors_rows(tmp_path: Path) -
 
         # Second DB verifies --with-errors rows are skipped with clear reasons.
         db_file2 = tmp_path / "intake_demo50_err.db"
-        engine2 = create_engine_for_url(f"sqlite:///{db_file2.as_posix()}")
+        engine2 = create_test_engine(db_file2)
         init_db(engine2)
         SessionLocal2 = sessionmaker(bind=engine2, autoflush=False, autocommit=False)
         try:
@@ -183,7 +184,7 @@ def test_committed_demo_cases_50_csv_passes_intake(tmp_path: Path) -> None:
     demo_csv = SEED_DIR / "demo_cases_50.csv"
     assert demo_csv.exists()
     db_file = tmp_path / "committed_demo50.db"
-    engine = create_engine_for_url(f"sqlite:///{db_file.as_posix()}")
+    engine = create_test_engine(db_file)
     init_db(engine)
     SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     try:

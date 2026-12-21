@@ -19,7 +19,8 @@ if str(BACKEND_DIR) not in sys.path:
 
 import app.main as app_main  # noqa: E402
 from app.core.config import Settings, get_settings  # noqa: E402
-from app.core.database import create_engine_for_url, get_db, init_db  # noqa: E402
+from tests.db_helper import create_test_engine  # noqa: E402
+from app.core.database import get_db, init_db  # noqa: E402
 from app.core.rate_limit import extract_client_ip, reset_rate_limiter  # noqa: E402
 from app.core.security import create_access_token  # noqa: E402
 from app.models.cases import Case  # noqa: E402
@@ -137,7 +138,7 @@ def test_security_headers_and_login_rate_limiting(
 ) -> None:
     """API responses set security headers + no-store on auth JSON and enforce 429 + Retry-After."""
     db_file = tmp_path / "hardening.db"
-    engine = create_engine_for_url(f"sqlite:///{db_file.as_posix()}")
+    engine = create_test_engine(db_file)
     init_db(engine)
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
     with factory() as session:
@@ -217,7 +218,7 @@ def test_demo_outcomes_seed_is_idempotent_populates_all_outcomes_and_cleans_up(
 ) -> None:
     """demo_outcomes.py creates 26 DEMO-M9B-* cases across all 7 outcomes and cleans up cleanly."""
     db_file = tmp_path / "demo_outcomes.db"
-    engine = create_engine_for_url(f"sqlite:///{db_file.as_posix()}")
+    engine = create_test_engine(db_file)
     init_db(engine)
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 

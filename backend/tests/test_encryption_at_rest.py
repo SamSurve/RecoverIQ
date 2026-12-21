@@ -18,7 +18,8 @@ if str(BACKEND_DIR) not in sys.path:
 
 import app.main as app_main  # noqa: E402
 from app.core.config import Settings, get_settings  # noqa: E402
-from app.core.database import create_engine_for_url, get_db, init_db  # noqa: E402
+from tests.db_helper import create_test_engine  # noqa: E402
+from app.core.database import get_db, init_db  # noqa: E402
 from app.core.encryption import (  # noqa: E402
     ENC_PREFIX,
     EncryptionError,
@@ -88,7 +89,7 @@ def test_raw_sqlite_stores_ciphertext_and_intake_dedup_via_phone_hash(
     monkeypatch.setattr(app_main, "init_db", lambda: None)
 
     db_file = tmp_path / "enc_test.db"
-    engine = create_engine_for_url(f"sqlite:///{db_file.as_posix()}")
+    engine = create_test_engine(db_file)
     init_db(engine)
     SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     with SessionLocal() as session:
@@ -158,13 +159,14 @@ def test_raw_sqlite_stores_ciphertext_and_intake_dedup_via_phone_hash(
             assert pay_preview.json()["first_name"] == "Sneha"
     finally:
         app_main.app.dependency_overrides.clear()
-        engine.dispose()
         get_settings.cache_clear()
 
-    # Raw SQL on SQLite must show ciphertext, not plaintext PII.
-    conn = sqlite3.connect(db_file)
+    # Raw SQL (without ORM TypeDecorator) must show ciphertext, not plaintext PII.
     try:
-        rows = conn.execute("SELECT full_name, phone, phone_hash, email, address FROM borrowers").fetchall()
+        with engine.connect() as conn:
+            rows = conn.execute(
+                text("SELECT full_name, phone, phone_hash, email, address FROM borrowers")
+            ).fetchall()
         assert len(rows) == 12
         for full_name, raw_phone, phone_hash, raw_email, raw_address in rows:
             assert full_name  # kept in plaintext for search
@@ -178,7 +180,7 @@ def test_raw_sqlite_stores_ciphertext_and_intake_dedup_via_phone_hash(
                 assert raw_address.startswith(ENC_PREFIX)
                 assert "Sadashiv" not in raw_address
     finally:
-        conn.close()
+        engine.dispose()
 
 
 def test_wrong_key_fails_safely_and_migration_is_idempotent_with_rotation(tmp_path: Path) -> None:
@@ -217,14 +219,14 @@ def test_wrong_key_fails_safely_and_migration_is_idempotent_with_rotation(tmp_pa
 
     # Create legacy unencrypted borrower row directly via SQL, then run migration twice.
     db_file = tmp_path / "migrate_test.db"
-    engine = create_engine_for_url(f"sqlite:///{db_file.as_posix()}")
+    engine = create_test_engine(db_file)
     init_db(engine)
     try:
         with engine.begin() as conn:
             conn.execute(
                 text(
                     "INSERT INTO borrowers (full_name, phone, email, address, city, state, pin_code, preferred_language, do_not_contact) "
-                    "VALUES ('Legacy User', '9876543210', 'legacy@demo.invalid', '10 Main St', 'Pune', 'MH', '411030', 'en', 0)"
+                    "VALUES ('Legacy User', '9876543210', 'legacy@demo.invalid', '10 Main St', 'Pune', 'MH', '411030', 'en', FALSE)"
                 )
             )
 

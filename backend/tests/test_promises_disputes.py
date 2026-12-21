@@ -20,6 +20,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 import app.main as app_main  # noqa: E402
 from app.core.config import Settings, get_settings  # noqa: E402
+from tests.db_helper import create_test_engine, is_postgres_test_env  # noqa: E402
 from app.core.database import create_engine_for_url, get_db, init_db, utc_now  # noqa: E402
 from app.core.security import create_access_token, hash_password  # noqa: E402
 from app.models.cases import Case, RiskScore  # noqa: E402
@@ -66,7 +67,7 @@ def test_settings() -> Settings:
 @pytest.fixture()
 def db_session_factory(tmp_path: Path):
     db_path = tmp_path / "test_module7.db"
-    engine = create_engine_for_url(f"sqlite:///{db_path.as_posix()}")
+    engine = create_test_engine(db_path)
     init_db(engine)
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
     with factory() as session:
@@ -804,6 +805,7 @@ def test_role_scoping_filters_and_production_at_override_guard(
     assert resp.status_code == 403
 
 
+@pytest.mark.skipif(is_postgres_test_env(), reason="Legacy SQLite ALTER TABLE upgrade test")
 def test_init_db_upgrades_pre_module7_sqlite_tables_idempotently(tmp_path: Path) -> None:
     """init_db() adds all Module 7 columns idempotently to an older SQLite database."""
     db_path = tmp_path / "legacy.db"

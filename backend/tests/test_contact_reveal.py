@@ -18,7 +18,8 @@ if str(BACKEND_DIR) not in sys.path:
 
 import app.main as app_main  # noqa: E402
 from app.core.config import Settings, get_settings  # noqa: E402
-from app.core.database import create_engine_for_url, get_db, init_db  # noqa: E402
+from tests.db_helper import create_test_engine  # noqa: E402
+from app.core.database import get_db, init_db  # noqa: E402
 from app.core.security import create_access_token, hash_password  # noqa: E402
 from app.models.cases import Case  # noqa: E402
 from app.models.enums import CaseChannel, CaseStatus, UserRole  # noqa: E402
@@ -45,7 +46,7 @@ def test_settings() -> Settings:
 @pytest.fixture()
 def db_session_factory(tmp_path: Path):
     db_file = tmp_path / "test_contact_reveal.db"
-    engine = create_engine_for_url(f"sqlite:///{db_file.as_posix()}")
+    engine = create_test_engine(db_file)
     init_db(engine)
     SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     with SessionLocal() as session:

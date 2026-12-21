@@ -23,6 +23,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 import app.main as app_main  # noqa: E402
 from app.core.config import Settings, get_settings  # noqa: E402
+from tests.db_helper import create_test_engine, is_postgres_test_env  # noqa: E402
 from app.core.database import create_engine_for_url, get_db, init_db  # noqa: E402
 from app.core.security import create_access_token, revoke_token  # noqa: E402
 from app.models.cases import Allocation, Case, RiskScore  # noqa: E402
@@ -61,7 +62,7 @@ def test_settings() -> Settings:
 @pytest.fixture()
 def db_session_factory(tmp_path: Path):
     db_path = tmp_path / "test_module5b.db"
-    engine = create_engine_for_url(f"sqlite:///{db_path.as_posix()}")
+    engine = create_test_engine(db_path)
     init_db(engine)
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
     with factory() as session:
@@ -126,6 +127,7 @@ def _case_id(db_session_factory, account_number: str) -> int:
         return case.id
 
 
+@pytest.mark.skipif(is_postgres_test_env(), reason="Legacy SQLite ALTER TABLE upgrade test")
 def test_idempotent_db_upgrade_adds_unique_client_action_id_and_preserves_rows(tmp_path: Path) -> None:
     """Upgrading a pre-5B SQLite DB keeps existing NULL rows and enforces UNIQUE client_action_id."""
     db_path = tmp_path / "legacy_pre_5b.db"

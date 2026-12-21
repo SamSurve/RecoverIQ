@@ -20,7 +20,8 @@ if str(BACKEND_DIR) not in sys.path:
 
 import app.main as app_main  # noqa: E402
 from app.core.config import Settings  # noqa: E402
-from app.core.database import create_engine_for_url, get_database_url, init_db  # noqa: E402
+from tests.db_helper import create_test_engine  # noqa: E402
+from app.core.database import get_database_url, init_db  # noqa: E402
 from app.models import (  # noqa: E402
     DEFAULT_CONFIG_SETTINGS,
     Allocation,
@@ -79,7 +80,7 @@ EXPECTED_TABLES = {
 def db_engine(tmp_path: Path):
     """Create an isolated SQLite database engine with all schema tables initialized."""
     db_path = tmp_path / "test_recoveriq.db"
-    test_engine = create_engine_for_url(f"sqlite:///{db_path.as_posix()}")
+    test_engine = create_test_engine(db_path)
     init_db(test_engine)
     yield test_engine
     test_engine.dispose()
@@ -428,7 +429,7 @@ def test_case_paid_or_closed_requires_confirmed_payment(session: Session) -> Non
 def test_app_startup_initializes_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """FastAPI lifespan calls init_db on startup and exposes only Module 2 auth routes."""
     db_path = tmp_path / "startup.db"
-    startup_engine = create_engine_for_url(f"sqlite:///{db_path.as_posix()}")
+    startup_engine = create_test_engine(db_path)
     monkeypatch.setattr(app_main, "init_db", lambda: init_db(startup_engine))
 
     async def _run_lifespan() -> None:
@@ -444,6 +445,8 @@ def test_app_startup_initializes_db(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert all(
         path.startswith(
             (
+                "/health",
+                "/ready",
                 "/auth",
                 "/cases",
                 "/allocation",
