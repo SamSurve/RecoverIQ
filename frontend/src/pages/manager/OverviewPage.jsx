@@ -31,7 +31,16 @@ export function OverviewPage() {
 
   const [fromInput, setFromInput] = useState('');
   const [toInput, setToInput] = useState('');
-  const [appliedRange, setAppliedRange] = useState({ from: '', to: '' });
+  const [branchInput, setBranchInput] = useState('');
+  const [regionInput, setRegionInput] = useState('');
+  const [portfolioInput, setPortfolioInput] = useState('');
+  const [appliedRange, setAppliedRange] = useState({
+    from: '',
+    to: '',
+    branch: '',
+    region: '',
+    portfolioCode: '',
+  });
 
   const [summary, setSummary] = useState(null);
   const [ageing, setAgeing] = useState(null);
@@ -49,7 +58,11 @@ export function OverviewPage() {
     try {
       const calls = [
         managerApi.getDashboardSummary(token, appliedRange),
-        managerApi.getDashboardAgeing(token),
+        managerApi.getDashboardAgeing(token, {
+          branch: appliedRange.branch,
+          region: appliedRange.region,
+          portfolioCode: appliedRange.portfolioCode,
+        }),
         managerApi.getCostPerRecovery(token),
         managerApi.getDashboardActivity(token, 20),
       ];
@@ -75,13 +88,22 @@ export function OverviewPage() {
 
   const handleApplyRange = (event) => {
     event.preventDefault();
-    setAppliedRange({ from: fromInput, to: toInput });
+    setAppliedRange({
+      from: fromInput,
+      to: toInput,
+      branch: branchInput.trim(),
+      region: regionInput.trim(),
+      portfolioCode: portfolioInput.trim(),
+    });
   };
 
   const handleClearRange = () => {
     setFromInput('');
     setToInput('');
-    setAppliedRange({ from: '', to: '' });
+    setBranchInput('');
+    setRegionInput('');
+    setPortfolioInput('');
+    setAppliedRange({ from: '', to: '', branch: '', region: '', portfolioCode: '' });
   };
 
   const statusItems = summary
@@ -152,8 +174,44 @@ export function OverviewPage() {
             onChange={(e) => setToInput(e.target.value)}
           />
         </div>
+        <div className="mgr-filter-field">
+          <label className="field__label" htmlFor="overview-branch">{t('cases.branch')}</label>
+          <input
+            id="overview-branch"
+            type="text"
+            className="field__control"
+            placeholder={t('cases.branchPlaceholder')}
+            maxLength={80}
+            value={branchInput}
+            onChange={(e) => setBranchInput(e.target.value)}
+          />
+        </div>
+        <div className="mgr-filter-field">
+          <label className="field__label" htmlFor="overview-region">{t('cases.region')}</label>
+          <input
+            id="overview-region"
+            type="text"
+            className="field__control"
+            placeholder={t('cases.regionPlaceholder')}
+            maxLength={80}
+            value={regionInput}
+            onChange={(e) => setRegionInput(e.target.value)}
+          />
+        </div>
+        <div className="mgr-filter-field">
+          <label className="field__label" htmlFor="overview-portfolio">{t('cases.portfolioCode')}</label>
+          <input
+            id="overview-portfolio"
+            type="text"
+            className="field__control"
+            placeholder={t('cases.portfolioPlaceholder')}
+            maxLength={64}
+            value={portfolioInput}
+            onChange={(e) => setPortfolioInput(e.target.value)}
+          />
+        </div>
         <button type="submit" className="btn mgr-filter-clear">{t('overview.applyRange')}</button>
-        {(appliedRange.from || appliedRange.to) && (
+        {(appliedRange.from || appliedRange.to || appliedRange.branch || appliedRange.region || appliedRange.portfolioCode) && (
           <button type="button" className="btn btn--quiet mgr-filter-clear" onClick={handleClearRange}>
             {t('common.clear')}
           </button>

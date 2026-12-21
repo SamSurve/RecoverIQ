@@ -793,7 +793,13 @@
     "unassigned": "नेमलेले नाही",
     "pageOf": "पान {page} / {total}",
     "previous": "मागील",
-    "next": "पुढील"
+    "next": "पुढील",
+    "branch": "शाखा",
+    "branchPlaceholder": "उदा. Pune-Main",
+    "region": "प्रदेश",
+    "regionPlaceholder": "उदा. West",
+    "portfolioCode": "पोर्टफोलिओ कोड",
+    "portfolioPlaceholder": "उदा. PL-2026-Q1"
   },
   "audit": {
     "title": "ऑडिट नोंद",
@@ -1283,7 +1289,8 @@
     "correctLabel": "लेबल सुधारा",
     "mergedTimeline": "एकत्रित वेळापत्रक",
     "noTimeline": "अद्याप कोणतीही घटना नाही.",
-    "hiddenNotice": "व्यवस्थापक कन्सोलमध्ये पूर्ण फोन, ईमेल, पत्ता व खाते क्रमांक लपवलेले आहेत."
+    "hiddenNotice": "व्यवस्थापक कन्सोलमध्ये पूर्ण फोन, ईमेल, पत्ता व खाते क्रमांक लपवलेले आहेत.",
+    "orgUnit": "शाखा, प्रदेश आणि पोर्टफोलिओ"
   },
   "override": {
     "heading": "गुण बदल (ओव्हरराइड)",

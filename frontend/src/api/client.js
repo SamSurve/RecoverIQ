@@ -171,6 +171,9 @@ export const managerApi = {
       channel,
       riskBand,
       pinCode,
+      branch,
+      region,
+      portfolioCode,
       isDefault,
       q,
       sortBy = 'risk_score',
@@ -189,6 +192,9 @@ export const managerApi = {
     if (channel) params.set('channel', channel);
     if (riskBand) params.set('risk_band', riskBand);
     if (pinCode) params.set('pin_code', pinCode.trim());
+    if (branch) params.set('branch', branch.trim());
+    if (region) params.set('region', region.trim());
+    if (portfolioCode) params.set('portfolio_code', portfolioCode.trim());
     if (isDefault === 'true' || isDefault === true) params.set('is_default', 'true');
     if (isDefault === 'false' || isDefault === false) params.set('is_default', 'false');
     if (q && q.trim()) params.set('q', q.trim());
@@ -300,14 +306,24 @@ export const managerApi = {
     }),
   reclassifyDefaults: (token) =>
     apiRequest('/config/reclassify', { method: 'POST', token }),
-  getDashboardSummary: (token, { from, to } = {}) => {
+  getDashboardSummary: (token, { from, to, branch, region, portfolioCode } = {}) => {
     const params = new URLSearchParams();
     if (from) params.set('from', from);
     if (to) params.set('to', to);
+    if (branch) params.set('branch', branch.trim());
+    if (region) params.set('region', region.trim());
+    if (portfolioCode) params.set('portfolio_code', portfolioCode.trim());
     const qs = params.toString();
     return apiRequest(`/dashboard/summary${qs ? `?${qs}` : ''}`, { token });
   },
-  getDashboardAgeing: (token) => apiRequest('/dashboard/ageing', { token }),
+  getDashboardAgeing: (token, { branch, region, portfolioCode } = {}) => {
+    const params = new URLSearchParams();
+    if (branch) params.set('branch', branch.trim());
+    if (region) params.set('region', region.trim());
+    if (portfolioCode) params.set('portfolio_code', portfolioCode.trim());
+    const qs = params.toString();
+    return apiRequest(`/dashboard/ageing${qs ? `?${qs}` : ''}`, { token });
+  },
   getCostPerRecovery: (token) => apiRequest('/dashboard/cost-per-recovery', { token }),
   getDashboardAgents: (token, { sortBy = 'confirmed_collected', sortDir = 'desc' } = {}) =>
     apiRequest(`/dashboard/agents?sort_by=${encodeURIComponent(sortBy)}&sort_dir=${encodeURIComponent(sortDir)}`, { token }),

@@ -242,6 +242,22 @@ export function CaseDrawer({ caseId, caseSummary, onClose, onCaseUpdated }) {
                     <dt>{t('drawer.areaFull')}</dt>
                     <dd>{formatMaskedArea(borrower?.city, borrower?.state, borrower?.pin_code)}</dd>
                   </div>
+                  {(detail?.branch || detail?.region || detail?.portfolio_code) && (
+                    <div className="kv-item kv-item--wide">
+                      <dt>{t('drawer.orgUnit')}</dt>
+                      <dd>
+                        {[
+                          detail.branch ? `${t('cases.branch')}: ${detail.branch}` : null,
+                          detail.region ? `${t('cases.region')}: ${detail.region}` : null,
+                          detail.portfolio_code
+                            ? `${t('cases.portfolioCode')}: ${detail.portfolio_code}`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' | ')}
+                      </dd>
+                    </div>
+                  )}
                   <div className="kv-item kv-item--wide">
                     <dt>{t('drawer.contactReveals')}</dt>
                     <dd className="num">

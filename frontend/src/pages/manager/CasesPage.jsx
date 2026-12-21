@@ -58,6 +58,9 @@ export function CasesPage() {
   const channel = searchParams.get('channel') || '';
   const riskBand = searchParams.get('risk_band') || '';
   const pinCode = searchParams.get('pin_code') || '';
+  const branch = searchParams.get('branch') || '';
+  const region = searchParams.get('region') || '';
+  const portfolioCode = searchParams.get('portfolio_code') || '';
   const isDefault = searchParams.get('is_default') || '';
   const q = searchParams.get('q') || '';
   const sortBy = searchParams.get('sort_by') || 'risk_score';
@@ -66,6 +69,9 @@ export function CasesPage() {
 
   const [searchInput, setSearchInput] = useState(q);
   const [pinInput, setPinInput] = useState(pinCode);
+  const [branchInput, setBranchInput] = useState(branch);
+  const [regionInput, setRegionInput] = useState(region);
+  const [portfolioInput, setPortfolioInput] = useState(portfolioCode);
 
   const [cases, setCases] = useState([]);
   const [total, setTotal] = useState(0);
@@ -80,6 +86,18 @@ export function CasesPage() {
   useEffect(() => {
     setPinInput(pinCode);
   }, [pinCode]);
+
+  useEffect(() => {
+    setBranchInput(branch);
+  }, [branch]);
+
+  useEffect(() => {
+    setRegionInput(region);
+  }, [region]);
+
+  useEffect(() => {
+    setPortfolioInput(portfolioCode);
+  }, [portfolioCode]);
 
   const updateParams = useCallback(
     (patch) => {
@@ -106,6 +124,9 @@ export function CasesPage() {
         channel,
         riskBand,
         pinCode,
+        branch,
+        region,
+        portfolioCode,
         isDefault,
         q,
         sortBy,
@@ -120,7 +141,7 @@ export function CasesPage() {
     } finally {
       setLoading(false);
     }
-  }, [token, status, channel, riskBand, pinCode, isDefault, q, sortBy, sortDir, page, t]);
+  }, [token, status, channel, riskBand, pinCode, branch, region, portfolioCode, isDefault, q, sortBy, sortDir, page, t]);
 
   useEffect(() => {
     loadCases();
@@ -141,14 +162,26 @@ export function CasesPage() {
 
   const handleSearchSubmit = (event) => {
     event.preventDefault();
-    updateParams({ q: searchInput.trim(), pin_code: pinInput.trim(), page: 1 });
+    updateParams({
+      q: searchInput.trim(),
+      pin_code: pinInput.trim(),
+      branch: branchInput.trim(),
+      region: regionInput.trim(),
+      portfolio_code: portfolioInput.trim(),
+      page: 1,
+    });
   };
 
-  const hasFilters = Boolean(status || channel || riskBand || pinCode || isDefault || q);
+  const hasFilters = Boolean(
+    status || channel || riskBand || pinCode || branch || region || portfolioCode || isDefault || q,
+  );
 
   const clearFilters = () => {
     setSearchInput('');
     setPinInput('');
+    setBranchInput('');
+    setRegionInput('');
+    setPortfolioInput('');
     setSearchParams(new URLSearchParams(), { replace: true });
   };
 
@@ -245,6 +278,45 @@ export function CasesPage() {
             maxLength={10}
             value={pinInput}
             onChange={(e) => setPinInput(e.target.value)}
+          />
+        </div>
+
+        <div className="mgr-filter-field">
+          <label className="field__label" htmlFor="cases-branch">{t('cases.branch')}</label>
+          <input
+            id="cases-branch"
+            type="text"
+            className="field__control"
+            placeholder={t('cases.branchPlaceholder')}
+            maxLength={80}
+            value={branchInput}
+            onChange={(e) => setBranchInput(e.target.value)}
+          />
+        </div>
+
+        <div className="mgr-filter-field">
+          <label className="field__label" htmlFor="cases-region">{t('cases.region')}</label>
+          <input
+            id="cases-region"
+            type="text"
+            className="field__control"
+            placeholder={t('cases.regionPlaceholder')}
+            maxLength={80}
+            value={regionInput}
+            onChange={(e) => setRegionInput(e.target.value)}
+          />
+        </div>
+
+        <div className="mgr-filter-field">
+          <label className="field__label" htmlFor="cases-portfolio">{t('cases.portfolioCode')}</label>
+          <input
+            id="cases-portfolio"
+            type="text"
+            className="field__control"
+            placeholder={t('cases.portfolioPlaceholder')}
+            maxLength={64}
+            value={portfolioInput}
+            onChange={(e) => setPortfolioInput(e.target.value)}
           />
         </div>
 

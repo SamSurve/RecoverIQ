@@ -793,7 +793,13 @@
     "unassigned": "Unassigned",
     "pageOf": "Page {page} of {total}",
     "previous": "Previous",
-    "next": "Next"
+    "next": "Next",
+    "branch": "Branch",
+    "branchPlaceholder": "e.g. Pune-Main",
+    "region": "Region",
+    "regionPlaceholder": "e.g. West",
+    "portfolioCode": "Portfolio code",
+    "portfolioPlaceholder": "e.g. PL-2026-Q1"
   },
   "audit": {
     "title": "Audit trail",
@@ -1283,7 +1289,8 @@
     "correctLabel": "Correct label",
     "mergedTimeline": "Merged timeline",
     "noTimeline": "No timeline events recorded yet.",
-    "hiddenNotice": "Full phone, email, street address, and account numbers are hidden in the manager console."
+    "hiddenNotice": "Full phone, email, street address, and account numbers are hidden in the manager console.",
+    "orgUnit": "Branch, region & portfolio"
   },
   "override": {
     "heading": "Score override",

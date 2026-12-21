@@ -793,7 +793,13 @@
     "unassigned": "असाइन नहीं",
     "pageOf": "पृष्ठ {page} / {total}",
     "previous": "पिछला",
-    "next": "अगला"
+    "next": "अगला",
+    "branch": "शाखा",
+    "branchPlaceholder": "उदा. Pune-Main",
+    "region": "क्षेत्र",
+    "regionPlaceholder": "उदा. West",
+    "portfolioCode": "पोर्टफोलियो कोड",
+    "portfolioPlaceholder": "उदा. PL-2026-Q1"
   },
   "audit": {
     "title": "ऑडिट लॉग",
@@ -1283,7 +1289,8 @@
     "correctLabel": "लेबल सुधारें",
     "mergedTimeline": "एकीकृत समयरेखा",
     "noTimeline": "अभी कोई समयरेखा घटना नहीं है।",
-    "hiddenNotice": "मैनेजर कंसोल में पूरा फ़ोन, ईमेल, पता और खाता संख्या छिपे हैं।"
+    "hiddenNotice": "मैनेजर कंसोल में पूरा फ़ोन, ईमेल, पता और खाता संख्या छिपे हैं।",
+    "orgUnit": "शाखा, क्षेत्र और पोर्टफोलियो"
   },
   "override": {
     "heading": "स्कोर ओवरराइड",
