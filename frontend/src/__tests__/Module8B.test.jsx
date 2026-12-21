@@ -250,7 +250,7 @@ describe('Module 8B dashboards, live map, leaderboard, shift tracking, and progr
       ],
     });
 
-    render(
+    const { container } = render(
       <AuthContext.Provider value={L2_AUTH}>
         <MemoryRouter>
           <AgentsPage />
@@ -259,6 +259,8 @@ describe('Module 8B dashboards, live map, leaderboard, shift tracking, and progr
     );
 
     expect(await screen.findByText('Ranked by confirmed collections. Idle agents show zero.')).toBeInTheDocument();
+    expect(container.querySelector('table.data-table--compact')).not.toBeNull();
+    expect(container.querySelector('td.data-table__agent')).not.toBeNull();
     expect(screen.getByText('Agent Two Demo')).toBeInTheDocument();
     expect(screen.getByText('0.0%')).toBeInTheDocument();
   });

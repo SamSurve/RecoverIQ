@@ -120,7 +120,7 @@ export function AgentsPage() {
             <span className="mgr-panel__meta num">{t('common.agentCount', { count: items.length })}</span>
           </div>
           <div className="table-scroll">
-            <table className="data-table">
+            <table className="data-table data-table--compact">
               <thead>
                 <tr>
                   <th scope="col" className="data-table__num">{t('agents.colRank')}</th>
@@ -138,7 +138,7 @@ export function AgentsPage() {
                 {items.map((agent, index) => (
                   <tr key={agent.agent_id}>
                     <td className="data-table__num">{index + 1}</td>
-                    <td>
+                    <td className="data-table__agent">
                       <span className="data-table__primary">{agent.full_name}</span>
                       <span className="data-table__secondary">
                         {agent.username}
