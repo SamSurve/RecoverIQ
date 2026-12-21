@@ -1,0 +1,23 @@
+# Never copy secrets, local databases, caches, or reference archives into images.
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+node_modules
+frontend/node_modules
+frontend/dist
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.venv
+venv
+reference
+.hallmark
+docs
