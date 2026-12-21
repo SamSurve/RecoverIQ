@@ -61,7 +61,7 @@ FastAPI + SQLAlchemy + SQLite (PostgreSQL-ready), mobile-first PWA website, JWT 
 - [x] Module 9B: learning loop, score override, encrypted offline sync token, retention cleanup, rate limiting / hardening
 - [x] Module 10: voice notes + sentiment + multilingual reminders
 - [x] Deployment and scale module (Module P)
-- [ ] Module 11: demo day pack (remaining: trial deployment)
+- [x] Module 11: demo day pack and final quality pass
 - [x] Module 12: full interface translation (English, Hindi, Marathi)
 
 ## Decisions made
@@ -156,4 +156,11 @@ FastAPI + SQLAlchemy + SQLite (PostgreSQL-ready), mobile-first PWA website, JWT 
   - Onboarding kit & scripts: `scripts/{create_user,disable_demo_users,backup_db,restore_db,smoke_test,load_test,export_openapi,run_tests_both_dbs}.py`, `docs/openapi.json` (78 paths), `docs/BANK_ONBOARDING.md`, `docs/load-test.md`, `docs/qa-deploy.md`, updated `docs/architecture.md` (mermaid deployment diagram), `docs/security.md`, `docs/api-endpoints.md`, `README.md`, and `CREDITS.md`.
   - Real Docker QA & load test (`recoveriq-qa`, torn down cleanly after): all 5 services healthy, zero `.env`/`*.db`/`reference` inside images, `SEED_DEMO_DATA=true` refused in production (`exit 1`), `smoke_test.py` passed (`6/6`, caught and fixed real webhook contract mismatch in smoke/load/docs), `pg_dump` verified (`10,085` lines), load test measured at `50` and `1,000` cases (`0.0%` errors, `1,000`-case CSV intake in `7.99s`, audit chain verified `ok: True` across `4,278` rows after concurrent load), and headless Chrome QA verified `1280px` and `390px` (`7` screenshots `docs/qa-screenshots/modp-*.png`, `0` issues, `0` console errors, `0` failed requests, `0` overflow).
 
-- Remaining: Module 11 demo day pack, trial deployment (and native-speaker review of AI-drafted Hindi/Marathi translations & starter sentiment lexicon).
+- **Module 11 demo day pack & final quality pass (zero new packages):**
+  - Safe one-command demo reset & checkpoints: `scripts/demo_reset.py`, `scripts/demo_reset.ps1`, `scripts/demo_step_ramesh_break_promise.py`, `scripts/demo_step_sneha_nudge.py`, and `backend/tests/test_demo_reset.py` (`8` passing tests). Explicit target required, Alembic schema creation, backup-first `--force`, protected PG schema block, `ENVIRONMENT=production` refusal, zero secrets printed. Measured clean state: `81` cases (`50` CSV + `5` `DEMO-M10-*` + `26` `DEMO-M9B-*`), `3` shifts, `7` pings, `18` notes (`en`: 9, `hi`: 4, `mr`: 5), `24/20` decided learning cases; Ramesh `92 -> 99` escalated, Sneha `21` blocked at 9 PM / sent `mr` WhatsApp link at 10 AM.
+  - Demo day pack (`docs/demo/`): `DEMO_SCRIPT_3MIN.md`, `DEMO_SCRIPT_7MIN.md`, `QA_SHEET.md` (`29` grounded answers), `PS_TRACEABILITY.md`, `TECH_TRUTH_SHEET.md`, `PITCH_NOTES.md`, `CHECKLIST_DEMO_DAY.md`.
+  - Repository polish: judge-facing `README.md`, `docs/README.md`, `CREDITS.md`, `docs/SKILLS.md`, `docs/i18n.md` (`1,171` keys), `docs/DECISIONS.md`, `docs/KNOWN_ISSUES.md`, and `docs/FINAL_REPORT.md`.
+  - Final verification: SQLite pytest `147 passed, 5 warnings`; PostgreSQL (`postgres:16-alpine`) pytest `144 passed, 3 skipped, 5 warnings`; Vitest `21/21 files, 73/73 passed`; `i18n:check` `PASS` (`1,171` keys, `0` missing/extra, `0` hardcoded JSX text nodes); Vite build `291ms`; Hallmark `sloplint` `0 FAIL, 3 WARN, 1 DISMISSED` across `74` files; clean Docker stack (`recoveriq-m11-qa`) all 5 services healthy + `smoke_test.py` `failures=0` + torn down cleanly.
+  - Browser QA (`390px`/`1024px`/`1280px` in `en`/`hi`/`mr`, `23` screenshots `docs/qa-screenshots/final-*.png`): `0` page errors, `0` HTTP `>=400` errors; fixed 3 bugs (`PayPage` `<html lang>` sync, `EscalationsPage` clipped `Acknowledge` button, `AgentsPage` clipped `Recovery ratio` column at `1280px`) with regression tests.
+
+- Remaining: trial deployment on hosting (needs user accounts), optional Capacitor mobile wrapper, and native-speaker/legal review of AI-drafted Hindi/Marathi translations & starter sentiment lexicon.
