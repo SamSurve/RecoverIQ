@@ -24,6 +24,7 @@ INT_SETTING_KEYS: tuple[str, ...] = (
     "payment_link_ttl_hours",
     "learning_min_cases",
     "learning_retention_days",
+    "route_max_stops",
 )
 
 STR_SETTING_KEYS: tuple[str, ...] = (
@@ -35,6 +36,8 @@ DECIMAL_SETTING_KEYS: tuple[str, ...] = (
     "cost_per_visit",
     "cost_per_nudge",
     "cost_per_call",
+    "route_risk_weight",
+    "route_distance_weight",
 )
 
 EDITABLE_SETTING_KEYS: tuple[str, ...] = INT_SETTING_KEYS + STR_SETTING_KEYS + DECIMAL_SETTING_KEYS

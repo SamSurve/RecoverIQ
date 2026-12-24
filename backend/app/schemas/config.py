@@ -39,6 +39,9 @@ class ConfigSettingsResponse(BaseModel):
     cost_per_visit: Decimal
     cost_per_nudge: Decimal
     cost_per_call: Decimal
+    route_max_stops: int = 25
+    route_risk_weight: Decimal = Decimal("1.0")
+    route_distance_weight: Decimal = Decimal("1.0")
     is_production: bool
 
 
@@ -50,6 +53,17 @@ def _validate_cost(value: Decimal | int | float | None, field_name: str) -> Deci
     dec = Decimal(str(value))
     if not dec.is_finite() or dec < 0 or dec > Decimal("100000"):
         raise ValueError(f"{field_name} must be between 0 and 100000.")
+    return dec.quantize(Decimal("0.01"))
+
+
+def _validate_route_weight(value: Decimal | int | float | None, field_name: str) -> Decimal | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"{field_name} must be a number between 0 and 10.")
+    dec = Decimal(str(value))
+    if not dec.is_finite() or dec < 0 or dec > Decimal("10"):
+        raise ValueError(f"{field_name} must be between 0 and 10.")
     return dec.quantize(Decimal("0.01"))
 
 
@@ -72,6 +86,9 @@ class ConfigSettingsUpdateRequest(BaseModel):
     cost_per_visit: Decimal | int | float | None = None
     cost_per_nudge: Decimal | int | float | None = None
     cost_per_call: Decimal | int | float | None = None
+    route_max_stops: StrictInt | None = None
+    route_risk_weight: Decimal | int | float | None = None
+    route_distance_weight: Decimal | int | float | None = None
 
     @field_validator("field_score_threshold")
     @classmethod
@@ -160,6 +177,23 @@ class ConfigSettingsUpdateRequest(BaseModel):
     @classmethod
     def _validate_cost_per_call(cls, value) -> Decimal | None:
         return _validate_cost(value, "cost_per_call")
+
+    @field_validator("route_max_stops")
+    @classmethod
+    def _validate_route_max_stops(cls, value: int | None) -> int | None:
+        if value is not None and not 1 <= value <= 100:
+            raise ValueError("route_max_stops must be between 1 and 100.")
+        return value
+
+    @field_validator("route_risk_weight", mode="before")
+    @classmethod
+    def _validate_route_risk_weight(cls, value) -> Decimal | None:
+        return _validate_route_weight(value, "route_risk_weight")
+
+    @field_validator("route_distance_weight", mode="before")
+    @classmethod
+    def _validate_route_distance_weight(cls, value) -> Decimal | None:
+        return _validate_route_weight(value, "route_distance_weight")
 
 
 class ReclassifyResponse(BaseModel):

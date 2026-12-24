@@ -43,6 +43,10 @@ DEFAULT_CONFIG_SETTINGS: dict[str, str] = {
     "scoring_weight_days_since_last_payment": "15",
     "learning_min_cases": "20",
     "learning_retention_days": "365",
+    # Module R suggested visit route settings (straight-line haversine distance only).
+    "route_max_stops": "25",
+    "route_risk_weight": "1.0",
+    "route_distance_weight": "1.0",
 }
 
 
