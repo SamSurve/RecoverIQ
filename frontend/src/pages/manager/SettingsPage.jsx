@@ -183,6 +183,40 @@ const SETTING_GROUPS = [
       },
     ],
   },
+  {
+    id: 'route',
+    title: 'Route suggestions',
+    description: 'Weights and stop cap for suggested visit order using straight-line distances between approximate pin-code centres (not road routing).',
+    fields: [
+      {
+        key: 'route_max_stops',
+        label: 'Max route stops',
+        type: 'int',
+        min: 1,
+        max: 100,
+        rangeLabel: 'Whole number, 1 to 100',
+        help: 'Hard cap on mapped stops included in one suggested route plan (default: 25).',
+      },
+      {
+        key: 'route_risk_weight',
+        label: 'Route risk weight',
+        type: 'decimal',
+        min: 0,
+        max: 10,
+        rangeLabel: 'Number, 0 to 10',
+        help: 'Higher values pull higher-risk cases earlier in the suggested stop order.',
+      },
+      {
+        key: 'route_distance_weight',
+        label: 'Route distance weight',
+        type: 'decimal',
+        min: 0,
+        max: 10,
+        rangeLabel: 'Number, 0 to 10',
+        help: 'Higher values favour shorter straight-line pin-code hops.',
+      },
+    ],
+  },
 ];
 
 function validateField(field, rawValue) {

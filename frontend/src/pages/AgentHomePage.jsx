@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { agentApi } from '../api/client';
-import { AlertIcon, ClockIcon, MapPinIcon, RefreshIcon } from '../components/Icons';
+import { AlertIcon, ClockIcon, MapPinIcon, RefreshIcon, RouteIcon } from '../components/Icons';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { RiskBadge } from '../components/RiskBadge';
 import { EscalationChip, StatusChip } from '../components/StatusChip';
@@ -245,6 +245,16 @@ export function AgentHomePage() {
           <span className="summary-stat__label">{t('agent.visitsToday')}</span>
         </div>
       </section>
+
+      <Link to="/agent/route" className="route-worklist-link">
+        <span className="route-worklist-link__left">
+          <span className="route-worklist-link__icon"><RouteIcon size={20} /></span>
+          <span className="route-worklist-link__text">
+            <span className="route-worklist-link__title">{t('routePlan.worklistLinkTitle')}</span>
+            <span className="route-worklist-link__sub">{t('routePlan.worklistLinkSub')}</span>
+          </span>
+        </span>
+      </Link>
 
       <section className="filters-row" aria-label={t('agent.filterAria')}>
         <div className="field">

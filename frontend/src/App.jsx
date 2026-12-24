@@ -10,6 +10,7 @@ import { AgentHomePage } from './pages/AgentHomePage';
 import { AgentProgressPage } from './pages/AgentProgressPage';
 import { CaseDetailPage } from './pages/CaseDetailPage';
 import { LoginPage } from './pages/LoginPage';
+import { RoutePlanPage } from './pages/RoutePlanPage';
 import { SyncPage } from './pages/SyncPage';
 import { AgentsPage } from './pages/manager/AgentsPage';
 import { AgentTrailPage } from './pages/manager/AgentTrailPage';
@@ -72,6 +73,16 @@ export function App() {
               <RouteGuard allowedRoles={['AGENT']}>
                 <AgentLayout>
                   <AgentHomePage />
+                </AgentLayout>
+              </RouteGuard>
+            }
+          />
+          <Route
+            path="/agent/route"
+            element={
+              <RouteGuard allowedRoles={['AGENT']}>
+                <AgentLayout>
+                  <RoutePlanPage />
                 </AgentLayout>
               </RouteGuard>
             }
