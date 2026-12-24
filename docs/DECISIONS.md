@@ -49,3 +49,7 @@ This file records design notes and safety-first choices made during Module 11 un
 ## 2026-12-25 — Payment-Link TTL Test Clock-Drift Fix
 - **Why:** Running the full backend suite on `2026-12-25` exposed 5 failures in 4 older tests (`test_encryption_at_rest.py`, `test_multilingual_nudges.py`, `test_nudges_payments.py`, `test_opt_out.py`) that hardcoded `"at": "2026-12-19T10:00:00+05:30"` with a 72-hour payment-link TTL (`expires_at = 2026-12-22`), returning `404` on `/pay/{token}` once real time passed `2026-12-22`.
 - **Choice:** Replace only those hardcoded test timestamps with dynamic today `10:00`/`11:00` `Asia/Kolkata` timestamps; leave production nudge and TTL logic unchanged.
+
+## 2026-12-25 — Merge Remote `README.md` (`c629a76`)
+- **Why:** `origin/main` advanced with a user-authored concise `README.md` rewrite (`c629a76`).
+- **Choice:** Perform a standard merge (no rebase or force push), preserve the concise remote `README.md`, and add one honest sentence on straight-line suggested visit routes plus the `docs/route-planning.md` link.
