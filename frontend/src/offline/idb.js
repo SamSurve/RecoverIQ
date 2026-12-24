@@ -220,10 +220,43 @@ export async function readDecryptedSyncToken(ownerUserId) {
 
 export async function clearCaseCachesOnly() {
   if (!isIndexedDbAvailable()) return;
-  await runTx([STORE_WORKLIST, STORE_CASES], 'readwrite', (tx) => {
+  await runTx([STORE_WORKLIST, STORE_CASES, STORE_META], 'readwrite', (tx) => {
     tx.objectStore(STORE_WORKLIST).clear();
     tx.objectStore(STORE_CASES).clear();
+    const metaStore = tx.objectStore(STORE_META);
+    const req = metaStore.getAll();
+    req.onsuccess = () => {
+      (req.result || []).forEach((row) => {
+        if (typeof row?.key === 'string' && row.key.startsWith('route_plan:')) {
+          metaStore.delete(row.key);
+        }
+      });
+    };
   });
+}
+
+export async function saveRoutePlanCache(ownerUserId, plan, savedAt) {
+  if (!isIndexedDbAvailable() || !plan) return null;
+  const numericOwner = Number(ownerUserId);
+  const record = {
+    key: `route_plan:${numericOwner}`,
+    owner_user_id: numericOwner,
+    saved_at: savedAt || new Date().toISOString(),
+    plan: stripSensitiveKeys(plan),
+  };
+  await runTx([STORE_META], 'readwrite', (tx) => {
+    tx.objectStore(STORE_META).put(record);
+  });
+  return record;
+}
+
+export async function getRoutePlanCache(ownerUserId) {
+  if (!isIndexedDbAvailable()) return null;
+  const numericOwner = Number(ownerUserId);
+  const db = await openDatabase();
+  const tx = db.transaction([STORE_META], 'readonly');
+  const value = await reqToValue(tx.objectStore(STORE_META).get(`route_plan:${numericOwner}`));
+  return value || null;
 }
 
 export async function ensureOwnerOrClear(ownerUserId) {

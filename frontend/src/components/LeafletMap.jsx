@@ -55,6 +55,31 @@ function createTrailIcon(kind, label) {
   });
 }
 
+function createRouteStopIcon(stopNumber, riskBand) {
+  const band = String(riskBand || '').toUpperCase();
+  const bandCls =
+    band === 'HIGH'
+      ? 'map-route-pin--high'
+      : band === 'MEDIUM'
+        ? 'map-route-pin--med'
+        : 'map-route-pin--low';
+  return L.divIcon({
+    className: 'map-div-icon',
+    html: `<span class="map-route-pin ${bandCls}" aria-label="Stop ${escapeHtml(stopNumber)}">${escapeHtml(stopNumber)}</span>`,
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+  });
+}
+
+function createRouteStartIcon() {
+  return L.divIcon({
+    className: 'map-div-icon',
+    html: '<span class="map-route-pin map-route-pin--start" aria-label="Start">S</span>',
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+  });
+}
+
 const RISK_PRIORITY = {
   LOW: 1,
   MEDIUM: 2,
@@ -72,6 +97,8 @@ export function LeafletMap({
   showCases = true,
   trailPings = [],
   trailVisits = [],
+  routeStart = null,
+  routeStops = [],
   focusTarget = null,
   autoFitKey = 'default',
   ariaLabel,
@@ -208,6 +235,46 @@ export function LeafletMap({
       });
     }
 
+    if (routeStops.length > 0) {
+      const lineCoords = [];
+      if (routeStart && typeof routeStart.lat === 'number' && typeof routeStart.lng === 'number') {
+        lineCoords.push([routeStart.lat, routeStart.lng]);
+        const startMarker = L.marker([routeStart.lat, routeStart.lng], {
+          icon: createRouteStartIcon(),
+          title: t('routePlan.startLabel'),
+          zIndexOffset: 200,
+        });
+        startMarker.bindPopup(
+          `<div><strong>${escapeHtml(t('routePlan.startLabel'))}</strong><br/>${escapeHtml(routeStart.label || '')}</div>`,
+        );
+        startMarker.addTo(group);
+        bounds.push([routeStart.lat, routeStart.lng]);
+      }
+
+      routeStops.forEach((stop) => {
+        if (typeof stop.lat !== 'number' || typeof stop.lng !== 'number') return;
+        lineCoords.push([stop.lat, stop.lng]);
+        const marker = L.marker([stop.lat, stop.lng], {
+          icon: createRouteStopIcon(stop.stop_number, stop.risk_band),
+          title: `#${stop.stop_number} ${stop.case_reference}`,
+          zIndexOffset: 300 + (routeStops.length - stop.stop_number),
+        });
+        marker.bindPopup(
+          `<div><strong>#${escapeHtml(stop.stop_number)} · ${escapeHtml(stop.case_reference)}</strong><br/>` +
+            `${escapeHtml(stop.first_name)} (${escapeHtml(stop.city)} ${escapeHtml(stop.pin_code)})<br/>` +
+            `${escapeHtml(t('map.riskLine', { band: stop.risk_band || t('override.unscored'), score: stop.risk_score ?? '' }))}<br/>` +
+            `${escapeHtml(t('routePlan.legDistancePopup', { km: stop.distance_from_prev_km }))}<br/>` +
+            `<em>${escapeHtml(t('map.approxPinCentre'))}</em></div>`,
+        );
+        marker.addTo(group);
+        bounds.push([stop.lat, stop.lng]);
+      });
+
+      if (lineCoords.length > 1) {
+        L.polyline(lineCoords, { weight: 3, opacity: 0.8, dashArray: '6 4' }).addTo(group);
+      }
+    }
+
     if (bounds.length > 0 && fittedKeyRef.current !== autoFitKey) {
       try {
         map.fitBounds(bounds, { padding: [36, 36], maxZoom: 13 });
@@ -216,7 +283,7 @@ export function LeafletMap({
         // Ignore fitBounds errors in minimal test viewports.
       }
     }
-  }, [agents, cases, showAgents, showCases, trailPings, trailVisits, autoFitKey, t]);
+  }, [agents, cases, showAgents, showCases, trailPings, trailVisits, routeStart, routeStops, autoFitKey, t]);
 
   useEffect(() => {
     const map = mapRef.current;

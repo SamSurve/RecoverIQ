@@ -161,6 +161,7 @@ export const agentApi = {
   sendLocation: (token, payload) =>
     apiRequest('/agent/location', { method: 'POST', token, body: payload }),
   getProgress: (token) => apiRequest('/agent/progress', { token }),
+  getRoutePlan: (token) => apiRequest('/agent/route-plan', { token }),
 };
 
 export const managerApi = {
@@ -342,6 +343,8 @@ export const managerApi = {
     const qs = date ? `?date=${encodeURIComponent(date)}` : '';
     return apiRequest(`/manager/agents/${agentId}/trail${qs}`, { token });
   },
+  getAgentRoutePlan: (token, agentId) =>
+    apiRequest(`/manager/agents/${agentId}/route-plan`, { token }),
   getAuditLogs: (
     token,
     { action, actor, entityType, entityId, dateFrom, dateTo, page = 1, pageSize = 25 } = {},
