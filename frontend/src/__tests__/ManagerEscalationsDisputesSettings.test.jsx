@@ -48,6 +48,9 @@ const DEFAULT_SETTINGS = {
   promise_max_days: 14,
   promise_grace_hours: 24,
   payment_link_ttl_hours: 72,
+  route_max_stops: 25,
+  route_risk_weight: '1.00',
+  route_distance_weight: '1.00',
   is_production: false,
 };
 
