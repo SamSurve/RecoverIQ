@@ -29,6 +29,7 @@ from app.routers import (
     nudges,
     payments,
     promises,
+    routing_plan,
     sync,
 )
 from app.services.promises import DEFAULT_PROMISE_CHECK_MINUTES, get_promise_check_minutes
@@ -160,6 +161,7 @@ app.include_router(allocation.router)
 app.include_router(config.router)
 app.include_router(dashboard.router)
 app.include_router(location.router)
+app.include_router(routing_plan.router)
 app.include_router(agent_actions.router)
 app.include_router(nudges.router)
 app.include_router(payments.router)
