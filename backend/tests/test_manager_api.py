@@ -221,6 +221,9 @@ def test_config_settings_rbac_validation_unknown_keys_and_audit(
         "cost_per_visit": "250",
         "cost_per_nudge": "2",
         "cost_per_call": "15",
+        "route_max_stops": 25,
+        "route_risk_weight": "1.0",
+        "route_distance_weight": "1.0",
         "is_production": False,
     }
     assert client.put("/config/settings", headers=l2_headers, json={"field_score_threshold": 60}).status_code == 403
