@@ -15,6 +15,7 @@
 - [openapi.json](openapi.json) — Machine-readable OpenAPI specification (`78` paths)
 - [security.md](security.md) — Masking, audited reveal, Fernet encryption, audit chain, opt-out, sync token, Redis limits
 - [learning.md](learning.md) — Rule-weight tuning, fairness rule, next-best actions, and manager score overrides
+- [route-planning.md](route-planning.md) — Suggested visit route algorithm (straight-line haversine, not road routing), limits, and roadmap
 - [BANK_ONBOARDING.md](BANK_ONBOARDING.md) — Bank IT deployment, backups, key rotation, CSV intake, webhook integration, pilot checklist
 - [load-test.md](load-test.md) — Measured laptop Docker load-test results (explicitly not a production benchmark)
 - [demo-script.md](demo-script.md) — Original detailed per-module manual verification walkthrough

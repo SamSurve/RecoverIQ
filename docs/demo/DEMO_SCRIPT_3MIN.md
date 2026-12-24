@@ -26,8 +26,9 @@
   - High score goes to a field agent; low score goes to digital nudges.
   - Notice masked phone (`98XXXXX210`), masked email, and masked account (`XXXX-0001`).
 
-### 0:25 – 1:15 | Field Agent Flow: Ramesh (Window A, `390px`, `agent1`)
-- **Click:** Sign in as `agent1` -> tap **Ramesh Patil** (`CASE-0001`).
+### 0:25 – 1:15 | Field Agent Flow: Ramesh + Suggested Route (Window A, `390px`, `agent1`)
+- **Click:** Sign in as `agent1` -> tap **Today's route** (`/agent/route`) *(~20s)* -> show numbered stops, straight-line distance comparison (**Current order** vs **Suggested order**), and say explicitly: **"Suggestion only, straight-line pin-code distance — not road routing or traffic aware."**
+- **Click:** Go back -> tap **Ramesh Patil** (`CASE-0001`).
 - **Click:** Tap **Check in at location** -> pick **Promise discussed** -> **Save check-in** (GPS + UTC timestamp).
 - **Click:** Scroll to **Borrower note** (defaults to Marathi) -> tap **Voice** -> say `"पुढच्या शुक्रवारी पैसे नक्की देईन"` -> **Save note** (fallback: type it if mic unavailable).
 - **Click:** Scroll to **Promise to pay** -> keep `48000`, pick date within 14 days -> **Record promise**.

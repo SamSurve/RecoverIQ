@@ -349,3 +349,23 @@ There is **no** `POST`, `PUT`, `PATCH`, or `DELETE` endpoint for `/audit`.
 ### Audit Events Logged (Module P, CLI Scripts)
 - `USER_CREATED` (`username`, `role`, `branch`, `region`, `pin_code_count` — never password)
 - `DEMO_USER_DISABLED` (`username`, `role`)
+
+---
+
+## Module R: Suggested Visit Route (Straight-Line Haversine Only)
+
+> **Honesty rule:** Distances are straight-line (haversine) between approximate pin-code centres (`backend/seed/pincode_coords.csv`), NOT road routing or traffic aware. Results are deterministic suggestions only and never modify assignments or statuses. See [docs/route-planning.md](route-planning.md).
+
+| Method | Path | Auth / Roles | Description |
+|--------|------|--------------|-------------|
+| `GET` | `/agent/route-plan` | `AGENT` only (`403` for non-agents) | Returns the logged-in agent's suggested stop order for eligible open `FIELD` cases (excludes `PAID`, `CLOSED`, `DISPUTED`, and `OPEN` promises due strictly after local today), start point (`ACTIVE_SHIFT_PING` if fresh else `ASSIGNED_PIN_CODE` else `NONE`), `location_unknown` list for unmapped pin codes, straight-line totals comparison (`current_order_total_km`, `suggested_total_km`, `difference_km`), visit-window warning, and active weights. First name only; masked via `apply_masking()`. |
+| `GET` | `/manager/agents/{agent_id}/route-plan` | `L2_MANAGER`, `L1_MANAGER`, `EXECUTIVE` (`AGENT` -> `403`, out-of-scope or non-agent -> `404`) | Returns the same plan for one agent in scope for manager review. Audits `ROUTE_PLAN_VIEWED` with IDs and counts only (zero coordinates or PII). |
+
+### Config Defaults Added (Module R)
+Editable via `PUT /config/settings` (`L1_MANAGER`/`EXECUTIVE` only):
+- `route_max_stops`: `StrictInt`, `1..100` (default `25`)
+- `route_risk_weight`: `Decimal`, `0..10` (default `1.00`)
+- `route_distance_weight`: `Decimal`, `0..10` (default `1.00`)
+
+### Audit Events Logged (Module R, Hash-Chained, No Coords or PII)
+- `ROUTE_PLAN_VIEWED` (`agent_id`, `stop_count`, `unknown_count`, `truncated_count`, `start_source`, `outside_visit_window`)

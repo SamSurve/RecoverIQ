@@ -86,7 +86,7 @@ No. `GET /dashboard/agents` queries real `CONFIRMED` payments, visits, calls, an
 **23. What is mock vs real right now?**
 - **Real working code:** PostgreSQL + Alembic migrations, Redis rate limits/locks/public cache, Docker Compose (5 services, non-root), JWT + RBAC + lockout, Fernet encryption + blind index, masking, hash-chained audit, CSV intake + dedup, scoring, routing/allocation, offline IndexedDB + SW sync, promise/escalation engine, HMAC webhook verifier, `en`/`hi`/`mr` UI layer, sentiment rule scorer.
 - **Mock today:** Payment gateway checkout, WhatsApp/SMS/email sending, borrower/loan datasets, pin-code centroids (`backend/seed/pincode_coords.csv`), and cost-per-recovery unit costs.
-- **Not built yet:** Enterprise SSO (SAML/OIDC), real payment gateway / UPI adapter, route optimization (TSP/VRP), trained ML model, native mobile app (Capacitor/React Native), external KMS/HSM, WORM audit anchoring, automated CI/CD, WAF, and VAPT/penetration test.
+- **Not built yet:** Enterprise SSO (SAML/OIDC), real payment gateway / UPI adapter, road-network route optimization (traffic/OSRM/address geocoding — only basic straight-line pin-code ordering exists), trained ML model, native mobile app (Capacitor/React Native), external KMS/HSM, WORM audit anchoring, automated CI/CD, WAF, and VAPT/penetration test.
 
 **24. How does it plug into a bank's existing systems?**
 Three documented seams (`docs/BANK_ONBOARDING.md` + `docs/openapi.json`): (1) daily CSV intake via `/cases/intake` (optional `branch`, `region`, `portfolio_code`), (2) `NudgeProvider` interface in `backend/app/services/nudges.py` for the bank's approved SMS/WhatsApp/email gateways, and (3) `POST /webhooks/gateway` HMAC-SHA256 webhook contract for the bank's payment gateway.
@@ -97,8 +97,8 @@ Horizontally stateless FastAPI `app` replicas behind TLS/load balancer (`ENABLE_
 **26. What are the cost-per-recovery assumptions?**
 `GET /dashboard/cost-per-recovery` computes `(visits × cost_per_visit + nudges_sent × cost_per_nudge + calls × cost_per_call) / confirmed_collected`. Defaults (`₹250` visit, `₹2` nudge, `₹15` call) are **illustrative placeholders**, editable by `L1_MANAGER`/`EXECUTIVE` in `/settings`, and return `null` when confirmed collections are zero.
 
-**27. Is route optimisation built?**
-**[Not built yet].** Today, allocation assigns `FIELD` cases by pin-code match, lowest open workload, and historical recovery ratio (tie-broken by ID), and shows cases on a pin-code map. Multi-stop driving/travel-time route optimisation is on the roadmap.
+**27. Where is route optimisation?**
+**Basic suggested ordering is built; true road routing is [Not built yet].** Agents (`/agent/route`) and managers (`/map/trail?tab=route`) can view a deterministic **suggested** stop order using straight-line (haversine) distance between approximate pin-code centres (`backend/seed/pincode_coords.csv`), priority-weighted nearest neighbour + 2-opt, configurable risk/distance weights, a hard stop cap (`route_max_stops`, default `25`), exclusions (`PAID`, `CLOSED`, `DISPUTED`, future promises), and offline caching. It is **not** road routing or traffic aware and makes **no** fuel, time, or cost savings claims. Real road routing (e.g., OSRM or a maps API), street-level geocoding, traffic, and per-borrower time windows are on the roadmap (`docs/route-planning.md`).
 
 **28. Does it support SSO or a native Android/iOS app?**
 **[Not built yet].** Auth uses local JWT + PBKDF2-SHA256 (`600,000` iterations, 5-try lockout, 15-min idle timeout); SAML/OIDC SSO is on the roadmap. The frontend is an installable mobile-first PWA (`manifest.webmanifest` + service worker); a Capacitor native wrapper is optional roadmap work.

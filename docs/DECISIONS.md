@@ -45,3 +45,7 @@ This file records design notes and safety-first choices made during Module 11 un
   - Reuse existing IndexedDB `meta` store (`route_plan:<owner_user_id>`, sanitized with no phone/email/address/account_number) so no IndexedDB version bump is needed; cleared on logout, idle logout, user switch, and `401` cache wipe.
   - Manager view: add **Trail** | **Route** tabs inside `AgentTrailPage.jsx` (`/map/trail?tab=route`) sharing the agent selector and Leaflet map.
   - Settings: add "Route suggestions" group in `SettingsPage.jsx` (`route_max_stops`, `route_risk_weight`, `route_distance_weight`).
+
+## 2026-12-25 — Payment-Link TTL Test Clock-Drift Fix
+- **Why:** Running the full backend suite on `2026-12-25` exposed 5 failures in 4 older tests (`test_encryption_at_rest.py`, `test_multilingual_nudges.py`, `test_nudges_payments.py`, `test_opt_out.py`) that hardcoded `"at": "2026-12-19T10:00:00+05:30"` with a 72-hour payment-link TTL (`expires_at = 2026-12-22`), returning `404` on `/pay/{token}` once real time passed `2026-12-22`.
+- **Choice:** Replace only those hardcoded test timestamps with dynamic today `10:00`/`11:00` `Asia/Kolkata` timestamps; leave production nudge and TTL logic unchanged.

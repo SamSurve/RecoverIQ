@@ -65,8 +65,9 @@
 - **Click:** **Pay now (demo gateway)** -> show **Waiting for confirmation** -> **Confirm (MOCK)** -> **MOCK RECEIPT** (`XXXX-0002`, `₹6,500`).
 - **Cue:** "Marked `PAID` only after HMAC-SHA256 webhook confirmation inside one DB transaction."
 
-### 4:15 – 5:00 | Live Map, Sentiment Map & Leaderboard (Window B, `1280px`)
+### 4:15 – 5:00 | Live Map, Suggested Route, Sentiment Map & Leaderboard (Window B, `1280px`)
 - **Click:** **Live map** (`/map`) -> show `LIVE` (`agent1`, `agent2`) vs `STALE` (`agent3`, >10 min). Emphasize shift-only consent (no pings off-shift, never stored in audit logs).
+- **Click:** **Trail** -> **Route** tab (`/map/trail?tab=route`) *(~20s)* -> pick `agent1`, show numbered pin-code stops, dashed line, and straight-line distance comparison (**Current order** vs **Suggested order**). Say honestly: **"Suggestion only — straight-line haversine between pin-code centres, not road routing or traffic aware, with no fuel/time/cost savings claim."**
 - **Click:** **Sentiment** (`/sentiment`) -> toggle **State** / **City** / **Case**. Point out the privacy floor (`< 3` notes suppressed: `"Not enough notes to show (privacy minimum)"`), shape+text bubbles, and starter-lexicon disclaimer.
 - **Click:** **Agents** (`/agents`) -> real leaderboard from confirmed collections only (no fabricated rankings).
 
@@ -85,7 +86,7 @@
 
 ### 6:30 – 7:00 | Live Language Switch & Close (Window A or B)
 - **Click:** Top-right language switcher -> switch **English** -> **हिन्दी** -> **मराठी** -> **English** (instant, no reload; `₹48,000`, `CASE-0001`, and `98XXXXX210` stay unchanged).
-- **Close (honest cue):** Summarize what is real (PostgreSQL, Redis, Docker, Alembic, Fernet encryption, hash-chained audit, signed webhook handler, offline sync, i18n) vs mock (gateway, SMS, WhatsApp, email) vs draft (Hindi/Marathi & lexicon) vs roadmap (SSO, real gateway, route optimization, ML model, native app).
+- **Close (honest cue):** Summarize what is real (PostgreSQL, Redis, Docker, Alembic, Fernet encryption, hash-chained audit, signed webhook handler, offline sync, i18n, basic straight-line route suggestion) vs mock (gateway, SMS, WhatsApp, email) vs draft (Hindi/Marathi & lexicon) vs roadmap (SSO, real gateway, road-network routing/OSRM, ML model, native app).
 
 ---
 

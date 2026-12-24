@@ -10,7 +10,7 @@ RecoverIQ is a fintech debt-collections web platform built for banks and NBFCs (
 3. **Compliant digital nudges & strict settlement:** Quiet hours (`20:00`–`08:00` IST), 7-day frequency caps, one-click borrower opt-out, no-login `/pay/:token` link, and `PAID` status set **only** after HMAC-SHA256 webhook confirmation with idempotency keys.
 4. **Promises, escalations & disputes:** Single open promise per case, atomic broken-promise detection with append-only score increase and L2 escalation, manager acknowledgement, and dispute routing that pauses nudges.
 5. **Manager console, maps & governance:** `1280px` console with real KPIs (confirmed payments only), DPD ageing chart + table, live shift map, pin-code sentiment map (privacy floor `< 3` notes), real leaderboard, human-reviewed `±20%` rule-weight tuning, and score overrides.
-6. **Production-structured security & deployment:** `Fernet` field encryption at rest, `HMAC-SHA256` blind index, identical role masking, read-only hash-chained audit trail with PostgreSQL advisory locks, `en`/`hi`/`mr` UI (`1,171` keys, exact parity), and 5-service non-root Docker Compose stack.
+6. **Production-structured security & deployment:** `Fernet` field encryption at rest, `HMAC-SHA256` blind index, identical role masking, read-only hash-chained audit trail with PostgreSQL advisory locks, `en`/`hi`/`mr` UI (`1,214` keys, exact parity), and 5-service non-root Docker Compose stack.
 
 ## Mock vs Real (Honest Status)
 
@@ -141,7 +141,7 @@ Exact run outputs for the latest verification live in [docs/FINAL_REPORT.md](doc
 ## Honest Limitations & What Is Not Built Yet
 - **Mock integrations:** Payment gateway, SMS, WhatsApp, and email are mock services only.
 - **No trained ML model:** Scoring uses transparent rule-based weights (`rules-v1`) plus human-approved `±20%` tuning from outcomes. No accuracy claims are made.
-- **No route optimisation:** Field allocation matches pin codes and balances workload; multi-stop driving-route optimization is not built.
+- **Basic suggested visit route only (not road routing):** `/agent/route` and `/map/trail?tab=route` order open field stops by straight-line (haversine) distance between approximate pin-code centres with no traffic, road network, or fuel/time/cost savings claims ([docs/route-planning.md](docs/route-planning.md)).
 - **No enterprise SSO / native app:** Uses local JWT + PBKDF2-SHA256 (no SAML/OIDC SSO) and an installable PWA (no Capacitor/React Native app yet).
 - **Draft translations & lexicon:** Hindi and Marathi UI catalogs, message templates, and the starter sentiment lexicon are AI-drafted and require native-speaker and compliance review before real use.
 - **Production hardening pending:** External KMS/HSM, WORM external audit-hash anchoring, WAF, TLS termination, SIEM logging, VAPT/penetration test, and bank trial hosting are outside this hackathon build.

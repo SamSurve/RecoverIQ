@@ -270,3 +270,8 @@ erDiagram
     cases ||--o{ disputes : disputes
     cases ||--o{ borrower_notes : notes
 ```
+
+### Module R: Suggested Visit Route (Straight-Line Suggestion Only)
+- **Backend (`services/routing_plan.py`, `schemas/routing_plan.py`, `routers/routing_plan.py`):** Exposes `GET /agent/route-plan` (`AGENT`, own open `FIELD` cases) and `GET /manager/agents/{id}/route-plan` (scoped managers, `ROUTE_PLAN_VIEWED` audit with IDs/counts only). Uses haversine straight-line distance between approximate pin-code centres from `backend/seed/pincode_coords.csv` (never external geocoding or road routing). Start point prefers a fresh active-shift ping (`<= STALE_AFTER_MINUTES`), else the first mapped assigned pin-code centre, else `NONE`. Orders up to `route_max_stops` (`25`, cap `1..100`) using deterministic priority-weighted nearest neighbour + 2-opt (`1.0s` time cap), excluding `PAID`/`CLOSED`/`DISPUTED` and future `OPEN` promises, separating unmapped pins into `location_unknown`, and flagging outside-visit-window times without hiding the plan.
+- **Config (`config_settings`):** `route_max_stops` (`25`), `route_risk_weight` (`1.00`), `route_distance_weight` (`1.00`), editable by `L1_MANAGER`/`EXECUTIVE` in `/settings`.
+- **Frontend (`RoutePlanView.jsx`, `RoutePlanPage.jsx`, `AgentTrailPage.jsx`, `LeafletMap.jsx`, `idb.js`):** Mobile-first `/agent/route` linked from the worklist (`AgentHomePage.jsx`) with offline `"saved route"` fallback in the existing IndexedDB `meta` store (`route_plan:<user_id>`, sanitized and cleared on logout). Manager **Route** tab lives inside `AgentTrailPage.jsx` (`?tab=route`), reusing the same `RoutePlanView` and `LeafletMap` numbered markers + dashed polyline. Full details: [docs/route-planning.md](route-planning.md).
