@@ -7,6 +7,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -387,10 +388,15 @@ def test_public_link_privacy_invalid_tokens_and_idempotency(
     _seed_routed_cases(client, exec_headers)
     sneha_id = _case_id(db_session_factory, "DEMO-ACC-0002")
 
+    daytime_ist = (
+        datetime.now(ZoneInfo("Asia/Kolkata"))
+        .replace(hour=10, minute=0, second=0, microsecond=0)
+        .isoformat()
+    )
     nudge = client.post(
         f"/cases/{sneha_id}/nudges",
         headers=l2_headers,
-        json={"at": "2026-12-19T10:00:00+05:30"},
+        json={"at": daytime_ist},
     )
     token = nudge.json()["payment_link"]["token"]
 
@@ -467,10 +473,15 @@ def test_webhook_security_confirmation_duplicate_mismatch_partial_and_failed(
     _seed_routed_cases(client, exec_headers)
     sneha_id = _case_id(db_session_factory, "DEMO-ACC-0002")
 
+    daytime_ist = (
+        datetime.now(ZoneInfo("Asia/Kolkata"))
+        .replace(hour=10, minute=0, second=0, microsecond=0)
+        .isoformat()
+    )
     nudge = client.post(
         f"/cases/{sneha_id}/nudges",
         headers=l2_headers,
-        json={"at": "2026-12-19T10:00:00+05:30"},
+        json={"at": daytime_ist},
     )
     token = nudge.json()["payment_link"]["token"]
 

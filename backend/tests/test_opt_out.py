@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -156,11 +158,14 @@ def test_opt_out_stops_nudges_allows_payment_and_audits_without_pii(
     assert bad_opt.status_code == bad_get.status_code == 404
     assert bad_opt.json()["detail"] == bad_get.json()["detail"]
 
+    day_10_ist = datetime.now(ZoneInfo("Asia/Kolkata")).replace(hour=10, minute=0, second=0, microsecond=0)
+    day_11_ist = day_10_ist.replace(hour=11)
+
     # Send initial nudge at 10 AM IST to create a valid payment link.
     first_nudge = client.post(
         f"/cases/{case_id}/nudges",
         headers=l2_h,
-        json={"channel": "WHATSAPP", "at": "2026-12-19T10:00:00+05:30"},
+        json={"channel": "WHATSAPP", "at": day_10_ist.isoformat()},
     )
     assert first_nudge.status_code == 200
     assert first_nudge.json()["status"] == "SENT"
@@ -196,7 +201,7 @@ def test_opt_out_stops_nudges_allows_payment_and_audits_without_pii(
     skipped_nudge = client.post(
         f"/cases/{case_id}/nudges",
         headers=l2_h,
-        json={"channel": "SMS", "at": "2026-12-19T11:00:00+05:30"},
+        json={"channel": "SMS", "at": day_11_ist.isoformat()},
     )
     assert skipped_nudge.status_code == 200
     assert skipped_nudge.json()["status"] == "SKIPPED"

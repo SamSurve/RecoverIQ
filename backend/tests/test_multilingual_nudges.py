@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import sys
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -197,8 +199,13 @@ def test_nudge_endpoint_uses_borrower_preferred_language_and_fallback(
                 anjali_id = anjali.id
                 session.commit()
 
+            daytime_ist = (
+                datetime.now(ZoneInfo("Asia/Kolkata"))
+                .replace(hour=10, minute=0, second=0, microsecond=0)
+                .isoformat()
+            )
             # Sneha (mr)
-            r_mr = client.post(f"/cases/{sneha_id}/nudges", headers=headers, json={"at": "2026-12-19T10:00:00+05:30"})
+            r_mr = client.post(f"/cases/{sneha_id}/nudges", headers=headers, json={"at": daytime_ist})
             assert r_mr.status_code == 200
             assert r_mr.json()["language"] == "mr"
             pay_tok = r_mr.json()["payment_link"]["token"]
@@ -207,7 +214,7 @@ def test_nudge_endpoint_uses_borrower_preferred_language_and_fallback(
             assert pay_info.json()["preferred_language"] == "mr"
 
             # Priya (hi)
-            r_hi = client.post(f"/cases/{priya_id}/nudges", headers=headers, json={"at": "2026-12-19T10:00:00+05:30"})
+            r_hi = client.post(f"/cases/{priya_id}/nudges", headers=headers, json={"at": daytime_ist})
             assert r_hi.status_code == 200
             assert r_hi.json()["language"] == "hi"
             hi_hist = client.get(f"/cases/{priya_id}/contact-attempts", headers=headers).json()["items"]
@@ -215,7 +222,7 @@ def test_nudge_endpoint_uses_borrower_preferred_language_and_fallback(
             assert "विनम्र अनुस्मारक" in hi_hist[0]["message"]
 
             # Anjali (unknown 'zz' -> fallback 'en')
-            r_en = client.post(f"/cases/{anjali_id}/nudges", headers=headers, json={"at": "2026-12-19T10:00:00+05:30"})
+            r_en = client.post(f"/cases/{anjali_id}/nudges", headers=headers, json={"at": daytime_ist})
             assert r_en.status_code == 200
             assert r_en.json()["language"] == "en"
             en_hist = client.get(f"/cases/{anjali_id}/contact-attempts", headers=headers).json()["items"]

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import sqlite3
 import sys
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from cryptography.fernet import Fernet
@@ -145,10 +147,15 @@ def test_raw_sqlite_stores_ciphertext_and_intake_dedup_via_phone_hash(
                 )
                 sneha_id = sneha.id
 
+            daytime_ist = (
+                datetime.now(ZoneInfo("Asia/Kolkata"))
+                .replace(hour=10, minute=0, second=0, microsecond=0)
+                .isoformat()
+            )
             nudge = client.post(
                 f"/cases/{sneha_id}/nudges",
                 headers=headers,
-                json={"channel": "WHATSAPP", "at": "2026-12-19T10:00:00+05:30"},
+                json={"channel": "WHATSAPP", "at": daytime_ist},
             )
             assert nudge.status_code == 200
             assert nudge.json()["status"] == "SENT"
